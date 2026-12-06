@@ -259,7 +259,7 @@ describe('Survivalism Game Tests', () => {
       expect(restored.mesh.userData.saddle.visible).toBe(true);
     });
 
-    it('keeps fleeing beyond the trigger distance until 19 blocks away', () => {
+    it('keeps fleeing beyond the trigger distance until 13 blocks away', () => {
       api.startNewWorld();
       const mimic = api.animals.find((a: any) => a.type === 'chunk_mimic');
       const x = mimic.mesh.position.x, z = mimic.mesh.position.z;
@@ -274,7 +274,7 @@ describe('Survivalism Game Tests', () => {
       api.restoreChunkMimics(saved);
       const restored = api.animals.find((a: any) => a.id === mimic.id);
       expect(restored.fleeing).toBe(true);
-      api.camera.position.x = x + 19;
+      api.camera.position.x = x + 13;
       api.updateChunkMimic(restored, 0, 1200);
       expect(restored.fleeing).toBe(false);
       expect(restored.walking).toBe(false);

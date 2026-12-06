@@ -23483,7 +23483,7 @@ export function initNeonBruiser(): Cleanup {
             const attracted = !inCave && held === a.food && distance < 15;
             if (a.tamed || attracted || inCave) a.fleeing = false;
             else if (distance < 8) a.fleeing = true;
-            else if (distance >= 19) a.fleeing = false;
+            else if (distance >= 13) a.fleeing = false;
             const direction = attracted || a.tamed ? 1 : -1;
             const moving = !inCave && distance > 0.01 && (attracted ? distance > 2.5 : a.tamed ? distance > 4 && distance < 40 : a.fleeing);
             a.walking = moving;
