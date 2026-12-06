@@ -223,6 +223,43 @@ describe('Survivalism Game Tests', () => {
     });
   });
 
+  describe('Chunk mimics', () => {
+    it('spawns one healthy ground mimic in each configured land zone', () => {
+      api.startNewWorld();
+      const mimics = api.animals.filter((a: any) => a.type === 'chunk_mimic');
+      expect(mimics).toHaveLength(7);
+      expect(new Set(mimics.map((a: any) => a.id)).size).toBe(7);
+      for (const mimic of mimics) {
+        expect(mimic.health).toBe(800);
+        expect(mimic.y).toBeGreaterThan(-0.5);
+        expect(['sand', 'stone']).toContain(mimic.food);
+      }
+    });
+
+    it('approaches matching food, flees otherwise, and restores its saved state', () => {
+      api.startNewWorld();
+      const mimic = api.animals.find((a: any) => a.type === 'chunk_mimic');
+      const x = mimic.mesh.position.x, z = mimic.mesh.position.z;
+      api.camera.position.set(x + 5, mimic.mesh.position.y + 1.6, z);
+      api.hotbarItems[0] = mimic.food;
+      api.updateChunkMimic(mimic, 0.1, 1000);
+      expect(mimic.mesh.userData.mouth.visible).toBe(true);
+      expect(mimic.mesh.position.x).toBeGreaterThan(x);
+      api.hotbarItems[0] = null;
+      const beforeFlee = mimic.mesh.position.x;
+      api.updateChunkMimic(mimic, 0.1, 1100);
+      expect(mimic.mesh.position.x).toBeLessThan(beforeFlee);
+      mimic.tamed = true; mimic.owner = 'host'; mimic.hasSaddle = true; mimic.health = 725;
+      const saved = api.serializeChunkMimics();
+      api.restoreChunkMimics(saved);
+      const restored = api.animals.find((a: any) => a.id === mimic.id);
+      expect(restored.tamed).toBe(true);
+      expect(restored.owner).toBe('host');
+      expect(restored.health).toBe(725);
+      expect(restored.mesh.userData.saddle.visible).toBe(true);
+    });
+  });
+
   // ----------------------------------------------------
   // Feature Group 2: Player Health, Damage, and Death
   // ----------------------------------------------------

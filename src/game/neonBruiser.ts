@@ -9298,6 +9298,7 @@ export function initNeonBruiser(): Cleanup {
                                 a.isDead = true;
                                 a.deathTime = 0;
                                 handleAnimalDeathDrops(a);
+                                if (a.type === 'chunk_mimic') saveWorld(false);
                             }
                             
                             if (isConnected) {
@@ -9940,6 +9941,7 @@ export function initNeonBruiser(): Cleanup {
                 armorItems: armorItems,
                 
                  placedObjects: serializedObjects,
+                 chunkMimics: serializeChunkMimics(),
                   minedStoneCoords: Array.from(minedStoneCoords),
                   choppedTreeCoords: Array.from(choppedTreeCoords),
                   minedCoralCoords: Array.from(minedCoralCoords),
@@ -9988,6 +9990,7 @@ export function initNeonBruiser(): Cleanup {
              }
              
              resetGameScene();
+             if (Array.isArray(save.chunkMimics)) restoreChunkMimics(save.chunkMimics);
              
              if (save.savedCycleMs !== undefined) {
                  const totalCycleMs = CYCLE_DURATION * 1000;
@@ -10797,6 +10800,60 @@ export function initNeonBruiser(): Cleanup {
             }
 
             switch(msg.type) {
+                case 'damage-animal':
+                    if (isHost) {
+                        const a = animals.find(a => a.type === 'chunk_mimic' && a.id === msg.id && !a.isDead);
+                        if (a && Number.isFinite(msg.damage) && msg.damage > 0) {
+                            a.health = Math.max(0, a.health - msg.damage);
+                            flashAnimalRed(a.mesh);
+                            if (a.health <= 0) { a.isDead = true; a.deathTime = 0; handleAnimalDeathDrops(a); saveWorld(false); }
+                        }
+                    }
+                    break;
+                case 'chunk-player':
+                    if (isHost) {
+                        peerChunkHeld = msg.held;
+                        if (msg.mount) {
+                            const a = animals.find(a => a.type === 'chunk_mimic' && a.id === msg.mount.id && a.rider === 'peer');
+                            if (a && Number.isFinite(msg.mount.x) && Number.isFinite(msg.mount.z)) {
+                                a.mesh.position.set(msg.mount.x, getTerrainHeight(msg.mount.x, msg.mount.z), msg.mount.z);
+                                a.mesh.rotation.y = msg.mount.ry || 0;
+                            }
+                        }
+                    }
+                    break;
+                case 'chunk-action':
+                    if (isHost) {
+                        const a = animals.find(a => a.type === 'chunk_mimic' && a.id === msg.id && !a.isDead);
+                        if (a && msg.action === 'feed' && !a.tamed && msg.food === a.food && Math.random() < 0.25) { a.tamed = true; a.owner = 'guest'; saveWorld(false); }
+                        if (a && msg.action === 'saddle' && a.tamed) { a.hasSaddle = true; a.mesh.userData.saddle.visible = true; saveWorld(false); }
+                        if (a && msg.action === 'mount' && a.tamed && a.hasSaddle) a.rider = 'peer';
+                        if (a && msg.action === 'dismount' && a.rider === 'peer') a.rider = null;
+                    }
+                    break;
+                case 'chunk-sync':
+                    if (!isHost && Array.isArray(msg.mimics)) {
+                        const ids = new Set(msg.mimics.map(a => a.id));
+                        for (let i = animals.length - 1; i >= 0; i--) {
+                            const a = animals[i];
+                            if (a.type === 'chunk_mimic' && !ids.has(a.id)) { scene.remove(a.mesh); animals.splice(i, 1); }
+                        }
+                        msg.mimics.forEach(data => {
+                            let a = animals.find(a => a.type === 'chunk_mimic' && a.id === data.id);
+                            if (!a) a = createChunkMimic(data);
+                            a.tamed = data.tamed; a.owner = data.owner; a.hasSaddle = data.hasSaddle; a.health = data.health;
+                            a.mesh.userData.saddle.visible = !!a.hasSaddle;
+                            a.mesh.userData.mouth.visible = !!data.mouthOpen;
+                            a.mesh.userData.upperJaw.rotation.x = data.mouthOpen ? -0.22 : 0;
+                            a.mesh.userData.legs.forEach((leg, i) => { leg.visible = !!data.walking; leg.rotation.x = data.walking ? Math.sin(Date.now() * 0.012 + i * Math.PI) * 0.5 : 0; });
+                            if (a.rider !== 'local') {
+                                if (a.carryPlayer) camera.position.add(new THREE.Vector3(data.x-a.mesh.position.x, data.y-a.mesh.position.y, data.z-a.mesh.position.z));
+                                a.carryPlayer = false;
+                                a.mesh.position.set(data.x, data.y, data.z); a.mesh.rotation.y = data.ry;
+                            }
+                        });
+                    }
+                    break;
                 case 'init-map':
                     // Clear guest's state
                     clearPlacedObjects();
@@ -11764,6 +11821,11 @@ export function initNeonBruiser(): Cleanup {
                 updateVillagers(delta);
                 updateProjectiles(delta);
                 updateAnimals(delta);
+                if (isConnected && Date.now() - lastChunkSync > 150) {
+                    lastChunkSync = Date.now();
+                    if (isHost) sendNetworkMessage({type:'chunk-sync', mimics:serializeChunkMimics()});
+                    else sendNetworkMessage({type:'chunk-player', held:hotbarItems[selectedHotbarIndex], mount:activeHorse && activeHorse.type === 'chunk_mimic' ? {id:activeHorse.id, x:activeHorse.mesh.position.x, z:activeHorse.mesh.position.z, ry:activeHorse.mesh.rotation.y} : null});
+                }
                 updateDroppedFoods(delta);
                 updateHunger(delta);
                 updateFurnaces(delta);
@@ -12792,7 +12854,7 @@ export function initNeonBruiser(): Cleanup {
                     velocity.set(0, 0, 0);
                     knockbackVel.set(0, 0, 0);
                 } else if (ridingHorse && activeHorse) {
-                    camera.position.set(activeHorse.mesh.position.x, activeHorse.mesh.position.y + 1.8, activeHorse.mesh.position.z);
+                    camera.position.set(activeHorse.mesh.position.x, activeHorse.mesh.position.y + (activeHorse.type === 'chunk_mimic' ? 2.8 : 1.8), activeHorse.mesh.position.z);
                     velocity.set(0, 0, 0);
                     knockbackVel.set(0, 0, 0);
                 } else if (ridingBoat && activeBoat) {
@@ -13320,6 +13382,20 @@ export function initNeonBruiser(): Cleanup {
                     }
                 });
             }
+
+            // The mimic's back is a moving platform.
+            if (!playerInCave && velocity.y <= 0) animals.forEach(a => {
+                if (a.type !== 'chunk_mimic' || a.isDead) return;
+                const local = new THREE.Vector3(camera.position.x - a.mesh.position.x, 0, camera.position.z - a.mesh.position.z).applyAxisAngle(new THREE.Vector3(0, 1, 0), -a.mesh.rotation.y);
+                const top = a.mesh.position.y + 1.2;
+                const feet = camera.position.y - 1.6;
+                if (Math.abs(local.x) < a.width * 0.43 && Math.abs(local.z) < a.depth * 0.43 && feet <= top && feet >= top - 0.4) {
+                    camera.position.y = top + 1.6;
+                    velocity.y = 0;
+                    groundedThisFrame = true;
+                    a.carryPlayer = true;
+                }
+            });
 
             // Snap Y coordinate to heightmapped terrain Y
             const terrainY = getTerrainHeight(camera.position.x, camera.position.z, playerInCave, false, camera.position.y);
@@ -22773,6 +22849,10 @@ export function initNeonBruiser(): Cleanup {
         }
 
         function handleAnimalDeathDrops(animal) {
+            if (animal.type === 'chunk_mimic') {
+                if (animal.hasSaddle) spawnDroppedFood('saddle', animal.mesh.position);
+                return;
+            }
             spawnDroppedFood(getFoodTypeForAnimal(animal.type), animal.mesh.position);
             if (animal.type === 'sheep') {
                 spawnDroppedFood('wool', animal.mesh.position.clone().add(new THREE.Vector3(0.2, 0.2, 0.2)));
@@ -23316,6 +23396,112 @@ export function initNeonBruiser(): Cleanup {
             }, 150);
         }
 
+        // A chunk mimic uses the animal interaction and damage paths, but has its own passive AI.
+        let lastChunkSync = 0;
+        let peerChunkHeld = null;
+        function createChunkMimic(data) {
+            const group = new THREE.Group();
+            const stone = new THREE.MeshStandardMaterial({ color: data.food === 'sand' ? 0xbda66e : 0x665e50, roughness: 1 });
+            const turf = new THREE.MeshStandardMaterial({ color: data.color, roughness: 1 });
+            const body = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 8), stone);
+            body.scale.set(data.width / 2, 0.48, data.depth / 2);
+            body.position.y = 0.55;
+            group.add(body);
+            const top = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 8), turf);
+            top.scale.set(data.width / 2, 0.23, data.depth / 2);
+            const upperJaw = new THREE.Group();
+            upperJaw.position.set(0, 0.95, -data.depth * 0.4);
+            top.position.z = data.depth * 0.4;
+            upperJaw.add(top);
+            group.add(upperJaw);
+            const mouth = new THREE.Group();
+            mouth.position.set(0, 0.55, data.depth * 0.44);
+            const dark = new THREE.Mesh(new THREE.SphereGeometry(0.42, 12, 8), new THREE.MeshStandardMaterial({color: 0x261817}));
+            dark.scale.set(1.5, 0.42, 0.25);
+            mouth.add(dark);
+            const tongue = new THREE.Mesh(new THREE.SphereGeometry(0.24, 10, 8), new THREE.MeshStandardMaterial({color: 0xe7737c}));
+            tongue.scale.set(1, 0.22, 1.5);
+            tongue.position.set(0, -0.08, 0.27);
+            mouth.add(tongue);
+            mouth.visible = false;
+            group.add(mouth);
+            const legs = [];
+            for (const side of [-1, 1]) {
+                const leg = new THREE.Mesh(new THREE.SphereGeometry(0.3, 8, 6), stone);
+                leg.scale.set(1, 1.4, 1.5);
+                leg.position.set(side * data.width * 0.27, 0.15, 0);
+                leg.visible = false;
+                group.add(leg);
+                legs.push(leg);
+            }
+            const saddle = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.12, 0.65), new THREE.MeshStandardMaterial({color: 0x80431f}));
+            saddle.position.y = 1.19;
+            saddle.visible = !!data.hasSaddle;
+            group.add(saddle);
+            group.userData = {type: 'chunk_mimic', mouth, legs, saddle, upperJaw};
+            group.position.set(data.x, data.y, data.z);
+            group.rotation.y = data.ry || 0;
+            scene.add(group);
+            const a = {...data, type: 'chunk_mimic', mesh: group, health: data.health ?? 800, maxHealth: 800, isDead: false, rider: null, speed: 2.4};
+            animals.push(a);
+            return a;
+        }
+        function serializeChunkMimics() {
+            return animals.filter(a => a.type === 'chunk_mimic' && !a.isDead).map(a => ({id:a.id, x:a.mesh.position.x, y:a.mesh.position.y, z:a.mesh.position.z, ry:a.mesh.rotation.y, width:a.width, depth:a.depth, color:a.color, food:a.food, tamed:!!a.tamed, owner:a.owner || null, mouthOpen:a.mesh.userData.mouth.visible, walking:!!a.walking, hasSaddle:!!a.hasSaddle, health:a.health}));
+        }
+        function restoreChunkMimics(data) {
+            for (let i = animals.length - 1; i >= 0; i--) if (animals[i].type === 'chunk_mimic') { scene.remove(animals[i].mesh); animals.splice(i, 1); }
+            data.forEach(createChunkMimic);
+        }
+        function spawnChunkMimics() {
+            const zones = [
+                [70, 40, 0x568344, 'stone'], [-50, 50, 0x417837, 'stone'],
+                [-150, -350, 0x558750, 'stone'], [-350, 250, 0x898747, 'stone'],
+                [350, -350, 0xd9c780, 'sand'], [250, 350, 0x777777, 'stone'],
+                [420, 50, 0x777777, 'stone']
+            ];
+            zones.forEach(([cx, cz, color, food], i) => {
+                for (let attempt = 0; attempt < 100; attempt++) {
+                    const x = cx + (Math.random() - 0.5) * 100, z = cz + (Math.random() - 0.5) * 100;
+                    const y = getTerrainHeight(x, z);
+                    if (y <= WATER_Y) continue;
+                    const sizes = [[2,2],[3,3],[3,4]];
+                    const [width, depth] = sizes[Math.floor(Math.random() * sizes.length)];
+                    createChunkMimic({id:'chunk_mimic_' + i, x, y, z, width, depth, color, food, tamed:false, hasSaddle:false});
+                    break;
+                }
+            });
+        }
+        function updateChunkMimic(a, delta, now) {
+            if (isConnected && !isHost) return;
+            let target = camera.position, held = hotbarItems[selectedHotbarIndex], inCave = playerInCave;
+            if (isConnected && opponentGroup && ((a.owner === 'guest') || (!a.tamed && Math.hypot(opponentGroup.position.x-a.mesh.position.x, opponentGroup.position.z-a.mesh.position.z) < Math.hypot(camera.position.x-a.mesh.position.x, camera.position.z-a.mesh.position.z)))) {
+                target = opponentGroup.position; held = peerChunkHeld; inCave = opponentInCave;
+            }
+            const dx = target.x - a.mesh.position.x, dz = target.z - a.mesh.position.z;
+            const distance = Math.hypot(dx, dz);
+            const attracted = !inCave && held === a.food && distance < 15;
+            const direction = attracted || a.tamed ? 1 : -1;
+            const moving = !inCave && distance > 0.01 && (attracted ? distance > 2.5 : a.tamed ? distance > 4 && distance < 40 : distance < 8);
+            a.walking = moving;
+            a.mesh.userData.mouth.visible = attracted;
+            a.mesh.userData.upperJaw.rotation.x = attracted ? -0.22 - Math.sin(now * 0.006) * 0.03 : 0;
+            a.mesh.userData.legs.forEach((leg, i) => { leg.visible = moving; leg.rotation.x = moving ? Math.sin(now * 0.012 + i * Math.PI) * 0.5 : 0; });
+            if (moving) {
+                const oldX = a.mesh.position.x, oldY = a.mesh.position.y, oldZ = a.mesh.position.z;
+                const nx = oldX + dx / distance * direction * a.speed * delta;
+                const nz = oldZ + dz / distance * direction * a.speed * delta;
+                const ny = getTerrainHeight(nx, nz);
+                if (ny > WATER_Y && Math.abs(ny - oldY) < 1.5) {
+                    a.mesh.position.set(nx, ny, nz);
+                    if (a.carryPlayer) camera.position.add(new THREE.Vector3(nx-oldX, ny-oldY, nz-oldZ));
+                }
+                a.mesh.rotation.y = Math.atan2(dx * direction, dz * direction);
+            }
+            a.carryPlayer = false;
+            a.x = a.mesh.position.x; a.y = a.mesh.position.y; a.z = a.mesh.position.z;
+        }
+
         function clearAnimals() {
             animals.forEach(a => {
                 scene.remove(a.mesh);
@@ -23407,6 +23593,7 @@ export function initNeonBruiser(): Cleanup {
         function spawnInitialAnimals() {
             clearAnimals();
             
+            spawnChunkMimics();
             // 1. Plains / Spawn Biome (more animals, spread out!)
             spawnAnimalsInZone('pig', 10, 70, 40, 50, 25);
             spawnAnimalsInZone('cow', 10, 90, -20, 50, 40);
@@ -23497,9 +23684,14 @@ export function initNeonBruiser(): Cleanup {
                     continue;
                 }
                 
+                if (a.type === 'chunk_mimic' && a.rider === 'peer') continue;
+                if (a.type === 'chunk_mimic' && a.rider !== 'local') {
+                    updateChunkMimic(a, delta, now);
+                    continue;
+                }
                 if (a.rider === 'local') {
                     // Update camera position to snap to horse
-                    camera.position.set(a.mesh.position.x, a.mesh.position.y + 1.8, a.mesh.position.z);
+                    camera.position.set(a.mesh.position.x, a.mesh.position.y + (a.type === 'chunk_mimic' ? 2.8 : 1.8), a.mesh.position.z);
                     
                     // Steer direction based on camera and WASD inputs
                     const isMoving = moveForces.forward || moveForces.backward || moveForces.left || moveForces.right;
@@ -24255,7 +24447,7 @@ export function initNeonBruiser(): Cleanup {
             let bestDist = Infinity;
             
             animals.forEach(a => {
-                if (a.type !== 'horse' || a.isDead) return;
+                if ((a.type !== 'horse' && a.type !== 'chunk_mimic') || a.isDead) return;
                 
                 const dx = a.mesh.position.x - myX;
                 const dy = (a.mesh.position.y + 0.5) - myY;
@@ -25175,6 +25367,7 @@ export function initNeonBruiser(): Cleanup {
             if (ridingHorse) {
                 ridingHorse = false;
                 if (activeHorse) {
+                    if (activeHorse.type === 'chunk_mimic' && isConnected && !isHost) sendNetworkMessage({type:'chunk-action', id:activeHorse.id, action:'dismount'});
                     activeHorse.isRidden = false;
                     activeHorse.rider = null;
                     activeHorse.mesh.position.y = getTerrainHeight(activeHorse.mesh.position.x, activeHorse.mesh.position.z);
@@ -25299,6 +25492,25 @@ export function initNeonBruiser(): Cleanup {
 
             const aimedHorse = getHorseAimTarget();
             if (aimedHorse) {
+                if (aimedHorse.type === 'chunk_mimic' && !aimedHorse.tamed) {
+                    if (currentItem === aimedHorse.food) {
+                        hotbarCounts[selectedHotbarIndex]--;
+                        if (hotbarCounts[selectedHotbarIndex] <= 0) {
+                            hotbarItems[selectedHotbarIndex] = null;
+                            hotbarCounts[selectedHotbarIndex] = 0;
+                            selectHotbarSlot(selectedHotbarIndex);
+                        } else updateHotbarUI();
+                        if (isConnected && !isHost) {
+                            sendNetworkMessage({type:'chunk-action', id:aimedHorse.id, action:'feed', food:currentItem});
+                        } else if (Math.random() < 0.25) {
+                            aimedHorse.tamed = true;
+                            aimedHorse.owner = 'host';
+                            addChatMessage("The chunk mimic trusts you!", "system");
+                        } else addChatMessage("The chunk mimic enjoyed the block. Try feeding it again!", "system");
+                        saveWorld(false);
+                    } else addChatMessage("This chunk mimic likes " + aimedHorse.food + ".", "system");
+                    return true;
+                }
                 if (!aimedHorse.hasSaddle) {
                     if (currentItem === 'saddle') {
                         hotbarCounts[selectedHotbarIndex]--;
@@ -25310,23 +25522,26 @@ export function initNeonBruiser(): Cleanup {
                             updateHotbarUI();
                         }
                         aimedHorse.hasSaddle = true;
+                        if (aimedHorse.type === 'chunk_mimic' && isConnected && !isHost) sendNetworkMessage({type:'chunk-action', id:aimedHorse.id, action:'saddle'});
                         if (aimedHorse.mesh.userData.saddle) {
                             aimedHorse.mesh.userData.saddle.visible = true;
                         }
+                        if (aimedHorse.type === 'chunk_mimic') saveWorld(false);
                         AudioSynth.playPickup();
-                        addChatMessage("Placed saddle on the horse! Press E again to ride.", "system");
+                        addChatMessage(aimedHorse.type === 'chunk_mimic' ? "Saddled the chunk mimic! Press E again to ride." : "Placed saddle on the horse! Press E again to ride.", "system");
                         return true;
                     } else {
                         addChatMessage("You need a Saddle to ride this horse! Craft one with 5 Leather and 1 Iron Ingot.", "system");
                         return true;
                     }
                 } else {
+                    if (aimedHorse.type === 'chunk_mimic' && isConnected && !isHost) sendNetworkMessage({type:'chunk-action', id:aimedHorse.id, action:'mount'});
                     ridingHorse = true;
                     activeHorse = aimedHorse;
                     aimedHorse.isRidden = true;
                     aimedHorse.rider = 'local';
                     aimedHorse.waitTime = 0;
-                    addChatMessage("Riding horse! WASD to steer, Press E to dismount.", "system");
+                    addChatMessage(aimedHorse.type === 'chunk_mimic' ? "Riding chunk mimic! WASD to steer, press E to dismount." : "Riding horse! WASD to steer, Press E to dismount.", "system");
                     return true;
                 }
             }
@@ -25868,6 +26083,7 @@ export function initNeonBruiser(): Cleanup {
             set justExitedPointerLock(v) { justExitedPointerLock = v; },
             get zombies() { return zombies; },
             get villagers() { return villagers; },
+            get animals() { return animals; },
             get placedObjects() { return placedObjects; },
             get respawnPoint() { return respawnPoint; },
             set respawnPoint(v) { respawnPoint = v; },
@@ -25880,6 +26096,9 @@ export function initNeonBruiser(): Cleanup {
             get FLOATING_ISLANDS() { return FLOATING_ISLANDS; },
             get CRYSTAL_ISLANDS() { return CRYSTAL_ISLANDS; },
             triggerHouseMimicsAggro,
+            updateChunkMimic,
+            serializeChunkMimics,
+            restoreChunkMimics,
 
             // Internal functions
             takeDamage,
