@@ -2000,6 +2000,12 @@ export function initNeonBruiser(): Cleanup {
         let playerInCave = false;
         let opponentInCave = false;
         const loadedChunks = new Map();
+        // Burrows are world state, independent of the mimic that made them.
+        let mimicBurrows = [];
+        let mimicBurrowMeshes = [];
+        const MIMIC_BODY_HEIGHT = 1.18;
+        const MIMIC_LEG_HEIGHT = 3.2;
+
         let lastPlayerCX = null;
         let lastPlayerCZ = null;
         let lastPlayerInCave = null;
@@ -2037,7 +2043,7 @@ export function initNeonBruiser(): Cleanup {
         }
 
         // Procedural Heightmap Formula
-        function getTerrainHeight(x, z, inCave = false, ignoreMinedHoles = false, queryY = undefined) {
+        function getTerrainHeight(x, z, inCave = false, ignoreMinedHoles = false, queryY = undefined, ignoreMimicBurrows = false) {
             if (inCave) {
                 return getCaveFloorHeight(x, z);
             }
@@ -2287,6 +2293,13 @@ export function initNeonBruiser(): Cleanup {
                 }
             }
             
+            if (!ignoreMimicBurrows) {
+                for (const hole of mimicBurrows) {
+                    if (Math.abs(x - hole.x) < hole.width / 2 && Math.abs(z - hole.z) < hole.depth / 2) {
+                        h = Math.min(h, hole.y - MIMIC_BODY_HEIGHT);
+                    }
+                }
+            }
             return h;
         }
 
@@ -2462,7 +2475,7 @@ export function initNeonBruiser(): Cleanup {
                 const dz = z - stoneZ;
                 const dist = Math.sqrt(dx * dx + dz * dz);
                 if (dist < 3.0) {
-                    const newY = getTerrainHeight(x, z, false);
+                    const newY = getTerrainHeight(x, z, false, false, undefined, true);
                     positions[i+1] = newY;
                     
                     const col = getTerrainColor(x, z, newY);
@@ -2731,6 +2744,7 @@ export function initNeonBruiser(): Cleanup {
                 roughness: 0.9,
                 metalness: 0.1
             });
+            installMimicBurrowMask(terrainMat);
             const terrainMesh = new THREE.Mesh(terrainGeometry, terrainMat);
             terrainMesh.receiveShadow = true;
             terrainMesh.name = 'staticTerrain';
@@ -6213,7 +6227,7 @@ export function initNeonBruiser(): Cleanup {
             for (let i = 0; i < positions.length; i += 3) {
                 const absX = positions[i] + chunkCenterX;
                 const absZ = positions[i+2] + chunkCenterZ;
-                const absY = getTerrainHeight(absX, absZ, false);
+                const absY = getTerrainHeight(absX, absZ, false, false, undefined, true);
                 positions[i+1] = absY;
                 
                 const col = getTerrainColor(absX, absY, absZ);
@@ -6228,6 +6242,7 @@ export function initNeonBruiser(): Cleanup {
                 roughness: 0.9,
                 metalness: 0.1
             });
+            installMimicBurrowMask(mat);
             const mesh = new THREE.Mesh(geo, mat);
             mesh.receiveShadow = true;
             mesh.matrixAutoUpdate = false;
@@ -6366,6 +6381,7 @@ export function initNeonBruiser(): Cleanup {
         // Dynamic Chunk Loader and Dimension Manager
         function updateChunks(force = false) {
             if (!scene) return;
+            mimicBurrowMeshes.forEach(mesh => { mesh.visible = !isDimensionCave(playerInCave); });
             
             const playerCX = Math.floor((camera.position.x + chunkWidth/2) / chunkWidth);
             const playerCZ = Math.floor((camera.position.z + chunkWidth/2) / chunkWidth);
@@ -9942,6 +9958,7 @@ export function initNeonBruiser(): Cleanup {
                 
                  placedObjects: serializedObjects,
                  chunkMimics: serializeChunkMimics(),
+                 mimicBurrows: mimicBurrows.map(h => ({...h})),
                   minedStoneCoords: Array.from(minedStoneCoords),
                   choppedTreeCoords: Array.from(choppedTreeCoords),
                   minedCoralCoords: Array.from(minedCoralCoords),
@@ -9990,7 +10007,10 @@ export function initNeonBruiser(): Cleanup {
              }
              
              resetGameScene();
-             if (Array.isArray(save.chunkMimics)) restoreChunkMimics(save.chunkMimics);
+             if (Array.isArray(save.chunkMimics)) {
+                 setMimicBurrows(Array.isArray(save.mimicBurrows) ? save.mimicBurrows : []);
+                 restoreChunkMimics(save.chunkMimics);
+             }
              
              if (save.savedCycleMs !== undefined) {
                  const totalCycleMs = CYCLE_DURATION * 1000;
@@ -10512,6 +10532,7 @@ export function initNeonBruiser(): Cleanup {
             updateHotbarUI();
             updateInventoryUI();
             clearAnimals();
+            setMimicBurrows([]);
             clearDroppedFoods();
             if (typeof resetWorldTrees === 'function') resetWorldTrees();
             
@@ -10679,6 +10700,7 @@ export function initNeonBruiser(): Cleanup {
             updateHotbarUI();
             updateInventoryUI();
             clearAnimals();
+            setMimicBurrows([]);
             clearDroppedFoods();
             if (typeof resetWorldTrees === 'function') resetWorldTrees();
             if (typeof resetWorldCorals === 'function') resetWorldCorals();
@@ -10816,8 +10838,8 @@ export function initNeonBruiser(): Cleanup {
                         if (msg.mount) {
                             const a = animals.find(a => a.type === 'chunk_mimic' && a.id === msg.mount.id && a.rider === 'peer');
                             if (a && Number.isFinite(msg.mount.x) && Number.isFinite(msg.mount.z)) {
-                                a.mesh.position.set(msg.mount.x, getTerrainHeight(msg.mount.x, msg.mount.z), msg.mount.z);
-                                a.mesh.rotation.y = msg.mount.ry || 0;
+                                a.mesh.position.set(msg.mount.x, getTerrainHeight(msg.mount.x, msg.mount.z, false, false, undefined, true) + MIMIC_LEG_HEIGHT, msg.mount.z);
+                                a.mesh.rotation.y = msg.mount.ry || 0; a.phase = 'standing'; a.extension = 1; applyMimicLegs(a, Date.now());
                             }
                         }
                     }
@@ -10833,6 +10855,7 @@ export function initNeonBruiser(): Cleanup {
                     break;
                 case 'chunk-sync':
                     if (!isHost && Array.isArray(msg.mimics)) {
+                        if (Array.isArray(msg.burrows) && JSON.stringify(msg.burrows) !== JSON.stringify(mimicBurrows)) setMimicBurrows(msg.burrows);
                         const ids = new Set(msg.mimics.map(a => a.id));
                         for (let i = animals.length - 1; i >= 0; i--) {
                             const a = animals[i];
@@ -10845,7 +10868,8 @@ export function initNeonBruiser(): Cleanup {
                             a.mesh.userData.saddle.visible = !!a.hasSaddle;
                             a.mesh.userData.mouth.visible = !!data.mouthOpen;
                             a.mesh.userData.upperJaw.rotation.x = data.mouthOpen ? -0.22 : 0;
-                            a.mesh.userData.legs.forEach((leg, i) => { leg.visible = !!data.walking; leg.rotation.x = data.walking ? Math.sin(Date.now() * 0.012 + i * Math.PI) * 0.5 : 0; });
+                            a.phase = data.phase; a.extension = data.extension; a.phaseTime = data.phaseTime; a.walking = !!data.walking; a.fleeing = !!data.fleeing;
+                            applyMimicLegs(a, Date.now());
                             if (a.rider !== 'local') {
                                 if (a.carryPlayer) camera.position.add(new THREE.Vector3(data.x-a.mesh.position.x, data.y-a.mesh.position.y, data.z-a.mesh.position.z));
                                 a.carryPlayer = false;
@@ -11823,7 +11847,7 @@ export function initNeonBruiser(): Cleanup {
                 updateAnimals(delta);
                 if (isConnected && Date.now() - lastChunkSync > 150) {
                     lastChunkSync = Date.now();
-                    if (isHost) sendNetworkMessage({type:'chunk-sync', mimics:serializeChunkMimics()});
+                    if (isHost) sendNetworkMessage({type:'chunk-sync', mimics:serializeChunkMimics(), burrows:mimicBurrows});
                     else sendNetworkMessage({type:'chunk-player', held:hotbarItems[selectedHotbarIndex], mount:activeHorse && activeHorse.type === 'chunk_mimic' ? {id:activeHorse.id, x:activeHorse.mesh.position.x, z:activeHorse.mesh.position.z, ry:activeHorse.mesh.rotation.y} : null});
                 }
                 updateDroppedFoods(delta);
@@ -23396,113 +23420,170 @@ export function initNeonBruiser(): Cleanup {
             }, 150);
         }
 
-        // A chunk mimic uses the animal interaction and damage paths, but has its own passive AI.
+        // Terrain shaders discard the surface inside each rectangular burrow. The
+        // wall and floor meshes below provide the visible inside of the opening.
+        function installMimicBurrowMask(material) {
+            material.onBeforeCompile = shader => {
+                shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 mimicWorldPosition;');
+                shader.vertexShader = shader.vertexShader.replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nmimicWorldPosition = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+                shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 mimicWorldPosition;');
+                const cuts = mimicBurrows.map(h => {
+                    const n = v => Number(v).toFixed(4);
+                    return `if (abs(mimicWorldPosition.x - ${n(h.x)}) < ${n(h.width / 2)} && abs(mimicWorldPosition.z - ${n(h.z)}) < ${n(h.depth / 2)}) discard;`;
+                }).join('\n');
+                shader.fragmentShader = shader.fragmentShader.replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\n' + cuts);
+            };
+            material.customProgramCacheKey = () => JSON.stringify(mimicBurrows.map(h => [h.x, h.z, h.width, h.depth]));
+            material.needsUpdate = true;
+        }
+        function refreshMimicTerrainMasks() {
+            if (!scene) return;
+            const terrain = scene.getObjectByName('staticTerrain');
+            if (terrain) terrain.material.needsUpdate = true;
+            loadedChunks.forEach(chunk => {
+                if (chunk.terrainMesh && !chunk.ceilMesh && chunk.terrainMesh.material) chunk.terrainMesh.material.needsUpdate = true;
+            });
+        }
+        function setMimicBurrows(holes) {
+            mimicBurrowMeshes.forEach(mesh => { scene.remove(mesh); mesh.geometry.dispose(); mesh.material.dispose(); });
+            mimicBurrowMeshes = [];
+            mimicBurrows = holes.filter(h => h && [h.x,h.y,h.z,h.width,h.depth].every(Number.isFinite) && h.width > 0 && h.depth > 0).map(h => ({x:h.x,y:h.y,z:h.z,width:h.width,depth:h.depth}));
+            if (!scene) return;
+            for (const h of mimicBurrows) {
+                const floor = h.y - MIMIC_BODY_HEIGHT;
+                const x1 = h.x-h.width/2, x2 = h.x+h.width/2, z1 = h.z-h.depth/2, z2 = h.z+h.depth/2;
+                const corners = [[x1,z1],[x2,z1],[x2,z2],[x1,z2]];
+                const vertices = [];
+                for (let i=0;i<4;i++) {
+                    const [ax,az]=corners[i], [bx,bz]=corners[(i+1)%4];
+                    const ay=getTerrainHeight(ax,az,false,false,undefined,true), by=getTerrainHeight(bx,bz,false,false,undefined,true);
+                    vertices.push(ax,floor,az,bx,floor,bz,bx,by,bz, ax,floor,az,bx,by,bz,ax,ay,az);
+                }
+                vertices.push(x1,floor,z1,x2,floor,z2,x2,floor,z1, x1,floor,z1,x1,floor,z2,x2,floor,z2);
+                const geometry = new THREE.BufferGeometry();
+                geometry.setAttribute('position', new THREE.Float32BufferAttribute(vertices,3));
+                geometry.computeVertexNormals();
+                const mesh = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({color:0x554638, roughness:1, side:THREE.DoubleSide}));
+                mesh.visible = !isDimensionCave(playerInCave);
+                scene.add(mesh); mimicBurrowMeshes.push(mesh);
+            }
+            refreshMimicTerrainMasks();
+        }
+        function addMimicBurrow(x,z,width,depth) {
+            const hole = {x,z,width:width+0.16,depth:depth+0.16,y:getTerrainHeight(x,z,false,false,undefined,true)};
+            setMimicBurrows([...mimicBurrows,hole]);
+            return hole;
+        }
+
         let lastChunkSync = 0;
         let peerChunkHeld = null;
+        function applyMimicLegs(a, now) {
+            const extension = Math.max(0, Math.min(1, a.extension || 0));
+            a.mesh.userData.legs.forEach((leg, i) => {
+                leg.visible = extension > 0.01;
+                leg.scale.y = Math.max(0.001, extension);
+                leg.rotation.x = a.phase === 'digging' ? Math.sin(now * 0.02 + i * Math.PI) * 0.65 : a.walking ? Math.sin(now * 0.012 + i * Math.PI) * 0.35 : 0;
+            });
+        }
         function createChunkMimic(data) {
             const group = new THREE.Group();
             const stone = new THREE.MeshStandardMaterial({ color: data.food === 'sand' ? 0xbda66e : 0x665e50, roughness: 1 });
-            const turf = new THREE.MeshStandardMaterial({ color: data.color, roughness: 1 });
-            const body = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 8), stone);
-            body.scale.set(data.width / 2, 0.48, data.depth / 2);
-            body.position.y = 0.55;
-            group.add(body);
-            const top = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 8), turf);
-            top.scale.set(data.width / 2, 0.23, data.depth / 2);
+            const surfaceColor = getTerrainColor(data.x, data.z, getTerrainHeight(data.x, data.z, false, false, undefined, true));
+            const turf = new THREE.MeshStandardMaterial({ color: new THREE.Color(surfaceColor.r, surfaceColor.g, surfaceColor.b), roughness: 1 });
+            const body = new THREE.Mesh(new THREE.BoxGeometry(data.width, 0.95, data.depth), stone);
+            body.position.y = 0.475; group.add(body);
             const upperJaw = new THREE.Group();
-            upperJaw.position.set(0, 0.95, -data.depth * 0.4);
-            top.position.z = data.depth * 0.4;
-            upperJaw.add(top);
-            group.add(upperJaw);
-            const mouth = new THREE.Group();
-            mouth.position.set(0, 0.55, data.depth * 0.44);
-            const dark = new THREE.Mesh(new THREE.SphereGeometry(0.42, 12, 8), new THREE.MeshStandardMaterial({color: 0x261817}));
-            dark.scale.set(1.5, 0.42, 0.25);
-            mouth.add(dark);
-            const tongue = new THREE.Mesh(new THREE.SphereGeometry(0.24, 10, 8), new THREE.MeshStandardMaterial({color: 0xe7737c}));
-            tongue.scale.set(1, 0.22, 1.5);
-            tongue.position.set(0, -0.08, 0.27);
-            mouth.add(tongue);
-            mouth.visible = false;
-            group.add(mouth);
-            const legs = [];
-            for (const side of [-1, 1]) {
-                const leg = new THREE.Mesh(new THREE.SphereGeometry(0.3, 8, 6), stone);
-                leg.scale.set(1, 1.4, 1.5);
-                leg.position.set(side * data.width * 0.27, 0.15, 0);
-                leg.visible = false;
-                group.add(leg);
-                legs.push(leg);
+            upperJaw.position.set(0, 0.95, -data.depth * 0.5);
+            const top = new THREE.Mesh(new THREE.BoxGeometry(data.width, 0.23, data.depth), turf);
+            top.position.set(0,0.115,data.depth*0.5); upperJaw.add(top); group.add(upperJaw);
+            const mouth = new THREE.Group(); mouth.position.set(0, 0.55, data.depth * 0.51);
+            const dark = new THREE.Mesh(new THREE.SphereGeometry(0.42, 12, 8), new THREE.MeshStandardMaterial({color:0x261817}));
+            dark.scale.set(1.5,0.42,0.25); mouth.add(dark);
+            const tongue = new THREE.Mesh(new THREE.SphereGeometry(0.24,10,8),new THREE.MeshStandardMaterial({color:0xe7737c}));
+            tongue.scale.set(1,0.22,1.5); tongue.position.set(0,-0.08,0.27); mouth.add(tongue); mouth.visible=false; group.add(mouth);
+            const legs=[];
+            for (const side of [-1,1]) for (const front of [-1,1]) {
+                const pivot = new THREE.Group();
+                pivot.position.set(side*data.width*0.36,0.1,front*data.depth*0.35);
+                const leg = new THREE.Mesh(new THREE.BoxGeometry(0.24,MIMIC_LEG_HEIGHT,0.28),stone);
+                leg.position.y=-MIMIC_LEG_HEIGHT/2; pivot.add(leg); group.add(pivot); legs.push(pivot);
             }
-            const saddle = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.12, 0.65), new THREE.MeshStandardMaterial({color: 0x80431f}));
-            saddle.position.y = 1.19;
-            saddle.visible = !!data.hasSaddle;
-            group.add(saddle);
-            group.userData = {type: 'chunk_mimic', mouth, legs, saddle, upperJaw};
-            group.position.set(data.x, data.y, data.z);
-            group.rotation.y = data.ry || 0;
-            scene.add(group);
-            const a = {...data, type: 'chunk_mimic', mesh: group, health: data.health ?? 800, maxHealth: 800, isDead: false, rider: null, speed: 2.4};
-            animals.push(a);
+            const saddle = new THREE.Mesh(new THREE.BoxGeometry(0.8,0.12,0.65),new THREE.MeshStandardMaterial({color:0x80431f}));
+            saddle.position.y=1.24; saddle.visible=!!data.hasSaddle; group.add(saddle);
+            group.userData={type:'chunk_mimic',mouth,legs,saddle,upperJaw};
+            const phase = data.phase || (data.walking || data.fleeing ? 'standing' : 'buried');
+            const extension = data.extension ?? (phase === 'buried' ? 0 : 1);
+            const surface = getTerrainHeight(data.x,data.z,false,false,undefined,true);
+            const y = data.phase ? data.y : surface - MIMIC_BODY_HEIGHT + extension*(MIMIC_LEG_HEIGHT+MIMIC_BODY_HEIGHT);
+            group.position.set(data.x,y,data.z); group.rotation.y=data.ry || 0; scene.add(group);
+            const a={...data,phase,extension,phaseTime:data.phaseTime || 0,type:'chunk_mimic',mesh:group,health:data.health ?? 800,maxHealth:800,isDead:false,rider:null,speed:2.4};
+            a.x=group.position.x; a.y=group.position.y; a.z=group.position.z;
+            animals.push(a); applyMimicLegs(a,0);
+            if (phase === 'buried' && !mimicBurrows.some(h => Math.abs(h.x-data.x)<0.01 && Math.abs(h.z-data.z)<0.01)) addMimicBurrow(data.x,data.z,data.width,data.depth);
             return a;
         }
         function serializeChunkMimics() {
-            return animals.filter(a => a.type === 'chunk_mimic' && !a.isDead).map(a => ({id:a.id, x:a.mesh.position.x, y:a.mesh.position.y, z:a.mesh.position.z, ry:a.mesh.rotation.y, width:a.width, depth:a.depth, color:a.color, food:a.food, tamed:!!a.tamed, owner:a.owner || null, mouthOpen:a.mesh.userData.mouth.visible, walking:!!a.walking, fleeing:!!a.fleeing, hasSaddle:!!a.hasSaddle, health:a.health}));
+            return animals.filter(a => a.type === 'chunk_mimic' && !a.isDead).map(a => ({id:a.id,x:a.mesh.position.x,y:a.mesh.position.y,z:a.mesh.position.z,ry:a.mesh.rotation.y,width:a.width,depth:a.depth,color:a.color,food:a.food,tamed:!!a.tamed,owner:a.owner || null,mouthOpen:a.mesh.userData.mouth.visible,walking:!!a.walking,fleeing:!!a.fleeing,hasSaddle:!!a.hasSaddle,health:a.health,phase:a.phase,extension:a.extension,phaseTime:a.phaseTime}));
         }
         function restoreChunkMimics(data) {
-            for (let i = animals.length - 1; i >= 0; i--) if (animals[i].type === 'chunk_mimic') { scene.remove(animals[i].mesh); animals.splice(i, 1); }
+            for (let i=animals.length-1;i>=0;i--) if (animals[i].type==='chunk_mimic') { scene.remove(animals[i].mesh); animals.splice(i,1); }
             data.forEach(createChunkMimic);
         }
         function spawnChunkMimics() {
-            const zones = [
-                [70, 40, 0x568344, 'stone'], [-50, 50, 0x417837, 'stone'],
-                [-150, -350, 0x558750, 'stone'], [-350, 250, 0x898747, 'stone'],
-                [350, -350, 0xd9c780, 'sand'], [250, 350, 0x777777, 'stone'],
-                [420, 50, 0x777777, 'stone']
-            ];
-            zones.forEach(([cx, cz, color, food], i) => {
-                for (let attempt = 0; attempt < 100; attempt++) {
-                    const x = cx + (Math.random() - 0.5) * 100, z = cz + (Math.random() - 0.5) * 100;
-                    const y = getTerrainHeight(x, z);
-                    if (y <= WATER_Y) continue;
-                    const sizes = [[2,2],[3,3],[3,4]];
-                    const [width, depth] = sizes[Math.floor(Math.random() * sizes.length)];
-                    createChunkMimic({id:'chunk_mimic_' + i, x, y, z, width, depth, color, food, tamed:false, hasSaddle:false});
-                    break;
+            const zones=[[70,40,0x568344,'stone'],[-50,50,0x417837,'stone'],[-150,-350,0x558750,'stone'],[-350,250,0x898747,'stone'],[350,-350,0xd9c780,'sand'],[250,350,0x777777,'stone'],[420,50,0x777777,'stone']];
+            zones.forEach(([cx,cz,color,food],i) => {
+                for (let attempt=0;attempt<100;attempt++) {
+                    const x=cx+(Math.random()-0.5)*100,z=cz+(Math.random()-0.5)*100,y=getTerrainHeight(x,z,false,false,undefined,true);
+                    if (y<=WATER_Y) continue;
+                    const sizes=[[2,2],[3,3],[3,4]], [width,depth]=sizes[Math.floor(Math.random()*sizes.length)];
+                    createChunkMimic({id:'chunk_mimic_'+i,x,y,z,width,depth,color,food,tamed:false,hasSaddle:false}); break;
                 }
             });
         }
         function updateChunkMimic(a, delta, now) {
             if (isConnected && !isHost) return;
-            let target = camera.position, held = hotbarItems[selectedHotbarIndex], inCave = playerInCave;
-            if (isConnected && opponentGroup && ((a.owner === 'guest') || (!a.tamed && Math.hypot(opponentGroup.position.x-a.mesh.position.x, opponentGroup.position.z-a.mesh.position.z) < Math.hypot(camera.position.x-a.mesh.position.x, camera.position.z-a.mesh.position.z)))) {
-                target = opponentGroup.position; held = peerChunkHeld; inCave = opponentInCave;
+            let target=camera.position, held=hotbarItems[selectedHotbarIndex], inCave=playerInCave;
+            if (isConnected && opponentGroup && ((a.owner==='guest') || (!a.tamed && Math.hypot(opponentGroup.position.x-a.mesh.position.x,opponentGroup.position.z-a.mesh.position.z)<Math.hypot(camera.position.x-a.mesh.position.x,camera.position.z-a.mesh.position.z)))) {
+                target=opponentGroup.position; held=peerChunkHeld; inCave=opponentInCave;
             }
-            const dx = target.x - a.mesh.position.x, dz = target.z - a.mesh.position.z;
-            const distance = Math.hypot(dx, dz);
-            const attracted = !inCave && held === a.food && distance < 15;
-            if (a.tamed || attracted || inCave) a.fleeing = false;
-            else if (distance < 8) a.fleeing = true;
-            else if (distance >= 13) a.fleeing = false;
-            const direction = attracted || a.tamed ? 1 : -1;
-            const moving = !inCave && distance > 0.01 && (attracted ? distance > 2.5 : a.tamed ? distance > 4 && distance < 40 : a.fleeing);
-            a.walking = moving;
-            a.mesh.userData.mouth.visible = attracted;
-            a.mesh.userData.upperJaw.rotation.x = attracted ? -0.22 - Math.sin(now * 0.006) * 0.03 : 0;
-            a.mesh.userData.legs.forEach((leg, i) => { leg.visible = moving; leg.rotation.x = moving ? Math.sin(now * 0.012 + i * Math.PI) * 0.5 : 0; });
-            if (moving) {
-                const oldX = a.mesh.position.x, oldY = a.mesh.position.y, oldZ = a.mesh.position.z;
-                const nx = oldX + dx / distance * direction * a.speed * delta;
-                const nz = oldZ + dz / distance * direction * a.speed * delta;
-                const ny = getTerrainHeight(nx, nz);
-                if (ny > WATER_Y && Math.abs(ny - oldY) < 1.5) {
-                    a.mesh.position.set(nx, ny, nz);
-                    if (a.carryPlayer) camera.position.add(new THREE.Vector3(nx-oldX, ny-oldY, nz-oldZ));
+            const dx=target.x-a.mesh.position.x,dz=target.z-a.mesh.position.z,distance=Math.hypot(dx,dz);
+            const attracted=!inCave && held===a.food && distance<15;
+            if (a.tamed || attracted || inCave) a.fleeing=false;
+            else if (distance<8) a.fleeing=true;
+            else if (distance>=13) a.fleeing=false;
+            const wantsMove=!inCave && distance>0.01 && (attracted ? distance>2.5 : a.tamed ? distance>4 && distance<40 : a.fleeing);
+            a.mesh.userData.mouth.visible=attracted;
+            a.mesh.userData.upperJaw.rotation.x=attracted ? -0.22-Math.sin(now*0.006)*0.03 : 0;
+            if (wantsMove && (a.phase==='buried' || a.phase==='lowering' || a.phase==='digging')) a.phase='rising';
+            if (a.phase==='rising') {
+                a.extension=Math.min(1,a.extension+delta/1.2);
+                if (a.extension>=1) a.phase='standing';
+            } else if (a.phase==='standing' && !wantsMove && !a.tamed && !attracted && !inCave) {
+                a.phase='digging'; a.phaseTime=0;
+            } else if (a.phase==='digging') {
+                a.phaseTime+=delta;
+                if (a.phaseTime>=1.5) {
+                    addMimicBurrow(a.mesh.position.x,a.mesh.position.z,a.width,a.depth);
+                    a.mesh.rotation.y=0; a.phase='lowering'; a.phaseTime=0;
                 }
-                a.mesh.rotation.y = Math.atan2(dx * direction, dz * direction);
+            } else if (a.phase==='lowering') {
+                a.extension=Math.max(0,a.extension-delta/1.2);
+                if (a.extension<=0) a.phase='buried';
             }
-            a.carryPlayer = false;
-            a.x = a.mesh.position.x; a.y = a.mesh.position.y; a.z = a.mesh.position.z;
+            a.walking=wantsMove && a.phase==='standing';
+            const oldX=a.mesh.position.x,oldY=a.mesh.position.y,oldZ=a.mesh.position.z;
+            if (a.walking) {
+                const direction=attracted || a.tamed ? 1 : -1;
+                const nx=oldX+dx/distance*direction*a.speed*delta,nz=oldZ+dz/distance*direction*a.speed*delta;
+                const oldSurface=getTerrainHeight(oldX,oldZ,false,false,undefined,true), ny=getTerrainHeight(nx,nz,false,false,undefined,true);
+                if (ny>WATER_Y && Math.abs(ny-oldSurface)<1.5) { a.mesh.position.x=nx; a.mesh.position.z=nz; }
+                a.mesh.rotation.y=Math.atan2(dx*direction,dz*direction);
+            }
+            const ground=getTerrainHeight(a.mesh.position.x,a.mesh.position.z,false,false,undefined,true);
+            a.mesh.position.y=ground-MIMIC_BODY_HEIGHT+a.extension*(MIMIC_LEG_HEIGHT+MIMIC_BODY_HEIGHT);
+            if (a.carryPlayer) camera.position.add(new THREE.Vector3(a.mesh.position.x-oldX,a.mesh.position.y-oldY,a.mesh.position.z-oldZ));
+            applyMimicLegs(a,now); a.carryPlayer=false;
+            a.x=a.mesh.position.x; a.y=a.mesh.position.y; a.z=a.mesh.position.z;
         }
 
         function clearAnimals() {
@@ -23730,7 +23811,10 @@ export function initNeonBruiser(): Cleanup {
                     }
                     
                     // Snap Y to terrain height
-                    a.mesh.position.y = getTerrainHeight(a.mesh.position.x, a.mesh.position.z);
+                    a.mesh.position.y = a.type === 'chunk_mimic'
+                        ? getTerrainHeight(a.mesh.position.x, a.mesh.position.z, false, false, undefined, true) + MIMIC_LEG_HEIGHT
+                        : getTerrainHeight(a.mesh.position.x, a.mesh.position.z);
+                    if (a.type === 'chunk_mimic') { a.phase = 'standing'; a.extension = 1; applyMimicLegs(a, now); }
                     
                     a.x = a.mesh.position.x;
                     a.y = a.mesh.position.y;
@@ -25373,7 +25457,7 @@ export function initNeonBruiser(): Cleanup {
                     if (activeHorse.type === 'chunk_mimic' && isConnected && !isHost) sendNetworkMessage({type:'chunk-action', id:activeHorse.id, action:'dismount'});
                     activeHorse.isRidden = false;
                     activeHorse.rider = null;
-                    activeHorse.mesh.position.y = getTerrainHeight(activeHorse.mesh.position.x, activeHorse.mesh.position.z);
+                    if (activeHorse.type !== 'chunk_mimic') activeHorse.mesh.position.y = getTerrainHeight(activeHorse.mesh.position.x, activeHorse.mesh.position.z);
                     camera.position.y += 1.0;
                     activeHorse = null;
                 }
@@ -26102,6 +26186,9 @@ export function initNeonBruiser(): Cleanup {
             updateChunkMimic,
             serializeChunkMimics,
             restoreChunkMimics,
+            get mimicBurrows() { return mimicBurrows; },
+            setMimicBurrows,
+            set isHost(v) { isHost = v; },
 
             // Internal functions
             takeDamage,
@@ -26118,6 +26205,8 @@ export function initNeonBruiser(): Cleanup {
             getTerrainHeight,
             getNoiseTerrainHeight,
             getSavedWorlds,
+            saveWorld,
+            loadWorld,
             saveWorldsList,
             triggerNightCommand,
             triggerDayCommand,
