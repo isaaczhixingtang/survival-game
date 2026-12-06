@@ -258,6 +258,27 @@ describe('Survivalism Game Tests', () => {
       expect(restored.health).toBe(725);
       expect(restored.mesh.userData.saddle.visible).toBe(true);
     });
+
+    it('keeps fleeing beyond the trigger distance until 19 blocks away', () => {
+      api.startNewWorld();
+      const mimic = api.animals.find((a: any) => a.type === 'chunk_mimic');
+      const x = mimic.mesh.position.x, z = mimic.mesh.position.z;
+      api.hotbarItems[0] = null;
+      api.camera.position.set(x + 5, mimic.mesh.position.y + 1.6, z);
+      api.updateChunkMimic(mimic, 0, 1000);
+      expect(mimic.fleeing).toBe(true);
+      api.camera.position.x = x + 12;
+      api.updateChunkMimic(mimic, 0, 1100);
+      expect(mimic.walking).toBe(true);
+      const saved = api.serializeChunkMimics();
+      api.restoreChunkMimics(saved);
+      const restored = api.animals.find((a: any) => a.id === mimic.id);
+      expect(restored.fleeing).toBe(true);
+      api.camera.position.x = x + 19;
+      api.updateChunkMimic(restored, 0, 1200);
+      expect(restored.fleeing).toBe(false);
+      expect(restored.walking).toBe(false);
+    });
   });
 
   // ----------------------------------------------------
