@@ -224,60 +224,118 @@ describe('Survivalism Game Tests', () => {
   });
 
   describe('Chunk mimics', () => {
-    it('spawns one healthy ground mimic in each configured land zone', () => {
+    it('spawns concealed with a fitted opening and a flush top', () => {
       api.startNewWorld();
       const mimics = api.animals.filter((a: any) => a.type === 'chunk_mimic');
       expect(mimics).toHaveLength(7);
-      expect(new Set(mimics.map((a: any) => a.id)).size).toBe(7);
+      expect(api.mimicBurrows).toHaveLength(7);
       for (const mimic of mimics) {
+        const hole = api.mimicBurrows.find((h: any) => h.x === mimic.mesh.position.x && h.z === mimic.mesh.position.z);
         expect(mimic.health).toBe(800);
-        expect(mimic.y).toBeGreaterThan(-0.5);
-        expect(['sand', 'stone']).toContain(mimic.food);
+        expect(mimic.phase).toBe('buried');
+        expect(mimic.mesh.position.y + 1.18).toBeCloseTo(hole.y);
+        expect(hole.width - mimic.width).toBeCloseTo(0.16);
+        expect(hole.depth - mimic.depth).toBeCloseTo(0.16);
+        expect(api.getTerrainHeight(hole.x, hole.z)).toBeCloseTo(hole.y - 1.18);
       }
     });
 
-    it('approaches matching food, flees otherwise, and restores its saved state', () => {
+    it('rises, flees, leaves its original hole, digs and lowers into a new one', () => {
       api.startNewWorld();
       const mimic = api.animals.find((a: any) => a.type === 'chunk_mimic');
       const x = mimic.mesh.position.x, z = mimic.mesh.position.z;
-      api.camera.position.set(x + 5, mimic.mesh.position.y + 1.6, z);
-      api.hotbarItems[0] = mimic.food;
-      api.updateChunkMimic(mimic, 0.1, 1000);
-      expect(mimic.mesh.userData.mouth.visible).toBe(true);
-      expect(mimic.mesh.position.x).toBeGreaterThan(x);
+      const originalHole = api.mimicBurrows.find((h: any) => h.x === x && h.z === z);
       api.hotbarItems[0] = null;
-      const beforeFlee = mimic.mesh.position.x;
-      api.updateChunkMimic(mimic, 0.1, 1100);
-      expect(mimic.mesh.position.x).toBeLessThan(beforeFlee);
-      mimic.tamed = true; mimic.owner = 'host'; mimic.hasSaddle = true; mimic.health = 725;
-      const saved = api.serializeChunkMimics();
-      api.restoreChunkMimics(saved);
-      const restored = api.animals.find((a: any) => a.id === mimic.id);
-      expect(restored.tamed).toBe(true);
-      expect(restored.owner).toBe('host');
-      expect(restored.health).toBe(725);
-      expect(restored.mesh.userData.saddle.visible).toBe(true);
+      api.camera.position.set(x + 5, originalHole.y + 1.6, z);
+      api.updateChunkMimic(mimic, 0.6, 1000);
+      expect(mimic.phase).toBe('rising');
+      expect(mimic.extension).toBeCloseTo(0.5);
+      expect(mimic.mesh.position.x).toBe(x);
+      api.updateChunkMimic(mimic, 0.6, 1600);
+      expect(mimic.phase).toBe('standing');
+      expect(mimic.mesh.userData.legs[0].scale.y).toBeCloseTo(1);
+      expect(mimic.mesh.position.y).toBeGreaterThan(originalHole.y + 3);
+      expect(mimic.mesh.position.x).toBeLessThan(x);
+      expect(api.mimicBurrows).toContain(originalHole);
+      api.updateChunkMimic(mimic, 2, 1650);
+      api.camera.position.set(mimic.mesh.position.x + 13.1, originalHole.y + 1.6, mimic.mesh.position.z);
+      api.updateChunkMimic(mimic, 0.1, 1700);
+      expect(mimic.phase).toBe('digging');
+      api.updateChunkMimic(mimic, 1.5, 3200);
+      expect(mimic.phase).toBe('lowering');
+      expect(api.mimicBurrows).toHaveLength(8);
+      const newHole = api.mimicBurrows[7];
+      api.updateChunkMimic(mimic, 0.6, 3800);
+      expect(mimic.extension).toBeCloseTo(0.5);
+      api.updateChunkMimic(mimic, 0.6, 4400);
+      expect(mimic.phase).toBe('buried');
+      expect(mimic.mesh.position.y + 1.18).toBeCloseTo(newHole.y);
+      expect(api.getTerrainHeight(x,z)).toBeCloseTo(originalHole.y - 1.18);
+      expect(api.getTerrainHeight(newHole.x,newHole.z)).toBeCloseTo(newHole.y - 1.18);
     });
 
-    it('keeps fleeing beyond the trigger distance until 13 blocks away', () => {
+    it('clears previous burrows when starting another world', () => {
+      api.startNewWorld();
+      api.setMimicBurrows([...api.mimicBurrows, {x:900, z:900, y:3, width:2.16, depth:2.16}]);
+      api.startNewWorld();
+      expect(api.mimicBurrows).toHaveLength(7);
+      expect(api.mimicBurrows.some((h: any) => h.x === 900 && h.z === 900)).toBe(false);
+    });
+
+    it('saves and reloads empty holes and a partially raised mimic', () => {
+      api.startNewWorld();
+      const mimic = api.animals.find((a: any) => a.type === 'chunk_mimic');
+      api.hotbarItems[0] = null;
+      api.camera.position.set(mimic.mesh.position.x + 5, mimic.mesh.position.y + 3, mimic.mesh.position.z);
+      api.updateChunkMimic(mimic, 0.6, 1000);
+      const holes = JSON.parse(JSON.stringify(api.mimicBurrows));
+      const id = mimic.id;
+      api.saveWorld(false);
+      const save = api.getSavedWorlds().find((world: any) => world.chunkMimics?.some((m: any) => m.id === id));
+      api.loadWorld(save.id);
+      const restored = api.animals.find((a: any) => a.id === id);
+      expect(api.mimicBurrows).toEqual(holes);
+      expect(restored.phase).toBe('rising');
+      expect(restored.extension).toBeCloseTo(0.5);
+    });
+
+    it('applies host burrows and animation state on a multiplayer guest', () => {
+      api.startNewWorld();
+      const mimic = api.animals.find((a: any) => a.type === 'chunk_mimic');
+      const hostMimics = api.serializeChunkMimics();
+      const hostMimic = hostMimics.find((a: any) => a.id === mimic.id);
+      hostMimic.phase = 'rising'; hostMimic.extension = 0.5; hostMimic.y += 2.19;
+      const holes = [...api.mimicBurrows, {x: 900, z: 900, y: 3, width: 2.16, depth: 2.16}];
+      api.isHost = false;
+      api.handleNetworkMessage(JSON.stringify({type:'chunk-sync', mimics:hostMimics, burrows:holes}));
+      expect(api.mimicBurrows).toEqual(holes);
+      expect(mimic.phase).toBe('rising');
+      expect(mimic.mesh.position.y).toBeCloseTo(hostMimic.y);
+      expect(mimic.mesh.userData.legs[0].scale.y).toBeCloseTo(0.5);
+    });
+
+    it('approaches food after rising and preserves state across serialization', () => {
       api.startNewWorld();
       const mimic = api.animals.find((a: any) => a.type === 'chunk_mimic');
       const x = mimic.mesh.position.x, z = mimic.mesh.position.z;
-      api.hotbarItems[0] = null;
-      api.camera.position.set(x + 5, mimic.mesh.position.y + 1.6, z);
-      api.updateChunkMimic(mimic, 0, 1000);
-      expect(mimic.fleeing).toBe(true);
-      api.camera.position.x = x + 12;
-      api.updateChunkMimic(mimic, 0, 1100);
-      expect(mimic.walking).toBe(true);
+      api.camera.position.set(x + 5, mimic.mesh.position.y + 2.78, z);
+      api.hotbarItems[0] = mimic.food;
+      api.updateChunkMimic(mimic, 0.6, 1000);
+      expect(mimic.mesh.userData.mouth.visible).toBe(true);
       const saved = api.serializeChunkMimics();
       api.restoreChunkMimics(saved);
       const restored = api.animals.find((a: any) => a.id === mimic.id);
-      expect(restored.fleeing).toBe(true);
-      api.camera.position.x = x + 13;
-      api.updateChunkMimic(restored, 0, 1200);
-      expect(restored.fleeing).toBe(false);
-      expect(restored.walking).toBe(false);
+      expect(restored.phase).toBe('rising');
+      expect(restored.extension).toBeCloseTo(0.5);
+      api.updateChunkMimic(restored, 0.6, 1600);
+      expect(restored.mesh.position.x).toBeGreaterThan(x);
+      restored.tamed = true; restored.owner = 'host'; restored.hasSaddle = true; restored.health = 725;
+      api.restoreChunkMimics(api.serializeChunkMimics());
+      const loaded = api.animals.find((a: any) => a.id === mimic.id);
+      expect(loaded.tamed).toBe(true);
+      expect(loaded.owner).toBe('host');
+      expect(loaded.health).toBe(725);
+      expect(loaded.mesh.userData.saddle.visible).toBe(true);
     });
   });
 
