@@ -12,7 +12,7 @@ export const gameShellHtml = `<div id="canvas-container"></div>
     <!-- Start Screen -->
     <div id="start-screen" class="overlay interactive" style="display: flex; background-image: linear-gradient(rgba(5, 6, 15, 0.4), rgba(5, 6, 15, 0.85)), url('/survivalism_start_bg.png'); background-size: cover; background-position: center; z-index: 200;">
         <div class="glass-panel" style="max-width: 500px; padding: 40px; box-shadow: 0 0 50px rgba(0, 240, 255, 0.2);">
-            <h3 style="font-family: 'Orbitron', sans-serif; font-size: 1.1rem; color: var(--magenta); text-shadow: var(--magenta-glow); text-transform: uppercase; margin: 0 0 10px 0; letter-spacing: 4px;">Version 2.0</h3>
+            <h3 style="font-family: 'Orbitron', sans-serif; font-size: 1.1rem; color: var(--magenta); text-shadow: var(--magenta-glow); text-transform: uppercase; margin: 0 0 10px 0; letter-spacing: 4px;">Version 8.6</h3>
             <h1 style="font-size: 3.5rem; margin-bottom: 20px;">Surv<span>ivalism</span></h1>
             <p style="margin-bottom: 40px; line-height: 1.6; font-size: 1.05rem; color: #b0b5c0;">Explore, build, and survive in an infinite 3D voxel world. Discover hidden caves, rich biomes, and tropical coral reefs.</p>
             <button id="btn-enter-game" class="btn btn-cyan" style="font-family: 'Orbitron', sans-serif; letter-spacing: 2px; width: 100%; font-size: 1.2rem; padding: 15px 30px; text-transform: uppercase;">▶ Play Game</button>
