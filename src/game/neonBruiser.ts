@@ -514,6 +514,57 @@ export function initNeonBruiser(): Cleanup {
                     osc.start();
                     osc.stop(now + 0.42);
                 }
+            },
+            playEerieCry(pos) {
+                this.init();
+                const now = this.ctx.currentTime;
+                const vol = this.getSpatialVolume(pos, 150);
+                if (vol <= 0.01) return;
+
+                const duration = 1.8;
+                const osc1 = this.ctx.createOscillator();
+                const osc2 = this.ctx.createOscillator();
+                const lfo = this.ctx.createOscillator();
+                const lfoGain = this.ctx.createGain();
+                const gain = this.ctx.createGain();
+                const filter = this.ctx.createBiquadFilter();
+
+                osc1.type = 'sine';
+                osc2.type = 'sawtooth';
+                lfo.type = 'sine';
+
+                osc1.frequency.setValueAtTime(950, now);
+                osc1.frequency.exponentialRampToValueAtTime(220, now + duration);
+
+                osc2.frequency.setValueAtTime(960, now);
+                osc2.frequency.exponentialRampToValueAtTime(215, now + duration);
+
+                lfo.frequency.setValueAtTime(6, now);
+                lfoGain.gain.setValueAtTime(25, now);
+                lfo.connect(osc1.frequency);
+                lfo.connect(osc2.frequency);
+
+                filter.type = 'bandpass';
+                filter.frequency.setValueAtTime(800, now);
+                filter.frequency.exponentialRampToValueAtTime(300, now + duration);
+                filter.Q.value = 4.0;
+
+                gain.gain.setValueAtTime(0.01, now);
+                gain.gain.linearRampToValueAtTime(0.3 * vol, now + 0.1);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+
+                osc1.connect(filter);
+                osc2.connect(filter);
+                filter.connect(gain);
+                gain.connect(this.ctx.destination);
+
+                lfo.start(now);
+                osc1.start(now);
+                osc2.start(now);
+
+                lfo.stop(now + duration);
+                osc1.stop(now + duration);
+                osc2.stop(now + duration);
             }
         };
 
@@ -587,18 +638,48 @@ export function initNeonBruiser(): Cleanup {
 
         // Survivalism Screens and Event Listeners
         const btnEnterGame = document.getElementById('btn-enter-game');
+        const btnOpenLobby = document.getElementById('btn-open-lobby');
+        const btnQuickPlay = document.getElementById('btn-quick-play');
+
+        const updatePlayerNameFromInput = () => {
+            const nameInput = document.getElementById('player-name-input') as HTMLInputElement | null;
+            if (nameInput) {
+                const newName = nameInput.value.trim() || 'player';
+                myAppearance.name = newName;
+                safeSetItem('appearance_name', newName);
+            }
+        };
+
         if (btnEnterGame) {
             btnEnterGame.addEventListener('click', () => {
-                const nameInput = document.getElementById('player-name-input');
-                if (nameInput) {
-                    const newName = nameInput.value.trim() || 'player';
-                    myAppearance.name = newName;
-                    safeSetItem('appearance_name', newName);
+                updatePlayerNameFromInput();
+                const saves = getSavedWorlds();
+                if (saves.length > 0) {
+                    loadWorld(saves[0].id);
+                } else {
+                    startNewWorld();
                 }
+            });
+        }
+
+        if (btnOpenLobby) {
+            btnOpenLobby.addEventListener('click', () => {
+                updatePlayerNameFromInput();
                 const startScreen = document.getElementById('start-screen');
                 if (startScreen) startScreen.style.display = 'none';
                 if (elLobby) elLobby.style.display = 'flex';
                 renderSavesList();
+            });
+        }
+
+        if (btnQuickPlay) {
+            btnQuickPlay.addEventListener('click', () => {
+                const saves = getSavedWorlds();
+                if (saves.length > 0) {
+                    loadWorld(saves[0].id);
+                } else {
+                    startNewWorld();
+                }
             });
         }
 
@@ -895,7 +976,7 @@ export function initNeonBruiser(): Cleanup {
         function startNewWorld() {
             activeWorldId = 'world_' + Date.now();
             
-            const nameInput = document.getElementById('setting-world-name');
+            const nameInput = document.getElementById('setting-world-name') as HTMLInputElement | null;
             currentWorldName = nameInput ? nameInput.value.trim() || 'New World' : 'New World';
             
             cameraView = 'first';
@@ -911,38 +992,51 @@ export function initNeonBruiser(): Cleanup {
             if (elLobby) elLobby.style.display = 'none';
             const startScreen = document.getElementById('start-screen');
             if (startScreen) startScreen.style.display = 'none';
+            const customizeScreen = document.getElementById('customize-screen');
+            if (customizeScreen) customizeScreen.style.display = 'none';
             
             isHost = true;
             isConnected = false;
             
-            if (!scene) {
-                startGame();
-            } else {
-                resetGameScene();
-                
-                // Reset spawn position in Plains
-                const spawnZ = 20;
-                const spawnY = getTerrainHeight(60, spawnZ) + 1.6;
-                camera.position.set(60, spawnY, spawnZ);
-                highestYSinceGrounded = camera.position.y;
-                camera.rotation.set(0, 0, 0);
-                
-                // Show HUD
-                if (elHud) elHud.style.display = 'flex';
-                gameActive = true;
-                
-                updateCheatsUIState();
-                updateHud();
-                updateHotbarUI();
-                updateInventoryUI();
-                updateMinecraftStatsUI();
-                updateWeaponUI();
-                
-                document.activeElement.blur();
-                window.focus();
-                
-                updateChunks();
-                requestPointerLock();
+            const isFirstLoad = !scene;
+            if (isFirstLoad) {
+                init3D();
+            }
+            
+            resetGameScene();
+            
+            // Reset spawn position in Plains
+            const spawnZ = 20;
+            const spawnY = getTerrainHeight(60, spawnZ) + 1.6;
+            camera.position.set(60, spawnY, spawnZ);
+            highestYSinceGrounded = camera.position.y;
+            camera.rotation.set(0, 0, 0);
+            
+            // Show HUD
+            if (elHud) elHud.style.display = 'flex';
+            gameActive = true;
+            
+            updateCheatsUIState();
+            updateHud();
+            updateHotbarUI();
+            updateInventoryUI();
+            updateMinecraftStatsUI();
+            updateWeaponUI();
+            
+            saveWorld(true);
+            renderSavesList();
+            
+            if (document.activeElement && typeof (document.activeElement as HTMLElement).blur === 'function') {
+                (document.activeElement as HTMLElement).blur();
+            }
+            window.focus();
+            
+            updateChunks();
+            requestPointerLock();
+
+            if (isFirstLoad) {
+                spawnTurretMesh(-78, -78);
+                animate();
             }
         }
 
@@ -961,43 +1055,6 @@ export function initNeonBruiser(): Cleanup {
                     });
                 }
             });
-
-            // Dedicated Tropical Reef fish spawning
-            for (let c = 0; c < 35; c++) {
-                const angle = Math.random() * Math.PI * 2;
-                const dist = Math.random() * 70;
-                const ax = 0 + Math.cos(angle) * dist;
-                const az = -480 + Math.sin(angle) * dist;
-                const ay = getTerrainHeight(ax, az);
-                
-                if (ay <= WATER_Y) {
-                    const fishY = ay + (WATER_Y - ay) * (0.2 + Math.random() * 0.6);
-                    const mesh = createFishMesh();
-                    mesh.position.set(ax, fishY, az);
-                    scene.add(mesh);
-                    
-                    animals.push({
-                        id: Math.random().toString(36).substr(2, 6),
-                        type: 'fish',
-                        mesh: mesh,
-                        x: ax,
-                        y: fishY,
-                        z: az,
-                        spawnX: ax,
-                        spawnZ: az,
-                        targetX: ax + (Math.random() - 0.5) * 25,
-                        targetZ: az + (Math.random() - 0.5) * 25,
-                        waitTime: Math.random() * 2.0,
-                        speed: 1.2 + Math.random() * 0.8,
-                        health: 15,
-                        maxHealth: 15,
-                        isDead: false,
-                        deathTime: 0,
-                        kx: 0,
-                        kz: 0
-                    });
-                }
-            }
         }
 
         document.querySelectorAll('.color-swatch').forEach(swatch => {
@@ -1490,6 +1547,7 @@ export function initNeonBruiser(): Cleanup {
         let isLocked = false;
         let ignoreNextEscKeyUp = false;
         let justExitedPointerLock = false;
+        let justExitedPointerLockTimeout: any = null;
         let myHealth = 100;
         let oppHealth = 100;
         let gameActive = false;
@@ -1547,6 +1605,58 @@ export function initNeonBruiser(): Cleanup {
         const WATER_Y = -0.5;
         const CRATER_RADIUS = 30;
 
+        const FLOATING_ISLANDS = [
+            { x: 0, z: 0, h: 500, r: 35, hasWaterStream: true },
+            { x: 45, z: 15, h: 505, r: 20, hasWaterStream: false },
+            { x: -40, z: -30, h: 495, r: 15, hasWaterStream: false },
+            { x: 80, z: -70, h: 510, r: 22, hasWaterStream: false },
+            { x: -95, z: 50, h: 490, r: 25, hasWaterStream: true },
+            { x: 120, z: 30, h: 502, r: 18, hasWaterStream: false },
+            { x: -110, z: -85, h: 515, r: 28, hasWaterStream: false },
+            { x: 35, z: 110, h: 498, r: 20, hasWaterStream: false },
+            { x: -50, z: 130, h: 508, r: 24, hasWaterStream: false },
+            { x: 140, z: -100, h: 492, r: 16, hasWaterStream: false },
+            { x: -130, z: -35, h: 506, r: 22, hasWaterStream: false },
+            { x: 90, z: 95, h: 512, r: 19, hasWaterStream: false },
+            { x: -25, z: -140, h: 488, r: 26, hasWaterStream: true }
+        ];
+
+        const CRYSTAL_ISLANDS = [
+            { x: 0, z: 0, h: 1500, r: 45, hasLightStream: true },
+            { x: 65, z: 35, h: 1508, r: 28, hasLightStream: false },
+            { x: -60, z: -45, h: 1492, r: 24, hasLightStream: false },
+            { x: -45, z: 65, h: 1518, r: 22, hasLightStream: false },
+            { x: 75, z: -55, h: 1488, r: 26, hasLightStream: false },
+            { x: 110, z: 80, h: 1495, r: 30, hasLightStream: false },
+            { x: -100, z: -110, h: 1512, r: 25, hasLightStream: false },
+            { x: 130, z: -70, h: 1505, r: 22, hasLightStream: false },
+            { x: -120, z: 90, h: 1485, r: 28, hasLightStream: false },
+            { x: 50, z: -130, h: 1522, r: 20, hasLightStream: false },
+            { x: -140, z: 40, h: 1498, r: 32, hasLightStream: false },
+            { x: 150, z: 120, h: 1515, r: 24, hasLightStream: false },
+            { x: -70, z: 150, h: 1490, r: 26, hasLightStream: false },
+            { x: 160, z: -140, h: 1508, r: 21, hasLightStream: false },
+            { x: -160, z: -60, h: 1510, r: 29, hasLightStream: false }
+        ];
+
+        let crystalIslandsGroup = null;
+        let hoveringCrystalShards = [];
+        let healingCrystals = [];
+        let activeHealingSignals = [];
+
+        function isPlayerTallerThanCreature(creatureMesh, creatureHeight = 2.0) {
+            if (!creatureMesh || typeof camera === 'undefined' || !camera) return false;
+            const playerFeetY = camera.position.y - 1.6;
+            const playerHeadY = camera.position.y;
+            const creatureTopY = creatureMesh.position.y + creatureHeight;
+            const playerHeightAboveBase = playerHeadY - creatureMesh.position.y;
+
+            if (playerFeetY >= creatureTopY - 0.2 || playerHeightAboveBase > creatureHeight + 0.1 || playerHeadY > creatureTopY + 0.5) {
+                return true;
+            }
+            return false;
+        }
+
         let timeOffset = 30000 - (Date.now() % (810 * 1000));
         let chatOpen = false;
 
@@ -1567,10 +1677,12 @@ export function initNeonBruiser(): Cleanup {
         let turretEnterTime = 0;
 
         let villagers = [];
+        let ALL_VILLAGE_HOUSES = [];
         let beehives = [];
         let bees = [];
         let clientBees = new Map();
         let cherryFlowers = [];
+        let crystalLeviathans = [];
         let beesAngryAt = null;
         let beesAngerStartTime = 0;
         let skeletonArrows = [];
@@ -1888,108 +2000,81 @@ export function initNeonBruiser(): Cleanup {
         let playerInCave = false;
         let opponentInCave = false;
         const loadedChunks = new Map();
+        let lastPlayerCX = null;
+        let lastPlayerCZ = null;
+        let lastPlayerInCave = null;
+        let cachedStaticTerrain = null;
+        let cachedStaticOcean = null;
+        let cachedQTerrain = null;
+        let cachedQPool = null;
         const caveEntrances = [];
         const caveExits = [];
         let torchLight = null;
         const caveWaterLevel = -18.0;
         const chunkWidth = 400;
 
+        function getBlockDimensions(type, rot = 0) {
+            let widthX = 0.9;
+            let widthZ = 0.9;
+            let height = 0.9;
+            
+            if (type === 'crafting_bench') {
+                widthX = 1.6;
+                widthZ = 0.7;
+                height = 1.0;
+            } else if (type === 'door') {
+                const isParallelToZ = Math.abs(Math.sin(rot)) > 0.707;
+                widthX = isParallelToZ ? 0.25 : 1.2;
+                widthZ = isParallelToZ ? 1.2 : 0.25;
+                height = 2.2;
+            } else if (type === 'stone_slab' || type === 'bed') {
+                height = 0.45;
+            } else if (type === 'unlit_campfire' || type === 'campfire') {
+                height = 0.25;
+            }
+            
+            return { widthX, widthZ, height };
+        }
+
         // Procedural Heightmap Formula
-        function getTerrainHeight(x, z, inCave = false, ignoreMinedHoles = false) {
+        function getTerrainHeight(x, z, inCave = false, ignoreMinedHoles = false, queryY = undefined) {
             if (inCave) {
                 return getCaveFloorHeight(x, z);
             }
 
-            if (x > 1400) {
-                // Quantum Lands
-                let qH = -45.0; // Abyss/Pool bottom
-                
-                // 1. Main Island
-                const dMain = Math.sqrt(Math.pow(x - 2000, 2) + Math.pow(z, 2));
-                if (dMain < 250) {
-                    const w = Math.min(1.0, (250 - dMain) / 20); // 20m transition
-                    const hMain = 20.0 + Math.sin(x * 0.05) * Math.cos(z * 0.05) * 4.0;
-                    qH = Math.max(qH, -45.0 * (1 - w) + hMain * w);
-                }
-                
-                // 2. Upper Island (Larger)
-                const dUpper = Math.sqrt(Math.pow(x - 2000, 2) + Math.pow(z - 300, 2));
-                if (dUpper < 180) {
-                    const w = Math.min(1.0, (180 - dUpper) / 20);
-                    const hUpper = 60.0 + Math.sin(x * 0.06) * Math.cos(z * 0.06) * 3.0;
-                    qH = Math.max(qH, -45.0 * (1 - w) + hUpper * w);
-                }
-                
-                // 3. Lower Island (Smaller)
-                const dLower = Math.sqrt(Math.pow(x - 2000, 2) + Math.pow(z + 300, 2));
-                if (dLower < 110) {
-                    const w = Math.min(1.0, (110 - dLower) / 20);
-                    const hLower = -10.0 + Math.sin(x * 0.05) * Math.cos(z * 0.05) * 3.0;
-                    qH = Math.max(qH, -45.0 * (1 - w) + hLower * w);
-                }
-                
-                // 3b. Lower West Island (Smaller, center 1700, -250)
-                const dLowerWest = Math.sqrt(Math.pow(x - 1700, 2) + Math.pow(z + 250, 2));
-                if (dLowerWest < 80) {
-                    const w = Math.min(1.0, (80 - dLowerWest) / 20);
-                    const hLowerWest = -15.0 + Math.sin(x * 0.05) * Math.cos(z * 0.05) * 3.0;
-                    qH = Math.max(qH, -45.0 * (1 - w) + hLowerWest * w);
-                }
-                
-                // 4. High Peak (Smaller peak)
-                const dPeak = Math.sqrt(Math.pow(x - 2350, 2) + Math.pow(z, 2));
-                if (dPeak < 120) {
-                    const w = Math.min(1.0, (120 - dPeak) / 20);
-                    const hPeak = 90.0 + (1.0 - dPeak / 120) * 15.0 + Math.sin(x * 0.07) * Math.cos(z * 0.07) * 3.0;
-                    qH = Math.max(qH, -45.0 * (1 - w) + hPeak * w);
-                }
-                
-                // 5. Connecting Bridges (Main to Lower, Main to Upper)
-                const distFromCenter = Math.abs(x - 2000);
-                if (distFromCenter < 15) {
-                    const edgeWeight = Math.min(1.0, (15 - distFromCenter) / 3.0); // 3m smooth transition at edges
-                    // Main to Lower (z between -250 and -190)
-                    if (z >= -250 && z <= -190) {
-                        const t = (z - (-250)) / (-190 - (-250)); // t goes from 0 at z=-250 to 1 at z=-190
-                        const hBridge = 20.0 - t * 30.0; // starts at 20 (Main) and goes down to -10 (Lower)
-                        qH = hBridge * edgeWeight + qH * (1.0 - edgeWeight);
-                    }
-                    // Main to Upper (z between 120 and 250)
-                    if (z >= 120 && z <= 250) {
-                        const t = (z - 120) / (250 - 120); // t goes from 0 at z=120 to 1 at z=250
-                        const hBridge = 60.0 - t * 40.0; // starts at 60 (Upper) and goes down to 20 (Main)
-                        qH = hBridge * edgeWeight + qH * (1.0 - edgeWeight);
-                    }
-                }
+            const checkY = (queryY !== undefined && typeof queryY === 'number') ? queryY : 0;
 
-                // 6. Bridge between Lower Island (2000, -300) and Lower West Island (1700, -250)
-                if (x >= 1780 && x <= 1890) {
-                    const distFromBridgeCenter = Math.abs(z - (-275));
-                    if (distFromBridgeCenter < 15) {
-                        const edgeWeight = Math.min(1.0, (15 - distFromBridgeCenter) / 3.0);
-                        const t = (x - 1780) / (1890 - 1780); // t goes from 0 at x=1780 to 1 at x=1890
-                        const hBridge = -15.0 + t * 5.0; // goes from -15 (Lower West) to -10 (Lower)
-                        qH = hBridge * edgeWeight + qH * (1.0 - edgeWeight);
+            if (checkY > 1000.0) {
+                if (typeof CRYSTAL_ISLANDS !== 'undefined') {
+                    for (let i = 0; i < CRYSTAL_ISLANDS.length; i++) {
+                        const island = CRYSTAL_ISLANDS[i];
+                        const dx = x - island.x;
+                        const dz = z - island.z;
+                        if (dx * dx + dz * dz < island.r * island.r) {
+                            return island.h + 0.5;
+                        }
                     }
                 }
-                
-                return qH;
+            } else if (checkY > 200.0) {
+                for (let i = 0; i < FLOATING_ISLANDS.length; i++) {
+                    const island = FLOATING_ISLANDS[i];
+                    const dx = x - island.x;
+                    const dz = z - island.z;
+                    if (dx * dx + dz * dz < island.r * island.r) {
+                        return island.h + 0.5;
+                    }
+                }
             }
 
-            const r = Math.sqrt(x * x + z * z);
-            
-            // Calculate distance to lake center
-            const dx = x - LAKE_CENTER_X;
-            const dz = z - LAKE_CENTER_Z;
-            const distToLake = Math.sqrt(dx * dx + dz * dz);
+            const rSq = x * x + z * z;
+            const r = Math.sqrt(rSq);
             
             let h = -6.0; // Default deep ocean height
             let landH = -6.0;
             
             // 1. Main Island (Forest hills, plains, central dividing valley, etc.)
-            const d1 = Math.sqrt(x*x + z*z);
-            if (d1 < 210) {
-                const w = Math.min(1.0, (210 - d1) / 30); // 30m shore transition
+            if (r < 210) {
+                const w = Math.min(1.0, (210 - r) / 30); // 30m shore transition
                 let h1 = 0;
                 
                 // Hilly Forest Area (Top-Left quadrant: x < -20, z > 20)
@@ -2000,8 +2085,9 @@ export function initNeonBruiser(): Cleanup {
                 
                 // Flat valley for Village (Bottom-Left quadrant: x < -30, z < -30)
                 if (x < -20 && z < -20) {
-                    const distToVillageCenter = Math.sqrt(Math.pow(x + 80, 2) + Math.pow(z + 80, 2));
-                    if (distToVillageCenter > 30) {
+                    const vx = x + 80;
+                    const vz = z + 80;
+                    if (vx * vx + vz * vz > 900) {
                         h1 += Math.sin(x * 0.05) * 1.2;
                     }
                 } else {
@@ -2015,7 +2101,11 @@ export function initNeonBruiser(): Cleanup {
                 }
                 
                 // Carve out lake basin inside the Main Island
-                if (distToLake < CRATER_RADIUS) {
+                const ldx = x - LAKE_CENTER_X;
+                const ldz = z - LAKE_CENTER_Z;
+                const distToLakeSq = ldx * ldx + ldz * ldz;
+                if (distToLakeSq < CRATER_RADIUS * CRATER_RADIUS) {
+                    const distToLake = Math.sqrt(distToLakeSq);
                     if (distToLake >= LAKE_RADIUS) {
                         const t = (distToLake - LAKE_RADIUS) / (CRATER_RADIUS - LAKE_RADIUS);
                         const smoothT = t * t * (3 - 2 * t);
@@ -2031,73 +2121,93 @@ export function initNeonBruiser(): Cleanup {
             }
             
             // 2. Desert Island (center (350, -350), radius 180)
-            const d2 = Math.sqrt(Math.pow(x - 350, 2) + Math.pow(z + 350, 2));
-            if (d2 < 180) {
+            const dx2 = x - 350, dz2 = z + 350;
+            const d2Sq = dx2 * dx2 + dz2 * dz2;
+            if (d2Sq < 32400) {
+                const d2 = Math.sqrt(d2Sq);
                 const w = Math.min(1.0, (180 - d2) / 30);
                 const h2 = 1.0 + Math.sin(x * 0.06) * Math.cos(z * 0.06) * 3.0; // Dunes
                 landH = Math.max(landH, -0.6 * (1 - w) + h2 * w);
             }
             
             // 3. Cherry Island (center (-150, -350), radius 180)
-            const d3 = Math.sqrt(Math.pow(x + 150, 2) + Math.pow(z + 350, 2));
-            if (d3 < 180) {
+            const dx3 = x + 150, dz3 = z + 350;
+            const d3Sq = dx3 * dx3 + dz3 * dz3;
+            if (d3Sq < 32400) {
+                const d3 = Math.sqrt(d3Sq);
                 const w = Math.min(1.0, (180 - d3) / 30);
                 const h3 = 2.0 + Math.sin(x * 0.05) * Math.cos(z * 0.05) * 2.0; // Cherry hills
                 landH = Math.max(landH, -0.6 * (1 - w) + h3 * w);
             }
             
             // 4. Tall Mountain Island (center (250, 350), radius 180)
-            const d4 = Math.sqrt(Math.pow(x - 250, 2) + Math.pow(z - 350, 2));
-            if (d4 < 180) {
+            const dx4 = x - 250, dz4 = z - 350;
+            const d4Sq = dx4 * dx4 + dz4 * dz4;
+            if (d4Sq < 32400) {
+                const d4 = Math.sqrt(d4Sq);
                 const w = Math.min(1.0, (180 - d4) / 30);
                 const h4 = (1.0 - d4 / 180) * 75.0 + Math.sin(x * 0.1) * Math.cos(z * 0.1) * 2.0; // Tall mountain
                 landH = Math.max(landH, -0.6 * (1 - w) + h4 * w);
             }
             
             // 5. Second Village Island (center (-350, 250), radius 180)
-            const d5 = Math.sqrt(Math.pow(x + 350, 2) + Math.pow(z - 250, 2));
-            if (d5 < 180) {
+            const dx5 = x + 350, dz5 = z - 250;
+            const d5Sq = dx5 * dx5 + dz5 * dz5;
+            if (d5Sq < 32400) {
+                const d5 = Math.sqrt(d5Sq);
                 const w = Math.min(1.0, (180 - d5) / 30);
                 const h5 = 1.5 + Math.sin(x * 0.05) * 0.5; // Flat plain
                 landH = Math.max(landH, -0.6 * (1 - w) + h5 * w);
             }
 
             // 6. Rocky Island (center (420, 50), radius 120)
-            const d6 = Math.sqrt(Math.pow(x - 420, 2) + Math.pow(z - 50, 2));
-            if (d6 < 120) {
+            const dx6 = x - 420, dz6 = z - 50;
+            const d6Sq = dx6 * dx6 + dz6 * dz6;
+            if (d6Sq < 14400) {
+                const d6 = Math.sqrt(d6Sq);
                 const w = Math.min(1.0, (120 - d6) / 30);
                 const h6 = 3.0 + Math.sin(x * 0.08) * Math.cos(z * 0.08) * 1.5;
                 landH = Math.max(landH, -0.6 * (1 - w) + h6 * w);
             }
             
             // 7. Reef Island (center (0, -480), radius 120)
-            const d7 = Math.sqrt(Math.pow(x - 0, 2) + Math.pow(z + 480, 2));
-            if (d7 < 120) {
+            const dz7 = z + 480;
+            const d7Sq = x * x + dz7 * dz7;
+            if (d7Sq < 14400) {
+                const d7 = Math.sqrt(d7Sq);
                 const w = Math.min(1.0, (120 - d7) / 30);
                 const h7 = -2.5 + Math.sin(x * 0.08) * Math.cos(z * 0.08) * 1.0;
                 landH = Math.max(landH, -0.6 * (1 - w) + h7 * w);
             }
             
-            
             // 8. 2nd Pine Island (behind the mountain) (center (350, 650), radius 120)
-            const d8 = Math.sqrt(Math.pow(x - 350, 2) + Math.pow(z - 650, 2));
-            if (d8 < 120) {
+            const dx8 = x - 350, dz8 = z - 650;
+            const d8Sq = dx8 * dx8 + dz8 * dz8;
+            let d8 = 999999;
+            if (d8Sq < 14400) {
+                d8 = Math.sqrt(d8Sq);
                 const w = Math.min(1.0, (120 - d8) / 30);
                 const h8 = 2.0 + Math.sin(x * 0.06) * Math.cos(z * 0.06) * 1.5;
                 landH = Math.max(landH, -6.0 * (1 - w) + h8 * w);
             }
             
             // 9. Mushroom Island (just beside 2nd Pine Island) (center (520, 650), radius 120)
-            const d9 = Math.sqrt(Math.pow(x - 520, 2) + Math.pow(z - 650, 2));
-            if (d9 < 120) {
+            const dx9 = x - 520;
+            const d9Sq = dx9 * dx9 + dz8 * dz8;
+            let d9 = 999999;
+            if (d9Sq < 14400) {
+                d9 = Math.sqrt(d9Sq);
                 const w = Math.min(1.0, (120 - d9) / 30);
                 const h9 = 2.5 + Math.sin(x * 0.05) * Math.cos(z * 0.05) * 2.0;
                 landH = Math.max(landH, -6.0 * (1 - w) + h9 * w);
             }
 
             // 10. Stronghold Island (behind Mushroom Island) (center (520, 930), radius 80)
-            const d_stronghold = Math.sqrt(Math.pow(x - 520, 2) + Math.pow(z - 930, 2));
-            if (d_stronghold < 80) {
+            const dzStronghold = z - 930;
+            const dStrongholdSq = dx9 * dx9 + dzStronghold * dzStronghold;
+            let d_stronghold = 999999;
+            if (dStrongholdSq < 6400) {
+                d_stronghold = Math.sqrt(dStrongholdSq);
                 const w = Math.min(1.0, (80 - d_stronghold) / 20);
                 const h_stronghold = 3.0 + Math.sin(x * 0.04) * Math.cos(z * 0.04) * 0.5;
                 landH = Math.max(landH, -6.0 * (1 - w) + h_stronghold * w);
@@ -2131,7 +2241,7 @@ export function initNeonBruiser(): Cleanup {
                 h = h * (1 - Math.min(1.0, factor)) + factor * factor * 22.0;
             }
             // Apply mined stone holes
-            if (!ignoreMinedHoles && worldStones && minedStoneCoords) {
+            if (!ignoreMinedHoles && minedStoneCoords && minedStoneCoords.size > 0 && worldStones) {
                 for (let i = 0; i < worldStones.length; i++) {
                     const stone = worldStones[i];
                     const dx = x - stone.x;
@@ -2154,8 +2264,7 @@ export function initNeonBruiser(): Cleanup {
             
             // Apply mined desert holes
             if (!ignoreMinedHoles && typeof minedDesertHoles !== 'undefined' && minedDesertHoles && minedDesertHoles.size > 0) {
-                const distToDesertVal = Math.sqrt(Math.pow(x - 350, 2) + Math.pow(z + 350, 2));
-                if (distToDesertVal < 185) {
+                if (d2Sq < 34225) {
                     minedDesertHoles.forEach(coordKey => {
                         const parts = coordKey.split(',');
                         if (parts.length >= 2) {
@@ -2181,7 +2290,21 @@ export function initNeonBruiser(): Cleanup {
             return h;
         }
 
-        function getTerrainColor(x, z, y) {
+        function getTerrainColor(x, arg2, arg3) {
+            let y = 0;
+            let z = 0;
+            if (typeof arg3 === 'number') {
+                if (Math.abs(arg2) > 50 || Math.abs(arg3) < 50) {
+                    z = arg2; y = arg3;
+                } else {
+                    y = arg2; z = arg3;
+                }
+            } else {
+                z = arg2 || 0;
+            }
+
+
+
             // Default forest green color
             let r_col = 0.10, g_col = 0.22, b_col = 0.12;
             
@@ -2405,14 +2528,26 @@ export function initNeonBruiser(): Cleanup {
             document.exitPointerLock();
         }
 
+        let onPointerLockChange = null;
+        let onDocumentMouseMove = null;
+        let onBodyClick = null;
+        let onWheelScroll = null;
+        let onMapMouseMove = null;
+        let onMapMouseUp = null;
+
         // Custom Pointer Lock logic
         function initPointerLock() {
-            document.addEventListener('pointerlockchange', () => {
+            onPointerLockChange = () => {
                 const prompt = document.getElementById('click-lock-prompt');
                 const pauseMenu = document.getElementById('pause-menu');
                 const ingameSettings = document.getElementById('in-game-settings-screen');
                 if (document.pointerLockElement === document.body) {
                     isLocked = true;
+                    justExitedPointerLock = false;
+                    if (justExitedPointerLockTimeout) {
+                        clearTimeout(justExitedPointerLockTimeout);
+                        justExitedPointerLockTimeout = null;
+                    }
                     elCrosshair.style.display = 'flex';
                     if (prompt) prompt.style.display = 'none';
                     if (pauseMenu) pauseMenu.style.display = 'none';
@@ -2421,6 +2556,16 @@ export function initNeonBruiser(): Cleanup {
                     document.activeElement.blur();
                     window.focus();
                 } else {
+                    if (isLocked) {
+                        justExitedPointerLock = true;
+                        if (justExitedPointerLockTimeout) {
+                            clearTimeout(justExitedPointerLockTimeout);
+                        }
+                        justExitedPointerLockTimeout = setTimeout(() => {
+                            justExitedPointerLock = false;
+                            justExitedPointerLockTimeout = null;
+                        }, 2000);
+                    }
                     isLocked = false;
                     elCrosshair.style.display = 'none';
                     moveForces.forward = false;
@@ -2438,9 +2583,10 @@ export function initNeonBruiser(): Cleanup {
                         }
                     }
                 }
-            });
+            };
+            document.addEventListener('pointerlockchange', onPointerLockChange);
 
-            document.addEventListener('mousemove', (event) => {
+            onDocumentMouseMove = (event) => {
                 if (inventoryOpen && heldItem) {
                     const floatingDiv = document.getElementById('held-item-floating');
                     if (floatingDiv) {
@@ -2454,7 +2600,8 @@ export function initNeonBruiser(): Cleanup {
                 camera.rotation.y -= event.movementX * sensitivity;
                 camera.rotation.x -= event.movementY * sensitivity;
                 camera.rotation.x = Math.max(-Math.PI / 2.1, Math.min(Math.PI / 2.1, camera.rotation.x));
-            });
+            };
+            document.addEventListener('mousemove', onDocumentMouseMove);
         }
 
         function init3D() {
@@ -2476,7 +2623,7 @@ export function initNeonBruiser(): Cleanup {
             scene.add(placementPreview);
             
             // Camera (Yaw Y first, Pitch X second)
-            camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.1, 1000);
+            camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.1, 5000);
             camera.rotation.order = 'YXZ';
             
             // Set spawn coordinates inside Open Plains
@@ -2490,10 +2637,11 @@ export function initNeonBruiser(): Cleanup {
 
             createPlayerMesh();
 
-            renderer = new THREE.WebGLRenderer({ antialias: true });
+            renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.25));
             renderer.setSize(window.innerWidth, window.innerHeight);
             renderer.shadowMap.enabled = true;
-            renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+            renderer.shadowMap.type = THREE.PCFShadowMap;
             renderer.toneMapping = THREE.ACESFilmicToneMapping;
             container.appendChild(renderer.domElement);
 
@@ -2619,117 +2767,16 @@ export function initNeonBruiser(): Cleanup {
             oceanMesh.name = 'staticOcean';
             scene.add(oceanMesh);
 
-            // Spawn Environment Entities (Forest, Village, Plains details)
             spawnEnvironment();
+            initializeVillageObjects();
             spawnGrass();
 
-            // --- QUANTUM LANDS INITIALIZATION ---
-            
-            // 1. Quantum Lands Terrain Mesh (centered at x = 2000, z = 0)
-            const quantumTerrainGeometry = new THREE.PlaneGeometry(1200, 1200, 240, 240);
-            quantumTerrainGeometry.rotateX(-Math.PI / 2);
-            quantumTerrainGeometry.translate(2000, 0, 0); // shift geometry center to (2000, 0)
-            
-            const qPositions = quantumTerrainGeometry.attributes.position.array;
-            const qColors = [];
-            for (let i = 0; i < qPositions.length; i += 3) {
-                const x = qPositions[i];
-                const z = qPositions[i+2];
-                const y = getTerrainHeight(x, z);
-                qPositions[i+1] = y;
-                
-                // Color vertices a mixture of dark netherrack red (0.22, 0.08, 0.08) and pulsing quantum green veins (0.08, 0.25, 0.08)
-                const randColor = Math.random();
-                let r_col, g_col, b_col;
-                if (randColor < 0.20) {
-                    // Quantum green vein
-                    r_col = 0.08; g_col = 0.25; b_col = 0.08;
-                } else {
-                    // Dark netherrack red
-                    r_col = 0.22; g_col = 0.08; b_col = 0.08;
-                }
-                qColors.push(r_col, g_col, b_col);
-            }
-            quantumTerrainGeometry.setAttribute('color', new THREE.Float32BufferAttribute(qColors, 3));
-            quantumTerrainGeometry.computeVertexNormals();
-            
-            const quantumTerrainMat = new THREE.MeshStandardMaterial({
-                vertexColors: true,
-                roughness: 0.95,
-                metalness: 0.15
-            });
-            const quantumTerrainMesh = new THREE.Mesh(quantumTerrainGeometry, quantumTerrainMat);
-            quantumTerrainMesh.receiveShadow = true;
-            quantumTerrainMesh.name = 'quantumTerrain';
-            scene.add(quantumTerrainMesh);
-            
-            // 2. Translucent Green Quantum Pool (at y = -40, centered at x = 2000, z = 0)
-            const qPoolGeo = new THREE.PlaneGeometry(1200, 1200);
-            const qPoolMat = new THREE.MeshStandardMaterial({
-                color: 0x00ff33, // Quantum green
-                roughness: 0.1,
-                metalness: 0.8,
-                transparent: true,
-                opacity: 0.65,
-                side: THREE.DoubleSide
-            });
-            const qPoolMesh = new THREE.Mesh(qPoolGeo, qPoolMat);
-            qPoolMesh.rotateX(-Math.PI / 2);
-            qPoolMesh.position.set(2000, -40, 0);
-            qPoolMesh.name = 'quantumPool';
-            scene.add(qPoolMesh);
-
-            // --- QUANTUM CUBES (SLIMES) CREATION & SPAWN ---
-            // Moved to global scope
-
-            // 3. Portal Mesh Creator Function
-            function createPortal(x, y, z) {
-                const portalGroup = new THREE.Group();
-                portalGroup.position.set(x, y, z);
-                
-                const emeraldMat = new THREE.MeshStandardMaterial({ color: 0x50c878, roughness: 0.2, metalness: 0.8 }); // Emerald green
-                const goldMat = new THREE.MeshStandardMaterial({ color: 0xffd700, roughness: 0.3, metalness: 0.9 }); // Gold
-                
-                // Corners (emerald green)
-                const cornerGeo = new THREE.BoxGeometry(0.35, 0.35, 0.35);
-                const cBL = new THREE.Mesh(cornerGeo, emeraldMat); cBL.position.set(-1.5, 0, 0); portalGroup.add(cBL);
-                const cBR = new THREE.Mesh(cornerGeo, emeraldMat); cBR.position.set(1.5, 0, 0); portalGroup.add(cBR);
-                const cTL = new THREE.Mesh(cornerGeo, emeraldMat); cTL.position.set(-1.5, 4, 0); portalGroup.add(cTL);
-                const cTR = new THREE.Mesh(cornerGeo, emeraldMat); cTR.position.set(1.5, 4, 0); portalGroup.add(cTR);
-                
-                // Gold frame bars
-                const hBarGeo = new THREE.BoxGeometry(2.65, 0.25, 0.25);
-                const barBottom = new THREE.Mesh(hBarGeo, goldMat); barBottom.position.set(0, 0, 0); portalGroup.add(barBottom);
-                const barTop = new THREE.Mesh(hBarGeo, goldMat); barTop.position.set(0, 4, 0); portalGroup.add(barTop);
-                
-                const vBarGeo = new THREE.BoxGeometry(0.25, 3.65, 0.25);
-                const barLeft = new THREE.Mesh(vBarGeo, goldMat); barLeft.position.set(-1.5, 2, 0); portalGroup.add(barLeft);
-                const barRight = new THREE.Mesh(vBarGeo, goldMat); barRight.position.set(1.5, 2, 0); portalGroup.add(barRight);
-                
-                // Swirling green translucent vortex
-                const vortexGeo = new THREE.PlaneGeometry(2.8, 3.8);
-                const vortexMat = new THREE.MeshBasicMaterial({
-                    color: 0x39ff14,
-                    transparent: true,
-                    opacity: 0.55,
-                    side: THREE.DoubleSide
-                });
-                const vortexMesh = new THREE.Mesh(vortexGeo, vortexMat);
-                vortexMesh.position.set(0, 2, 0);
-                portalGroup.add(vortexMesh);
-                
-                portalVortices.push(vortexMesh);
-                scene.add(portalGroup);
-            }
-            
-            // 4. Spawn Portals & Quantum Cubes
-            const baseY = getTerrainHeight(250, 350);
-            createPortal(250, baseY, 350); // Overworld mountain top portal
-            createPortal(2000, 20, 0);    // Quantum lands main island return portal
-            spawnQuantumCubes();          // Spawn quantum cubes on the islands
+            // --- FLOATING & CRYSTAL ISLANDS INITIALIZATION ---
+            spawnFloatingIslands();
+            spawnCrystalIslands();
 
             // Set up pointer lock interaction click on body to prevent focus loss
-            document.body.addEventListener('click', (event) => {
+            onBodyClick = (event) => {
                 const pauseMenu = document.getElementById('pause-menu');
                 const ingameSettings = document.getElementById('in-game-settings-screen');
                 const isPauseMenuOpen = pauseMenu && pauseMenu.style.display === 'flex';
@@ -2740,7 +2787,8 @@ export function initNeonBruiser(): Cleanup {
                         requestPointerLock();
                     }
                 }
-            });
+            };
+            document.body.addEventListener('click', onBodyClick);
             initPointerLock();
 
             // autoSaveAndExit has been moved to the outer initNeonBruiser scope to prevent memory leaks and properly handle page unload/tab hide.
@@ -2749,7 +2797,7 @@ export function initNeonBruiser(): Cleanup {
             window.addEventListener('keydown', onKeyDown);
             window.addEventListener('keyup', onKeyUp);
             window.addEventListener('resize', onWindowResize);
-            window.addEventListener('wheel', (e) => {
+            onWheelScroll = (e) => {
                 if (gameActive && myHealth > 0 && isLocked && !mapOpen && !chatOpen && !inventoryOpen) {
                     if (e.deltaY > 0) {
                         selectHotbarSlot((selectedHotbarIndex + 1) % 9);
@@ -2757,7 +2805,8 @@ export function initNeonBruiser(): Cleanup {
                         selectHotbarSlot((selectedHotbarIndex - 1 + 9) % 9);
                     }
                 }
-            }, { passive: true });
+            };
+            window.addEventListener('wheel', onWheelScroll, { passive: true });
 
             // Create Fists/Bow First-Person view
             createFirstPersonArms();
@@ -3089,7 +3138,7 @@ export function initNeonBruiser(): Cleanup {
                 e.preventDefault();
             });
             
-            window.addEventListener('mousemove', (e) => {
+            onMapMouseMove = (e) => {
                 if (!isDragging || !mapOpen) return;
                 const dx = e.clientX - startX;
                 const dy = e.clientY - startY;
@@ -3100,11 +3149,13 @@ export function initNeonBruiser(): Cleanup {
                 
                 startX = e.clientX;
                 startY = e.clientY;
-            });
+            };
+            window.addEventListener('mousemove', onMapMouseMove);
             
-            window.addEventListener('mouseup', () => {
+            onMapMouseUp = () => {
                 isDragging = false;
-            });
+            };
+            window.addEventListener('mouseup', onMapMouseUp);
             
             mapCanvas.addEventListener('wheel', (e) => {
                 e.preventDefault();
@@ -3183,6 +3234,15 @@ export function initNeonBruiser(): Cleanup {
                 0xaa00ff, // Neon Purple
                 0xff00aa  // Magenta
             ];
+            const coralMats = coralColors.map(c => new THREE.MeshStandardMaterial({
+                color: c,
+                roughness: 0.9,
+                emissive: c,
+                emissiveIntensity: 0.15
+            }));
+            const coralTubeGeo = new THREE.CylinderGeometry(1, 1, 1, 8);
+            const coralSphereGeo = new THREE.SphereGeometry(1, 8, 8);
+            const coralBoxGeo = new THREE.BoxGeometry(1, 1, 1);
             
             for (let i = 0; i < 90; i++) {
                 const angle = Math.random() * Math.PI * 2;
@@ -3198,13 +3258,9 @@ export function initNeonBruiser(): Cleanup {
                 const cy = getTerrainHeight(cx, cz);
                 if (cy > WATER_Y) continue; // Must be underwater
                 
-                const coralColor = coralColors[Math.floor(Math.random() * coralColors.length)];
-                const coralMat = new THREE.MeshStandardMaterial({
-                    color: coralColor,
-                    roughness: 0.9,
-                    emissive: coralColor,
-                    emissiveIntensity: 0.15
-                });
+                const colorIdx = Math.floor(Math.random() * coralColors.length);
+                const coralColor = coralColors[colorIdx];
+                const coralMat = coralMats[colorIdx];
                 
                 const coralType = Math.floor(Math.random() * 3); // 3 different coral styles
                 const coralGroup = new THREE.Group();
@@ -3216,47 +3272,46 @@ export function initNeonBruiser(): Cleanup {
                     for (let j = 0; j < numTubes; j++) {
                         const th = 0.5 + Math.random() * 0.8;
                         const tr = 0.1 + Math.random() * 0.1;
-                        const tube = new THREE.Mesh(new THREE.CylinderGeometry(tr, tr, th, 8), coralMat);
+                        const tube = new THREE.Mesh(coralTubeGeo, coralMat);
+                        tube.scale.set(tr, th, tr);
                         tube.position.set((Math.random() - 0.5) * 0.4, th/2, (Math.random() - 0.5) * 0.4);
                         tube.rotation.x = (Math.random() - 0.5) * 0.3;
                         tube.rotation.z = (Math.random() - 0.5) * 0.3;
-                        tube.castShadow = true;
                         coralGroup.add(tube);
                     }
                 } else if (coralType === 1) {
                     // Brain coral (spherical clusters)
-                    const baseGeo = new THREE.SphereGeometry(0.35, 8, 8);
-                    const baseMesh = new THREE.Mesh(baseGeo, coralMat);
+                    const baseMesh = new THREE.Mesh(coralSphereGeo, coralMat);
                     baseMesh.position.y = 0.25;
-                    baseMesh.scale.set(1.2, 0.8, 1.2);
-                    baseMesh.castShadow = true;
+                    baseMesh.scale.set(0.35 * 1.2, 0.35 * 0.8, 0.35 * 1.2);
                     coralGroup.add(baseMesh);
                     
                     const numBubbles = 4 + Math.floor(Math.random() * 4);
                     for (let j = 0; j < numBubbles; j++) {
-                        const bub = new THREE.Mesh(new THREE.SphereGeometry(0.15 + Math.random() * 0.1, 8, 8), coralMat);
+                        const r = 0.15 + Math.random() * 0.1;
+                        const bub = new THREE.Mesh(coralSphereGeo, coralMat);
+                        bub.scale.set(r, r, r);
                         bub.position.set(
                             (Math.random() - 0.5) * 0.5,
                             0.25 + (Math.random() - 0.5) * 0.2,
                             (Math.random() - 0.5) * 0.5
                         );
-                        bub.castShadow = true;
                         coralGroup.add(bub);
                     }
                 } else {
                     // Fan/Plate coral (stacked boxes)
-                    const baseMesh = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.6, 0.2), coralMat);
+                    const baseMesh = new THREE.Mesh(coralBoxGeo, coralMat);
+                    baseMesh.scale.set(0.2, 0.6, 0.2);
                     baseMesh.position.y = 0.3;
-                    baseMesh.castShadow = true;
                     coralGroup.add(baseMesh);
                     
                     const numPlates = 2 + Math.floor(Math.random() * 3);
                     for (let j = 0; j < numPlates; j++) {
-                        const plate = new THREE.Mesh(new THREE.BoxGeometry(0.6 + Math.random()*0.4, 0.08, 0.6 + Math.random()*0.4), coralMat);
+                        const plate = new THREE.Mesh(coralBoxGeo, coralMat);
+                        plate.scale.set(0.6 + Math.random()*0.4, 0.08, 0.6 + Math.random()*0.4);
                         plate.position.set((Math.random() - 0.5)*0.2, 0.2 + j * 0.25, (Math.random() - 0.5)*0.2);
                         plate.rotation.z = (Math.random() - 0.5)*0.4;
                         plate.rotation.x = (Math.random() - 0.5)*0.4;
-                        plate.castShadow = true;
                         coralGroup.add(plate);
                     }
                 }
@@ -3290,6 +3345,19 @@ export function initNeonBruiser(): Cleanup {
         }
 
         function spawnRockyPlainsResources() {
+            const stoneMat = new THREE.MeshStandardMaterial({
+                color: 0x777777, // Neutral grey stone
+                roughness: 0.9,
+                metalness: 0.1
+            });
+            const oreMats = {
+                limestone: new THREE.MeshStandardMaterial({ color: 0xeae6df, roughness: 0.9, metalness: 0.1 }),
+                coal_ore: new THREE.MeshStandardMaterial({ color: 0x222222, roughness: 0.9, metalness: 0.1 }),
+                iron_ore: new THREE.MeshStandardMaterial({ color: 0xa34f40, roughness: 0.9, metalness: 0.6 }),
+                copper_ore: new THREE.MeshStandardMaterial({ color: 0xe88d72, roughness: 0.9, metalness: 0.6 })
+            };
+            const unitDodecaGeo = new THREE.DodecahedronGeometry(1);
+
             for (let i = 0; i < 35; i++) {
                 const angle = Math.random() * Math.PI * 2;
                 const dist = Math.random() * 95;
@@ -3306,46 +3374,20 @@ export function initNeonBruiser(): Cleanup {
                 
                 const rand = Math.random();
                 let type;
-                let color;
-                let isMetal = false;
+                if (rand < 0.40) type = 'limestone';
+                else if (rand < 0.65) type = 'coal_ore';
+                else if (rand < 0.85) type = 'iron_ore';
+                else type = 'copper_ore';
                 
-                if (rand < 0.40) {
-                    type = 'limestone';
-                    color = 0xeae6df; // white/cream
-                } else if (rand < 0.65) {
-                    type = 'coal_ore';
-                    color = 0x222222; // black coal
-                } else if (rand < 0.85) {
-                    type = 'iron_ore';
-                    color = 0xa34f40; // reddish-brown rust
-                    isMetal = true;
-                } else {
-                    type = 'copper_ore';
-                    color = 0xe88d72; // copper
-                    isMetal = true;
-                }
-                
-                const stoneMat = new THREE.MeshStandardMaterial({
-                    color: 0x777777, // Neutral grey stone
-                    roughness: 0.9,
-                    metalness: 0.1
-                });
-                
-                const oreMat = new THREE.MeshStandardMaterial({
-                    color: color,
-                    roughness: 0.9,
-                    metalness: isMetal ? 0.6 : 0.1
-                });
+                const oreMat = oreMats[type];
                 
                 const stoneGroup = new THREE.Group();
                 stoneGroup.position.set(rx, ry, rz);
-                // Flatten and broaden the stone group so it is embedded in the ground
                 stoneGroup.scale.set(1.2, 0.25, 1.2);
                 
                 const baseRadius = 0.5 + Math.random() * 0.25;
-                const baseGeo = new THREE.DodecahedronGeometry(baseRadius);
-                const baseMesh = new THREE.Mesh(baseGeo, stoneMat);
-                // Place the base mesh lower to embed it in the terrain
+                const baseMesh = new THREE.Mesh(unitDodecaGeo, stoneMat);
+                baseMesh.scale.set(baseRadius, baseRadius, baseRadius);
                 baseMesh.position.y = 0.05;
                 baseMesh.castShadow = true;
                 baseMesh.receiveShadow = true;
@@ -3355,15 +3397,14 @@ export function initNeonBruiser(): Cleanup {
                 const subMeshes = [];
                 for (let j = 0; j < numSub; j++) {
                     const subRadius = 0.25 + Math.random() * 0.2;
-                    const subGeo = new THREE.DodecahedronGeometry(subRadius);
-                    const subMesh = new THREE.Mesh(subGeo, stoneMat);
-                    // Place the sub-meshes lower as well
+                    const subMesh = new THREE.Mesh(unitDodecaGeo, stoneMat);
+                    subMesh.scale.set(subRadius, subRadius, subRadius);
                     subMesh.position.set(
                         (Math.random() - 0.5) * 0.5,
                         0.0 + Math.random() * 0.1,
                         (Math.random() - 0.5) * 0.5
                     );
-                    subMesh.castShadow = true;
+                    subMesh.castShadow = false;
                     subMesh.receiveShadow = true;
                     stoneGroup.add(subMesh);
                     subMeshes.push(subMesh);
@@ -3381,15 +3422,14 @@ export function initNeonBruiser(): Cleanup {
                     const dz = Math.cos(phi);
                     
                     const speckRadius = 0.08 + Math.random() * 0.06;
-                    const speckGeo = new THREE.DodecahedronGeometry(speckRadius);
-                    const speckMesh = new THREE.Mesh(speckGeo, oreMat);
+                    const speckMesh = new THREE.Mesh(unitDodecaGeo, oreMat);
+                    speckMesh.scale.set(speckRadius, speckRadius, speckRadius);
                     
                     speckMesh.position.set(
                         targetMesh.position.x + dx * targetRadius * 0.95,
                         targetMesh.position.y + dy * targetRadius * 0.95,
                         targetMesh.position.z + dz * targetRadius * 0.95
                     );
-                    speckMesh.castShadow = true;
                     stoneGroup.add(speckMesh);
                 }
                 
@@ -3408,6 +3448,13 @@ export function initNeonBruiser(): Cleanup {
             }
         }
         
+        const shroomStalkMat = new THREE.MeshStandardMaterial({ color: 0xdddddd, roughness: 0.85 });
+        const shroomStalkGeo = new THREE.CylinderGeometry(0.2, 0.28, 2.5, 8);
+        const shroomCapGeo = new THREE.SphereGeometry(1.2, 12, 12, 0, Math.PI * 2, 0, Math.PI / 2);
+        const shroomSpotMat = new THREE.MeshStandardMaterial({ color: 0xefefff, roughness: 0.8 });
+        const shroomSpotGeo = new THREE.BoxGeometry(0.15, 0.08, 0.15);
+        const shroomCapMats = new Map();
+
         function spawnBigMushroom(tx, tz) {
             const ty = getTerrainHeight(tx, tz);
             if (ty <= WATER_Y) return;
@@ -3424,25 +3471,25 @@ export function initNeonBruiser(): Cleanup {
             shroomGroup.position.set(tx, ty, tz);
 
             // Stalk
-            const stalkMat = new THREE.MeshStandardMaterial({ color: 0xdddddd, roughness: 0.85 });
-            const stalkGeo = new THREE.CylinderGeometry(0.2, 0.28, 2.5, 8);
-            const stalk = new THREE.Mesh(stalkGeo, stalkMat);
+            const stalk = new THREE.Mesh(shroomStalkGeo, shroomStalkMat);
             stalk.position.y = 1.25;
             stalk.castShadow = true;
             shroomGroup.add(stalk);
 
             // Cap
-            const capMat = new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.6 });
-            const capGeo = new THREE.SphereGeometry(1.2, 12, 12, 0, Math.PI * 2, 0, Math.PI / 2);
-            const cap = new THREE.Mesh(capGeo, capMat);
+            let capMat = shroomCapMats.get(colorHex);
+            if (!capMat) {
+                capMat = new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.6 });
+                shroomCapMats.set(colorHex, capMat);
+            }
+            const cap = new THREE.Mesh(shroomCapGeo, capMat);
             cap.position.y = 2.2;
             cap.scale.set(1.1, 0.75, 1.1);
             cap.castShadow = true;
+            cap.userData.originalColor = colorHex;
             shroomGroup.add(cap);
 
             // Tiny spots
-            const spotMat = new THREE.MeshStandardMaterial({ color: 0xefefff, roughness: 0.8 });
-            const spotGeo = new THREE.BoxGeometry(0.15, 0.08, 0.15);
             const spotPositions = [
                 { x: 0.4, y: 2.7, z: 0.4 },
                 { x: -0.4, y: 2.7, z: -0.4 },
@@ -3452,7 +3499,7 @@ export function initNeonBruiser(): Cleanup {
                 { x: 0.2, y: 2.6, z: -0.5 },
             ];
             spotPositions.forEach(pos => {
-                const spot = new THREE.Mesh(spotGeo, spotMat);
+                const spot = new THREE.Mesh(shroomSpotGeo, shroomSpotMat);
                 spot.position.set(pos.x, pos.y, pos.z);
                 spot.rotation.x = pos.z * 0.8;
                 spot.rotation.z = -pos.x * 0.8;
@@ -3486,6 +3533,16 @@ export function initNeonBruiser(): Cleanup {
         const pineFoliageMat = new THREE.MeshStandardMaterial({ color: 0x0f3b1e, roughness: 0.8 });
         const pineTrunkGeo = new THREE.CylinderGeometry(0.2, 0.3, 3.5, 8);
         const pineTrunkMat = new THREE.MeshStandardMaterial({ color: 0x3d2314, roughness: 0.9 });
+        const pineLeafGeos = [
+            new THREE.ConeGeometry(1.6, 2.2, 8),
+            new THREE.ConeGeometry(1.2, 2.2, 8),
+            new THREE.ConeGeometry(0.8, 2.2, 8)
+        ];
+        const sharedCherryTrunkGeo = new THREE.CylinderGeometry(0.18, 0.25, 3.2, 8);
+        const sharedCherryTrunkMat = new THREE.MeshStandardMaterial({ color: 0x4d2d18, roughness: 0.9 });
+        const sharedCherryFoliageMat = new THREE.MeshStandardMaterial({ color: 0xffa6c9, roughness: 0.8 });
+        const sharedSphere15Geo = new THREE.SphereGeometry(1.5, 8, 8);
+        const sharedSphere10Geo = new THREE.SphereGeometry(1.0, 8, 8);
 
         function spawnSinglePineTree(tx, tz) {
             const ty = getTerrainHeight(tx, tz);
@@ -3501,9 +3558,9 @@ export function initNeonBruiser(): Cleanup {
 
             const leaves = [];
             for (let j = 0; j < 3; j++) {
-                const leaf = new THREE.Mesh(new THREE.ConeGeometry(1.6 - j * 0.4, 2.2, 8), pineFoliageMat);
+                const leaf = new THREE.Mesh(pineLeafGeos[j], pineFoliageMat);
                 leaf.position.y = 3.0 + j * 1.3;
-                leaf.castShadow = true;
+                leaf.castShadow = false;
                 leaf.userData.originalColor = 0x0f3b1e;
                 treeGroup.add(leaf);
                 leaves.push(leaf);
@@ -3657,6 +3714,1326 @@ export function initNeonBruiser(): Cleanup {
             }
         }
 
+        function createGrassTopTexture() {
+            const canvas = document.createElement('canvas');
+            canvas.width = 64;
+            canvas.height = 64;
+            const ctx = canvas.getContext('2d');
+            
+            // Vibrant green
+            ctx.fillStyle = '#4ebd38';
+            ctx.fillRect(0, 0, 64, 64);
+            
+            // Darker green speckles
+            ctx.fillStyle = '#3da229';
+            for (let i = 0; i < 100; i++) {
+                ctx.fillRect(Math.random() * 64, Math.random() * 64, 3, 3);
+            }
+            
+            // Lighter green highlights
+            ctx.fillStyle = '#65d54e';
+            for (let i = 0; i < 100; i++) {
+                ctx.fillRect(Math.random() * 64, Math.random() * 64, 2, 2);
+            }
+            
+            const texture = new THREE.CanvasTexture(canvas);
+            texture.wrapS = THREE.RepeatWrapping;
+            texture.wrapT = THREE.RepeatWrapping;
+            texture.repeat.set(4, 4);
+            return texture;
+        }
+
+        function createDirtTexture() {
+            const canvas = document.createElement('canvas');
+            canvas.width = 64;
+            canvas.height = 64;
+            const ctx = canvas.getContext('2d');
+            
+            ctx.fillStyle = '#5c4033';
+            ctx.fillRect(0, 0, 64, 64);
+            
+            ctx.fillStyle = '#422e25';
+            for (let i = 0; i < 120; i++) {
+                ctx.fillRect(Math.random() * 64, Math.random() * 64, 3, 3);
+            }
+            
+            ctx.fillStyle = '#7a5a4a';
+            for (let i = 0; i < 80; i++) {
+                ctx.fillRect(Math.random() * 64, Math.random() * 64, 2, 2);
+            }
+            
+            const texture = new THREE.CanvasTexture(canvas);
+            texture.wrapS = THREE.RepeatWrapping;
+            texture.wrapT = THREE.RepeatWrapping;
+            texture.repeat.set(4, 4);
+            return texture;
+        }
+
+        let sharedIslandGrassMat = null;
+        let sharedIslandDirtMat = null;
+        let sharedWaterfallMat = null;
+        let sharedSplashGeo = null;
+        let sharedSplashMat = null;
+
+        function spawnFloatingIslands() {
+            const existingGroup = scene.getObjectByName("floatingIslands");
+            if (existingGroup) {
+                scene.remove(existingGroup);
+            }
+            for (let i = worldTrees.length - 1; i >= 0; i--) {
+                if (worldTrees[i].isFloatingIslandTree) {
+                    scene.remove(worldTrees[i].group);
+                    worldTrees.splice(i, 1);
+                }
+            }
+            for (let i = animals.length - 1; i >= 0; i--) {
+                if (animals[i].isFloatingIslandAnimal) {
+                    scene.remove(animals[i].mesh);
+                    animals.splice(i, 1);
+                }
+            }
+            healingCrystals = healingCrystals.filter(c => !c.isFloatingIsland);
+
+            if (!sharedIslandGrassMat) {
+                sharedIslandGrassMat = new THREE.MeshStandardMaterial({ map: createGrassTopTexture(), roughness: 0.9 });
+                sharedIslandDirtMat = new THREE.MeshStandardMaterial({ map: createDirtTexture(), roughness: 0.9 });
+                sharedWaterfallMat = new THREE.MeshStandardMaterial({
+                    color: 0x33aaff,
+                    emissive: 0x1144aa,
+                    roughness: 0.1,
+                    metalness: 0.1,
+                    transparent: true,
+                    opacity: 0.65,
+                    side: THREE.DoubleSide
+                });
+                sharedSplashGeo = new THREE.RingGeometry(2.7, 3.8, 16);
+                sharedSplashGeo.rotateX(-Math.PI / 2);
+                sharedSplashMat = new THREE.MeshBasicMaterial({
+                    color: 0xffffff,
+                    transparent: true,
+                    opacity: 0.8,
+                    side: THREE.DoubleSide
+                });
+            }
+            
+            const floatingIslandsGroup = new THREE.Group();
+            floatingIslandsGroup.name = "floatingIslands";
+            
+            FLOATING_ISLANDS.forEach((island, index) => {
+                const islandGroup = new THREE.Group();
+                islandGroup.position.set(island.x, island.h, island.z);
+                
+                // Grass top (height 0.5)
+                const grassGeo = new THREE.CylinderGeometry(island.r, island.r, 0.5, 20);
+                const grassMesh = new THREE.Mesh(grassGeo, sharedIslandGrassMat);
+                grassMesh.position.set(0, 0.25, 0);
+                grassMesh.castShadow = false;
+                grassMesh.receiveShadow = true;
+                islandGroup.add(grassMesh);
+                
+                // Dirt bottom (height 4.0, tapered)
+                const dirtGeo = new THREE.CylinderGeometry(island.r, island.r * 0.5, 4.0, 20);
+                const dirtMesh = new THREE.Mesh(dirtGeo, sharedIslandDirtMat);
+                dirtMesh.position.set(0, -2.0, 0);
+                dirtMesh.castShadow = false;
+                dirtMesh.receiveShadow = true;
+                islandGroup.add(dirtMesh);
+                
+                // Add dense forest decorations
+                const numTrees = Math.floor(4 + Math.random() * 5); // 4 to 8 trees per island
+                for (let t = 0; t < numTrees; t++) {
+                    const angle = Math.random() * Math.PI * 2;
+                    const dist = Math.random() * (island.r - 3.5);
+                    
+                    // Keep the center clear if this island has a water stream
+                    if (island.hasWaterStream && dist < 4.0) continue;
+                    
+                    const tx = Math.cos(angle) * dist;
+                    const tz = Math.sin(angle) * dist;
+                    
+                    const wx = island.x + tx;
+                    const wy = island.h + 0.5;
+                    const wz = island.z + tz;
+                    
+                    const treeGroup = new THREE.Group();
+                    treeGroup.position.set(wx, wy, wz);
+                    
+                    let trunk;
+                    const leavesList = [];
+                    const isPine = Math.random() < 0.5;
+                    if (isPine) {
+                        trunk = new THREE.Mesh(pineTrunkGeo, pineTrunkMat);
+                        trunk.position.y = 1.75;
+                        trunk.castShadow = false;
+                        trunk.userData.originalColor = 0x3d2314;
+                        treeGroup.add(trunk);
+
+                        for (let j = 0; j < 3; j++) {
+                            const leaf = new THREE.Mesh(pineLeafGeos[j], pineFoliageMat);
+                            leaf.position.y = 3.0 + j * 1.3;
+                            leaf.castShadow = false;
+                            leaf.userData.originalColor = 0x0f3b1e;
+                            treeGroup.add(leaf);
+                            leavesList.push(leaf);
+                        }
+                    } else {
+                        trunk = new THREE.Mesh(sharedCherryTrunkGeo, sharedCherryTrunkMat);
+                        trunk.position.y = 1.6;
+                        trunk.castShadow = false;
+                        trunk.userData.originalColor = 0x4d2d18;
+                        treeGroup.add(trunk);
+
+                        const f1 = new THREE.Mesh(sharedSphere15Geo, sharedCherryFoliageMat);
+                        f1.position.y = 3.3;
+                        f1.castShadow = false;
+                        f1.userData.originalColor = 0xffa6c9;
+                        treeGroup.add(f1);
+                        leavesList.push(f1);
+
+                        const f2 = new THREE.Mesh(sharedSphere10Geo, sharedCherryFoliageMat);
+                        f2.position.set(0.8, 3.5, 0.3);
+                        f2.castShadow = false;
+                        f2.userData.originalColor = 0xffa6c9;
+                        treeGroup.add(f2);
+                        leavesList.push(f2);
+
+                        const f3 = new THREE.Mesh(sharedSphere10Geo, sharedCherryFoliageMat);
+                        f3.position.set(-0.8, 3.5, -0.3);
+                        f3.castShadow = false;
+                        f3.userData.originalColor = 0xffa6c9;
+                        treeGroup.add(f3);
+                        leavesList.push(f3);
+                    }
+                    
+                    scene.add(treeGroup);
+                    
+                    worldTrees.push({
+                        group: treeGroup,
+                        trunk: trunk,
+                        leaves: leavesList,
+                        originalTrunkPos: trunk.position.clone(),
+                        originalTrunkRot: trunk.rotation.clone(),
+                        x: wx,
+                        z: wz,
+                        y: wy,
+                        isChopped: false,
+                        logsLeft: 4,
+                        chopClicks: 0,
+                        isFelling: false,
+                        fellProgress: 0,
+                        rotProgress: 0,
+                        fallAngle: 0,
+                        isFloatingIslandTree: true
+                    });
+                }
+                
+                // Add waterfall cascading to the ground (only for islands with hasWaterStream)
+                if (island.hasWaterStream) {
+                    const waterfallAngle = index * 2.3;
+                    const localX = Math.cos(waterfallAngle) * (island.r - 1.0);
+                    const localZ = Math.sin(waterfallAngle) * (island.r - 1.0);
+                    
+                    const wWorldX = island.x + localX;
+                    const wWorldZ = island.z + localZ;
+                    const groundY = getTerrainHeight(wWorldX, wWorldZ, false);
+                    const waterfallHeight = island.h - groundY;
+                    
+                    if (waterfallHeight > 0) {
+                        const wfGeo = new THREE.CylinderGeometry(2.5, 2.8, waterfallHeight, 12, 1, true);
+                        const wfMesh = new THREE.Mesh(wfGeo, sharedWaterfallMat);
+                        wfMesh.position.set(localX, -waterfallHeight / 2, localZ);
+                        islandGroup.add(wfMesh);
+                        
+                        const splashMesh = new THREE.Mesh(sharedSplashGeo, sharedSplashMat);
+                        splashMesh.position.set(localX, -waterfallHeight + 0.1, localZ);
+                        islandGroup.add(splashMesh);
+                    }
+                }
+                
+                // Spawn Red Healing Crystal on floating island (emissive glow without dynamic PointLight)
+                const redCluster = createCrystalClusterGroup({
+                    scale: 1.1,
+                    spireCount: 5,
+                    primaryColor: 0xff1133,
+                    emissiveColor: 0xff0022
+                });
+                const rAngle = Math.random() * Math.PI * 2;
+                const rDist = Math.random() * (island.r * 0.5);
+                const rx = Math.cos(rAngle) * rDist;
+                const rz = Math.sin(rAngle) * rDist;
+                redCluster.position.set(rx, 0.6, rz);
+                islandGroup.add(redCluster);
+
+                healingCrystals.push({
+                    mesh: redCluster,
+                    position: new THREE.Vector3(island.x + rx, island.h + 0.6, island.z + rz),
+                    light: null,
+                    isFloatingIsland: true
+                });
+
+                floatingIslandsGroup.add(islandGroup);
+            });
+            
+            scene.add(floatingIslandsGroup);
+            spawnCrystalLeviathans();
+        }
+
+        const sharedSpireBodyGeo = new THREE.CylinderGeometry(1, 1.1, 0.75, 6);
+        sharedSpireBodyGeo.translate(0, 0.375, 0);
+        const sharedSpireTipGeo = new THREE.ConeGeometry(1, 0.25, 6);
+        sharedSpireTipGeo.translate(0, 0.875, 0);
+        const crystalMatCache = new Map();
+        const sharedCrystalBaseGeo = new THREE.DodecahedronGeometry(1.0, 0);
+        sharedCrystalBaseGeo.scale(1.0, 0.45, 1.0);
+        sharedCrystalBaseGeo.computeVertexNormals();
+        const sharedCrystalBaseMat = new THREE.MeshStandardMaterial({
+            color: 0xc8e6f5,
+            roughness: 0.3,
+            metalness: 0.2,
+            flatShading: true
+        });
+
+        function createSingleCrystalSpire(radius, height, material, castShadow = false) {
+            const spireGroup = new THREE.Group();
+            spireGroup.scale.set(radius, height, radius);
+            
+            const bodyMesh = new THREE.Mesh(sharedSpireBodyGeo, material);
+            bodyMesh.castShadow = castShadow;
+            bodyMesh.receiveShadow = false;
+            spireGroup.add(bodyMesh);
+            
+            const tipMesh = new THREE.Mesh(sharedSpireTipGeo, material);
+            tipMesh.castShadow = castShadow;
+            tipMesh.receiveShadow = false;
+            spireGroup.add(tipMesh);
+            
+            return spireGroup;
+        }
+
+        function createCrystalClusterGroup(options = {}) {
+            const scale = options.scale || 1.0;
+            const primaryColor = options.primaryColor || 0xeaf6ff;
+            const emissiveColor = options.emissiveColor || 0x70c0ff;
+            const spireCount = options.spireCount || 6;
+            
+            const clusterGroup = new THREE.Group();
+            
+            const matKey = `${primaryColor}_${emissiveColor}`;
+            let crystalMat = crystalMatCache.get(matKey);
+            if (!crystalMat) {
+                crystalMat = new THREE.MeshStandardMaterial({
+                    color: primaryColor,
+                    emissive: emissiveColor,
+                    emissiveIntensity: 0.45,
+                    roughness: 0.15,
+                    metalness: 0.05,
+                    flatShading: true
+                });
+                crystalMatCache.set(matKey, crystalMat);
+            }
+
+            // Central Primary Crystal Spire (Tallest)
+            const mainHeight = (12 + Math.random() * 10) * scale;
+            const mainRadius = (1.0 + Math.random() * 0.6) * scale;
+            
+            const mainSpireGroup = createSingleCrystalSpire(mainRadius, mainHeight, crystalMat, false);
+            mainSpireGroup.rotation.z = (Math.random() - 0.5) * 0.15;
+            mainSpireGroup.rotation.x = (Math.random() - 0.5) * 0.15;
+            clusterGroup.add(mainSpireGroup);
+
+            // Secondary Spires
+            for (let i = 0; i < spireCount; i++) {
+                const angle = (i / spireCount) * Math.PI * 2 + (Math.random() - 0.5) * 0.4;
+                const dist = (mainRadius * 0.6 + Math.random() * mainRadius * 1.2);
+                
+                const secHeight = mainHeight * (0.35 + Math.random() * 0.55);
+                const secRadius = mainRadius * (0.45 + Math.random() * 0.4);
+                
+                const spire = createSingleCrystalSpire(secRadius, secHeight, crystalMat, false);
+                
+                spire.position.x = Math.cos(angle) * dist;
+                spire.position.z = Math.sin(angle) * dist;
+                
+                const tiltAmount = 0.2 + Math.random() * 0.45;
+                spire.rotation.order = 'YXZ';
+                spire.rotation.y = angle;
+                spire.rotation.z = -tiltAmount;
+                
+                clusterGroup.add(spire);
+            }
+
+            // Micro-Crystal Shards clustered around the base
+            const microCount = Math.floor(3 + Math.random() * 3);
+            for (let m = 0; m < microCount; m++) {
+                const angle = Math.random() * Math.PI * 2;
+                const dist = Math.random() * mainRadius * 2.2;
+                const mHeight = mainHeight * (0.1 + Math.random() * 0.2);
+                const mRadius = mainRadius * (0.2 + Math.random() * 0.25);
+                
+                const shard = createSingleCrystalSpire(mRadius, mHeight, crystalMat, false);
+                shard.position.set(Math.cos(angle) * dist, 0, Math.sin(angle) * dist);
+                shard.rotation.y = Math.random() * Math.PI;
+                shard.rotation.z = (Math.random() - 0.5) * 0.6;
+                shard.rotation.x = (Math.random() - 0.5) * 0.6;
+                clusterGroup.add(shard);
+            }
+
+            // Jagged Crystalline Matrix Base (shared geometry)
+            const baseMesh = new THREE.Mesh(sharedCrystalBaseGeo, sharedCrystalBaseMat);
+            baseMesh.scale.set(mainRadius * 2.0, mainRadius * 2.0, mainRadius * 2.0);
+            baseMesh.position.y = -mainRadius * 0.3;
+            clusterGroup.add(baseMesh);
+
+            return clusterGroup;
+        }
+
+        const sharedSignalParticleGeo = new THREE.OctahedronGeometry(0.45, 0);
+        const sharedGreenSignalMat = new THREE.MeshBasicMaterial({
+            color: 0x33ff77,
+            transparent: true,
+            opacity: 0.95
+        });
+        const sharedRedSignalMat = new THREE.MeshBasicMaterial({
+            color: 0xff1133,
+            transparent: true,
+            opacity: 0.95
+        });
+
+        function triggerLeviathanHealingSignal(lev, hitPos) {
+            if (!lev || lev.hp <= 0 || lev.state === 'dead' || lev.state === 'falling' || lev.state === 'crashed') return;
+            lev.hitCount = (lev.hitCount || 0) + 1;
+
+            // Green particle speed starts slow (6 m/s) and accelerates with each hit (+8 m/s per hit)
+            const greenSpeed = 6.0 + (lev.hitCount - 1) * 8.0;
+
+            let nearestCrystal = null;
+            let minDist = Infinity;
+            const sourcePos = hitPos ? hitPos.clone() : lev.pos.clone();
+
+            if (healingCrystals && healingCrystals.length > 0) {
+                healingCrystals.forEach(c => {
+                    const d = sourcePos.distanceTo(c.position);
+                    if (d < minDist) {
+                        minDist = d;
+                        nearestCrystal = c;
+                    }
+                });
+            }
+
+            const targetPos = nearestCrystal ? nearestCrystal.position.clone() : sourcePos.clone().add(new THREE.Vector3(0, 40, 0));
+
+            const greenGroup = new THREE.Group();
+            const particleCount = 8;
+            const particles = [];
+            for (let i = 0; i < particleCount; i++) {
+                const pMesh = new THREE.Mesh(sharedSignalParticleGeo, sharedGreenSignalMat);
+                greenGroup.add(pMesh);
+                particles.push(pMesh);
+            }
+            scene.add(greenGroup);
+
+            activeHealingSignals.push({
+                type: 'green',
+                lev: lev,
+                startPos: sourcePos.clone(),
+                currentPos: sourcePos.clone(),
+                targetPos: targetPos,
+                targetCrystal: nearestCrystal,
+                speed: greenSpeed,
+                group: greenGroup,
+                particles: particles
+            });
+        }
+
+        function updateHealingSignals(delta) {
+            if (!activeHealingSignals || activeHealingSignals.length === 0) return;
+
+            for (let i = activeHealingSignals.length - 1; i >= 0; i--) {
+                const sig = activeHealingSignals[i];
+
+                if (sig.type === 'green') {
+                    const dir = new THREE.Vector3().subVectors(sig.targetPos, sig.currentPos);
+                    const dist = dir.length();
+                    const step = sig.speed * delta;
+
+                    if (dist <= step || dist < 1.5) {
+                        if (sig.group) scene.remove(sig.group);
+                        activeHealingSignals.splice(i, 1);
+
+                        // Red particles transmitted from healing crystal to Leviathan at horse speed (~22 m/s)
+                        const horseSpeed = 22.0;
+                        const redGroup = new THREE.Group();
+                        const particleCount = 10;
+                        const rParticles = [];
+                        for (let p = 0; p < particleCount; p++) {
+                            const pMesh = new THREE.Mesh(sharedSignalParticleGeo, sharedRedSignalMat);
+                            redGroup.add(pMesh);
+                            rParticles.push(pMesh);
+                        }
+                        scene.add(redGroup);
+
+                        activeHealingSignals.push({
+                            type: 'red',
+                            lev: sig.lev,
+                            startPos: sig.targetPos.clone(),
+                            currentPos: sig.targetPos.clone(),
+                            speed: horseSpeed,
+                            group: redGroup,
+                            particles: rParticles
+                        });
+                    } else {
+                        dir.normalize();
+                        sig.currentPos.addScaledVector(dir, step);
+                        sig.group.position.copy(sig.currentPos);
+
+                        sig.particles.forEach((pMesh, pIdx) => {
+                            const offset = pIdx * 0.45;
+                            pMesh.position.copy(dir.clone().multiplyScalar(-offset));
+                        });
+                    }
+                } else if (sig.type === 'red') {
+                    const levTargetPos = (sig.lev && sig.lev.pos) ? sig.lev.pos.clone() : sig.startPos;
+                    const dir = new THREE.Vector3().subVectors(levTargetPos, sig.currentPos);
+                    const dist = dir.length();
+                    const step = sig.speed * delta;
+
+                    if (dist <= step || dist < 3.0) {
+                        if (sig.group) scene.remove(sig.group);
+                        activeHealingSignals.splice(i, 1);
+
+                        if (sig.lev && sig.lev.hp > 0 && sig.lev.state !== 'dead' && sig.lev.state !== 'falling') {
+                            // Leviathan flashes green for a second or so
+                            sig.lev.flashGreenTimer = 1.2;
+
+                            // Leviathan receives +20 HP
+                            sig.lev.hp = Math.min(sig.lev.maxHp || 200, sig.lev.hp + 20);
+
+                            // Green healing burst particles
+                            spawnCrystalExplosionParticles(sig.lev.pos, 15);
+                        }
+                    } else {
+                        dir.normalize();
+                        sig.currentPos.addScaledVector(dir, step);
+                        sig.group.position.copy(sig.currentPos);
+
+                        sig.particles.forEach((pMesh, pIdx) => {
+                            const offset = pIdx * 0.45;
+                            pMesh.position.copy(dir.clone().multiplyScalar(-offset));
+                        });
+                    }
+                }
+            }
+        }
+
+        const sharedCrystalTopMat = new THREE.MeshStandardMaterial({
+            color: 0xdbf3ff,
+            emissive: 0x80d0ff,
+            emissiveIntensity: 0.2,
+            roughness: 0.3,
+            metalness: 0.1,
+            flatShading: true
+        });
+        const sharedCrystalUnderbellyMat = new THREE.MeshStandardMaterial({
+            color: 0xa5cce0,
+            emissive: 0x4080aa,
+            emissiveIntensity: 0.15,
+            roughness: 0.5,
+            metalness: 0.2,
+            flatShading: true
+        });
+        const sharedStalaGeo = new THREE.ConeGeometry(1, 1, 6);
+        sharedStalaGeo.rotateX(Math.PI);
+        const sharedStalaMat = new THREE.MeshStandardMaterial({
+            color: 0xc4e8ff,
+            emissive: 0x60a8e0,
+            emissiveIntensity: 0.3,
+            roughness: 0.2,
+            flatShading: true
+        });
+        const sharedHoverShardGeo = new THREE.OctahedronGeometry(1, 0);
+        const sharedHoverShardMat = new THREE.MeshStandardMaterial({
+            color: 0xeff8ff,
+            emissive: 0x90e0ff,
+            emissiveIntensity: 0.45,
+            roughness: 0.1,
+            flatShading: true
+        });
+
+        function spawnCrystalIslands() {
+            if (crystalIslandsGroup) {
+                scene.remove(crystalIslandsGroup);
+            }
+            
+            crystalIslandsGroup = new THREE.Group();
+            crystalIslandsGroup.name = "crystalIslands";
+            hoveringCrystalShards = [];
+            healingCrystals = healingCrystals.filter(c => !c.isCrystalIsland);
+
+            CRYSTAL_ISLANDS.forEach((island, index) => {
+                const islandGroup = new THREE.Group();
+                islandGroup.position.set(island.x, island.h, island.z);
+
+                // Top Surface Disk
+                const topGeo = new THREE.CylinderGeometry(island.r, island.r, 0.6, 20);
+                const topMesh = new THREE.Mesh(topGeo, sharedCrystalTopMat);
+                topMesh.position.set(0, 0.3, 0);
+                topMesh.castShadow = false;
+                topMesh.receiveShadow = true;
+                islandGroup.add(topMesh);
+
+                // Underbelly Tapered Crystal Base
+                const btmGeo = new THREE.CylinderGeometry(island.r, island.r * 0.3, 6.0, 20);
+                const btmMesh = new THREE.Mesh(btmGeo, sharedCrystalUnderbellyMat);
+                btmMesh.position.set(0, -3.0, 0);
+                btmMesh.castShadow = false;
+                btmMesh.receiveShadow = true;
+                islandGroup.add(btmMesh);
+
+                // Hanging Inverted Crystal Stalactites
+                const stalactiteCount = 5 + Math.floor(Math.random() * 4);
+                for (let s = 0; s < stalactiteCount; s++) {
+                    const sAngle = Math.random() * Math.PI * 2;
+                    const sDist = Math.random() * (island.r * 0.7);
+                    const sHeight = 8 + Math.random() * 12;
+                    const sRadius = 0.8 + Math.random() * 1.5;
+                    
+                    const stalaMesh = new THREE.Mesh(sharedStalaGeo, sharedStalaMat);
+                    stalaMesh.scale.set(sRadius, sHeight, sRadius);
+                    stalaMesh.position.set(Math.cos(sAngle) * sDist, -6.0 - sHeight / 2, Math.sin(sAngle) * sDist);
+                    islandGroup.add(stalaMesh);
+                }
+
+                // Gigantic & Medium Crystal Clusters
+                const isMainIsland = (index === 0);
+                const numClusters = isMainIsland ? 10 : 5;
+
+                for (let c = 0; c < numClusters; c++) {
+                    let cx = 0, cz = 0;
+                    let scale = 1.0;
+                    
+                    if (isMainIsland && c === 0) {
+                        cx = 0;
+                        cz = 0;
+                        scale = 2.4; // Mega Gigantic Crystal Cluster!
+                    } else {
+                        const angle = Math.random() * Math.PI * 2;
+                        const dist = isMainIsland ? (5.0 + Math.random() * (island.r - 8.0)) : (2.0 + Math.random() * (island.r - 6.0));
+                        cx = Math.cos(angle) * dist;
+                        cz = Math.sin(angle) * dist;
+                        scale = 0.6 + Math.random() * 1.4;
+                    }
+
+                    let pColor = 0xeaf6ff;
+                    let eColor = 0x70c0ff;
+                    const colorChoice = Math.random();
+                    if (colorChoice < 0.5) {
+                        pColor = 0xebf8ff; eColor = 0x80d8ff;
+                    } else if (colorChoice < 0.75) {
+                        pColor = 0xe0d4ff; eColor = 0xa080ff;
+                    } else {
+                        pColor = 0xd0f5ff; eColor = 0x40c8ff;
+                    }
+
+                    const cluster = createCrystalClusterGroup({
+                        scale: scale,
+                        spireCount: 5 + Math.floor(Math.random() * 3),
+                        primaryColor: pColor,
+                        emissiveColor: eColor
+                    });
+                    cluster.position.set(cx, 0.6, cz);
+                    islandGroup.add(cluster);
+                }
+
+                // Spawn Red Healing Crystals on this Crystal Island
+                const redClusterCount = Math.floor(1 + Math.random() * 2);
+                for (let rc = 0; rc < redClusterCount; rc++) {
+                    const redCluster = createCrystalClusterGroup({
+                        scale: 1.2 + Math.random() * 0.4,
+                        spireCount: 6,
+                        primaryColor: 0xff1133,
+                        emissiveColor: 0xff0022
+                    });
+                    const rAngle = Math.random() * Math.PI * 2;
+                    const rDist = Math.random() * (island.r * 0.6);
+                    const rx = Math.cos(rAngle) * rDist;
+                    const rz = Math.sin(rAngle) * rDist;
+                    redCluster.position.set(rx, 0.6, rz);
+                    islandGroup.add(redCluster);
+
+                    healingCrystals.push({
+                        mesh: redCluster,
+                        position: new THREE.Vector3(island.x + rx, island.h + 0.6, island.z + rz),
+                        light: null,
+                        isCrystalIsland: true
+                    });
+                }
+
+                // Hovering Crystal Shards
+                const hoverCount = 5 + Math.floor(Math.random() * 4);
+                for (let h = 0; h < hoverCount; h++) {
+                    const hAngle = Math.random() * Math.PI * 2;
+                    const hDist = island.r * (0.8 + Math.random() * 0.5);
+                    const hY = 4 + Math.random() * 12;
+                    const hScale = 1.0 + Math.random() * 1.2;
+                    
+                    const shardMesh = new THREE.Mesh(sharedHoverShardGeo, sharedHoverShardMat);
+                    shardMesh.scale.set(hScale, hScale, hScale);
+                    shardMesh.position.set(Math.cos(hAngle) * hDist, hY, Math.sin(hAngle) * hDist);
+                    
+                    islandGroup.add(shardMesh);
+                    hoveringCrystalShards.push({
+                        mesh: shardMesh,
+                        baseY: hY,
+                        angle: hAngle,
+                        speed: 0.3 + Math.random() * 0.5
+                    });
+                }
+
+                // Radiant Crystal Light Stream elevator (1000 blocks high, Y=500 to Y=1500)
+                if (island.hasLightStream) {
+                    const columnHeight = 1000;
+                    const columnGeo = new THREE.CylinderGeometry(4.0, 4.0, columnHeight, 16, 1, true);
+                    const columnMat = new THREE.MeshStandardMaterial({
+                        color: 0x80e0ff,
+                        emissive: 0x30b0ff,
+                        emissiveIntensity: 0.5,
+                        roughness: 0.1,
+                        metalness: 0.1,
+                        transparent: true,
+                        opacity: 0.45,
+                        side: THREE.DoubleSide
+                    });
+                    const columnMesh = new THREE.Mesh(columnGeo, columnMat);
+                    columnMesh.position.set(0, -columnHeight / 2, 0);
+                    islandGroup.add(columnMesh);
+
+                    const ringGeo = new THREE.RingGeometry(3.8, 5.5, 16);
+                    ringGeo.rotateX(-Math.PI / 2);
+                    const ringMat = new THREE.MeshBasicMaterial({
+                        color: 0xb0f0ff,
+                        transparent: true,
+                        opacity: 0.8,
+                        side: THREE.DoubleSide
+                    });
+                    const topRing = new THREE.Mesh(ringGeo, ringMat);
+                    topRing.position.set(0, 0.7, 0);
+                    islandGroup.add(topRing);
+
+                    const btmRing = new THREE.Mesh(ringGeo, ringMat);
+                    btmRing.position.set(0, -columnHeight + 0.7, 0);
+                    islandGroup.add(btmRing);
+                }
+
+                crystalIslandsGroup.add(islandGroup);
+            });
+
+            scene.add(crystalIslandsGroup);
+        }
+
+        const levMainGeo = new THREE.OctahedronGeometry(2.8, 1);
+        const levSpikeGeo = new THREE.ConeGeometry(0.7, 2.2, 5);
+        const levSpikeMat = new THREE.MeshStandardMaterial({
+            color: 0xa800ff,
+            roughness: 0.2,
+            emissive: 0x6600aa,
+            emissiveIntensity: 0.6,
+            transparent: true,
+            opacity: 0.9
+        });
+        const levTopCrystalGeo = new THREE.ConeGeometry(1.0, 2.8, 6);
+        const levEyeScleraGeo = new THREE.SphereGeometry(1.0, 12, 12);
+        const levEyeScleraMat = new THREE.MeshStandardMaterial({
+            color: 0xffffff,
+            roughness: 0.2,
+            emissive: 0x223366,
+            emissiveIntensity: 0.4
+        });
+        const levPupilGeo = new THREE.SphereGeometry(0.52, 10, 10);
+        const levPupilMat = new THREE.MeshStandardMaterial({
+            color: 0xff0044,
+            emissive: 0xff0022,
+            emissiveIntensity: 0.95,
+            roughness: 0.1
+        });
+        const levMouthRimGeo = new THREE.TorusGeometry(1.2, 0.3, 10, 14);
+        const levMouthMat = new THREE.MeshStandardMaterial({
+            color: 0x1a052c,
+            emissive: 0x440066,
+            roughness: 0.5
+        });
+        const levVoidGeo = new THREE.CircleGeometry(1.1, 14);
+        const levVoidMat = new THREE.MeshBasicMaterial({ color: 0x05000a, side: THREE.DoubleSide });
+        const levToothGeo = new THREE.ConeGeometry(0.2, 0.6, 4);
+        const levToothMat = new THREE.MeshStandardMaterial({ color: 0x00ffff, emissive: 0x00d4ff });
+        const levTentacleMat = new THREE.MeshStandardMaterial({
+            color: 0x6600cc,
+            roughness: 0.3,
+            emissive: 0x330088,
+            emissiveIntensity: 0.45
+        });
+        const levRingMat = new THREE.MeshStandardMaterial({
+            color: 0x00ffff,
+            emissive: 0x00d4ff,
+            emissiveIntensity: 0.9
+        });
+        const levSegGeos = [];
+        const levRingGeos = [];
+        for (let s = 0; s < 8; s++) {
+            const segRadius = Math.max(0.12, 0.5 * (1 - s * 0.09));
+            levSegGeos.push(new THREE.CylinderGeometry(segRadius, segRadius * 0.85, 1.8, 8));
+            levRingGeos.push(new THREE.TorusGeometry(segRadius + 0.05, 0.07, 6, 10));
+        }
+
+        function createCrystalLeviathanMesh() {
+            const leviathanGroup = new THREE.Group();
+            leviathanGroup.name = "crystalLeviathan";
+            leviathanGroup.scale.set(2.5, 2.5, 2.5);
+
+            // 1. Faceted Crystal Body (per-instance material so individual flashGreenTimer works)
+            const bodyMat = new THREE.MeshStandardMaterial({
+                color: 0x00e5ff,
+                roughness: 0.15,
+                metalness: 0.2,
+                emissive: 0x0077aa,
+                emissiveIntensity: 0.5,
+                transparent: true,
+                opacity: 0.88
+            });
+
+            const mainMesh = new THREE.Mesh(levMainGeo, bodyMat);
+            mainMesh.scale.set(1.0, 1.35, 1.0);
+            mainMesh.castShadow = true;
+            mainMesh.receiveShadow = true;
+            leviathanGroup.add(mainMesh);
+
+            for (let i = 0; i < 6; i++) {
+                const spike = new THREE.Mesh(levSpikeGeo, levSpikeMat);
+                const angle = (i * Math.PI) / 3;
+                spike.position.set(Math.cos(angle) * 2.2, (i % 2 === 0 ? 1 : -1) * 0.8, Math.sin(angle) * 2.2);
+                spike.rotation.z = (i % 2 === 0 ? -0.5 : 0.5);
+                spike.rotation.y = angle;
+                leviathanGroup.add(spike);
+            }
+
+            const topCrystal = new THREE.Mesh(levTopCrystalGeo, bodyMat);
+            topCrystal.position.set(0, 3.0, 0);
+            leviathanGroup.add(topCrystal);
+
+            // 2. Eye in the middle of crystal body
+            const eyeGroup = new THREE.Group();
+            eyeGroup.position.set(0, 0, 0);
+
+            const scleraMesh = new THREE.Mesh(levEyeScleraGeo, levEyeScleraMat);
+            eyeGroup.add(scleraMesh);
+
+            const pupilMesh = new THREE.Mesh(levPupilGeo, levPupilMat);
+            pupilMesh.position.set(0, 0, 0.72);
+            eyeGroup.add(pupilMesh);
+
+            leviathanGroup.add(eyeGroup);
+
+            // 3. Mouth underneath in the center of tentacles
+            const mouthGroup = new THREE.Group();
+            mouthGroup.position.set(0, -2.4, 0);
+
+            const mouthRim = new THREE.Mesh(levMouthRimGeo, levMouthMat);
+            mouthRim.rotation.x = Math.PI / 2;
+            mouthGroup.add(mouthRim);
+
+            const voidMesh = new THREE.Mesh(levVoidGeo, levVoidMat);
+            voidMesh.rotation.x = Math.PI / 2;
+            voidMesh.position.y = 0.05;
+            mouthGroup.add(voidMesh);
+
+            for (let t = 0; t < 8; t++) {
+                const tooth = new THREE.Mesh(levToothGeo, levToothMat);
+                const tAngle = (t * Math.PI * 2) / 8;
+                tooth.position.set(Math.cos(tAngle) * 0.9, -0.1, Math.sin(tAngle) * 0.9);
+                tooth.rotation.x = Math.PI;
+                tooth.rotation.z = Math.atan2(Math.sin(tAngle), Math.cos(tAngle)) - Math.PI / 2;
+                mouthGroup.add(tooth);
+            }
+            leviathanGroup.add(mouthGroup);
+
+            // 4. 5 Long Tentacles under the body (8 segments each)
+            const tentacleGroups = [];
+            const tentacleSegmentsList = [];
+
+            for (let i = 0; i < 5; i++) {
+                const baseAngle = (i * Math.PI * 2) / 5;
+                const tentacleBaseGroup = new THREE.Group();
+                tentacleBaseGroup.position.set(Math.cos(baseAngle) * 1.3, -2.4, Math.sin(baseAngle) * 1.3);
+                tentacleBaseGroup.rotation.y = baseAngle;
+
+                const segments = [];
+                let parentJoint = tentacleBaseGroup;
+
+                for (let s = 0; s < 8; s++) {
+                    const joint = new THREE.Group();
+                    if (s > 0) {
+                        joint.position.set(0, -1.8, 0);
+                    }
+                    parentJoint.add(joint);
+
+                    const segMesh = new THREE.Mesh(levSegGeos[s], levTentacleMat);
+                    segMesh.position.set(0, -0.9, 0);
+                    segMesh.castShadow = false;
+                    joint.add(segMesh);
+
+                    const ringMesh = new THREE.Mesh(levRingGeos[s], levRingMat);
+                    ringMesh.rotation.x = Math.PI / 2;
+                    ringMesh.position.set(0, -0.9, 0);
+                    joint.add(ringMesh);
+
+                    segments.push(joint);
+                    parentJoint = joint;
+                }
+
+                leviathanGroup.add(tentacleBaseGroup);
+                tentacleGroups.push(tentacleBaseGroup);
+                tentacleSegmentsList.push(segments);
+            }
+
+            return {
+                mesh: leviathanGroup,
+                bodyMat: bodyMat,
+                eyeMesh: eyeGroup,
+                mouthMesh: mouthGroup,
+                tentacles: tentacleGroups,
+                tentacleSegments: tentacleSegmentsList
+            };
+        }
+
+        function spawnCrystalLeviathans() {
+            crystalLeviathans.forEach(lev => {
+                if (lev.mesh) scene.remove(lev.mesh);
+            });
+            crystalLeviathans = [];
+
+            const spawnPoints = [
+                { x: 25, y: 470, z: 25 },
+                { x: 55, y: 475, z: -5 },
+                { x: -45, y: 465, z: -10 }
+            ];
+
+            spawnPoints.forEach((sp, idx) => {
+                const levData = createCrystalLeviathanMesh();
+                const posVec = new THREE.Vector3(sp.x, sp.y, sp.z);
+                levData.mesh.position.copy(posVec);
+                scene.add(levData.mesh);
+
+                crystalLeviathans.push({
+                    id: 'crystal_leviathan_' + idx,
+                    hp: 200,
+                    maxHp: 200,
+                    pos: posVec.clone(),
+                    basePos: posVec.clone(),
+                    mesh: levData.mesh,
+                    bodyMat: levData.bodyMat,
+                    eyeMesh: levData.eyeMesh,
+                    mouthMesh: levData.mouthMesh,
+                    tentacles: levData.tentacles,
+                    tentacleSegments: levData.tentacleSegments,
+                    state: 'idle',
+                    stateTimer: 0,
+                    cooldownTimer: 0,
+                    bobPhase: Math.random() * Math.PI * 2,
+                    hitCount: 0,
+                    flashGreenTimer: 0
+                });
+            });
+        }
+
+        function spawnCrystalExplosionParticles(position, count = 30) {
+            for (let i = 0; i < count; i++) {
+                const size = 0.2 + Math.random() * 0.5;
+                const mat = new THREE.MeshStandardMaterial({
+                    color: Math.random() > 0.5 ? 0x00ffff : 0xaa00ff,
+                    emissive: Math.random() > 0.5 ? 0x0088ff : 0x6600cc,
+                    emissiveIntensity: 0.9,
+                    transparent: true,
+                    opacity: 0.95
+                });
+                const mesh = new THREE.Mesh(sharedHoverShardGeo, mat);
+                mesh.scale.set(size, size, size);
+                mesh.position.copy(position);
+                mesh.position.x += (Math.random() - 0.5) * 6.0;
+                mesh.position.y += (Math.random() - 0.5) * 6.0;
+                mesh.position.z += (Math.random() - 0.5) * 6.0;
+                
+                scene.add(mesh);
+                
+                eatingParticles.push({
+                    mesh: mesh,
+                    mat: mat,
+                    velY: (Math.random() - 0.2) * 8.0,
+                    velX: (Math.random() - 0.5) * 8.0,
+                    velZ: (Math.random() - 0.5) * 8.0,
+                    rotVel: (Math.random() - 0.5) * 6.0,
+                    life: 2.0
+                });
+            }
+        }
+
+        function killCrystalLeviathan(lev) {
+            if (!lev || lev.hp < 0 || lev.state === 'falling' || lev.state === 'crashed' || lev.state === 'dead') return;
+            lev.hp = 0;
+            lev.state = 'falling';
+            lev.fallVelocity = new THREE.Vector3((Math.random() - 0.5) * 6, -6.0, (Math.random() - 0.5) * 6);
+            lev.spinVelocity = new THREE.Vector3((Math.random() - 0.5) * 3, (Math.random() - 0.5) * 2, (Math.random() - 0.5) * 3);
+            spawnCrystalExplosionParticles(lev.pos, 35);
+        }
+
+        function triggerKillCrystalLeviathansCommand() {
+            if (!crystalLeviathans || crystalLeviathans.length === 0) return;
+            let killedCount = 0;
+            crystalLeviathans.forEach(lev => {
+                if (lev.hp > 0 || (lev.state !== 'falling' && lev.state !== 'crashed' && lev.state !== 'dead')) {
+                    killCrystalLeviathan(lev);
+                    killedCount++;
+                }
+            });
+            addChatMessage("Crystal Leviathans killed! (" + killedCount + " slayn)", "system");
+        }
+
+        function dropPlayerAndCry(lev) {
+            if (!lev) return;
+            const wasGrabbed = (lev.state === 'gripping' || lev.state === 'stretching' || lev.state === 'eating');
+            lev.state = 'recoiling';
+            lev.recoilTimer = 2.5;
+
+            if (typeof AudioSynth !== 'undefined' && AudioSynth.playEerieCry) {
+                AudioSynth.playEerieCry(lev.pos);
+            }
+
+            if (wasGrabbed) {
+                velocity.set(0, -2, 0);
+                isGrounded = false;
+                if (typeof addChatMessage === 'function') {
+                    addChatMessage("The Crystal Leviathan shrieks an eerie cry and drops you!", "warning");
+                }
+            }
+        }
+
+        function updateCrystalLeviathans(delta) {
+            updateHealingSignals(delta);
+            if (!crystalLeviathans || crystalLeviathans.length === 0) return;
+
+            const time = Date.now() * 0.002;
+            const playerPos = camera.position;
+
+            crystalLeviathans.forEach(lev => {
+                if (lev.flashGreenTimer && lev.flashGreenTimer > 0) {
+                    lev.flashGreenTimer -= delta;
+                    if (lev.bodyMat) {
+                        lev.bodyMat.emissive.setHex(0x22ff55);
+                        lev.bodyMat.emissiveIntensity = 1.0;
+                    }
+                    if (lev.flashGreenTimer <= 0) {
+                        lev.flashGreenTimer = 0;
+                        if (lev.bodyMat) {
+                            lev.bodyMat.emissive.setHex(0x0077aa);
+                            lev.bodyMat.emissiveIntensity = 0.5;
+                        }
+                    }
+                }
+                if (lev.state === 'dead') {
+                    // Maintain ragdoll floppy tentacle pose on the ground permanently
+                    lev.tentacles.forEach((tGroup, idx) => {
+                        tGroup.rotation.x = 1.45;
+                        tGroup.rotation.z = (idx - 2) * 0.5;
+                        const segs = lev.tentacleSegments[idx];
+                        if (segs) {
+                            segs.forEach((seg, sIdx) => {
+                                seg.rotation.x = 0.65;
+                                seg.rotation.z = 0.25 * (sIdx % 2 === 0 ? 1 : -1);
+                            });
+                        }
+                    });
+                    return;
+                }
+
+                // Handle Ragdoll Plunge & Ground Crash
+                if (lev.state === 'falling') {
+                    if (!lev.fallVelocity) {
+                        lev.fallVelocity = new THREE.Vector3((Math.random() - 0.5) * 6, -6.0, (Math.random() - 0.5) * 6);
+                    }
+                    if (!lev.spinVelocity) {
+                        lev.spinVelocity = new THREE.Vector3((Math.random() - 0.5) * 3, (Math.random() - 0.5) * 2, (Math.random() - 0.5) * 3);
+                    }
+
+                    lev.fallVelocity.y -= 40.0 * delta;
+                    lev.pos.addScaledVector(lev.fallVelocity, delta);
+                    lev.mesh.position.copy(lev.pos);
+
+                    // Ragdoll tumble rotation while falling
+                    lev.mesh.rotation.x += lev.spinVelocity.x * delta;
+                    lev.mesh.rotation.y += lev.spinVelocity.y * delta;
+                    lev.mesh.rotation.z += lev.spinVelocity.z * delta;
+
+                    // Flop tentacles like loose ragdoll joints dropping through air
+                    lev.tentacles.forEach((tGroup, idx) => {
+                        const angleOffset = (idx - 2) * 0.4;
+                        tGroup.rotation.x = 1.25 + Math.sin(time * 3 + idx) * 0.2;
+                        tGroup.rotation.z = angleOffset + Math.cos(time * 3 + idx) * 0.2;
+                        const segs = lev.tentacleSegments[idx];
+                        if (segs) {
+                            segs.forEach((seg, sIdx) => {
+                                seg.rotation.x = 0.55 + Math.sin(time * 4 + sIdx) * 0.15;
+                                seg.rotation.z = 0.2 * (sIdx % 2 === 0 ? 1 : -1);
+                            });
+                        }
+                    });
+
+                    // Ground collision check
+                    const groundY = getTerrainHeight(lev.pos.x, lev.pos.z, false, false, 0);
+                    if (lev.pos.y <= groundY + 3.0) {
+                        lev.pos.y = groundY + 1.8;
+                        lev.mesh.position.y = lev.pos.y;
+                        lev.state = 'crashed';
+                        lev.crashTimer = 1.2;
+                        spawnCrystalExplosionParticles(lev.pos, 80);
+                        if (typeof AudioSynth !== 'undefined' && AudioSynth.playExplosion) {
+                            AudioSynth.playExplosion();
+                        }
+                        if (typeof cameraShake !== 'undefined') {
+                            cameraShake = Math.max(cameraShake || 0, 0.8);
+                        }
+                    }
+                    return;
+                }
+
+                if (lev.state === 'crashed') {
+                    lev.crashTimer -= delta;
+                    // Slump / tilt body onto terrain
+                    lev.mesh.rotation.x += (Math.PI / 2.2 - lev.mesh.rotation.x) * 4.0 * delta;
+                    lev.mesh.rotation.z += (Math.PI * 0.45 - lev.mesh.rotation.z) * 4.0 * delta;
+
+                    // Flop tentacles flat like dead ragdolls on the ground
+                    lev.tentacles.forEach((tGroup, idx) => {
+                        tGroup.rotation.x = 1.45;
+                        tGroup.rotation.z = (idx - 2) * 0.5;
+                        const segs = lev.tentacleSegments[idx];
+                        if (segs) {
+                            segs.forEach((seg, sIdx) => {
+                                seg.rotation.x = 0.65;
+                                seg.rotation.z = 0.25 * (sIdx % 2 === 0 ? 1 : -1);
+                            });
+                        }
+                    });
+
+                    if (lev.crashTimer <= 0) {
+                        lev.state = 'dead';
+                        // Do NOT remove mesh from scene so crystal leviathans remain after death!
+                        lev.mesh.traverse((child) => {
+                            if (child.material && child.material.emissive) {
+                                child.material.emissiveIntensity = 0.05;
+                            }
+                        });
+                    }
+                    return;
+                }
+
+                if (lev.hp <= 0) {
+                    killCrystalLeviathan(lev);
+                    return;
+                }
+
+                // Eye tracks player
+                if (lev.eyeMesh) {
+                    lev.eyeMesh.lookAt(playerPos);
+                }
+
+                const distToPlayer = lev.pos.distanceTo(playerPos);
+                const mouthWorldPos = lev.pos.clone().add(new THREE.Vector3(0, -2.4 * 2.5, 0));
+                const distToMouth = mouthWorldPos.distanceTo(playerPos);
+
+                // Idle floating bob
+                if (lev.state === 'idle') {
+                    lev.bobPhase += delta * 1.5;
+                    lev.grabAltitude = null;
+                    lev.pos.y = lev.basePos.y + Math.sin(lev.bobPhase) * 1.2;
+                    lev.mesh.position.copy(lev.pos);
+
+                    if (distToPlayer < 180.0 && myHealth > 0) {
+                        lev.state = 'rising';
+                        lev.stateTimer = 0;
+                    }
+                    lev.tentacles.forEach((tGroup, idx) => {
+                        const wave = Math.sin(time * 2 + idx);
+                        tGroup.rotation.x = wave * 0.15;
+                        tGroup.rotation.z = Math.cos(time * 2 + idx) * 0.15;
+                    });
+                } else if (lev.state === 'rising') {
+                    lev.stateTimer += delta;
+                    const targetY = Math.max(lev.basePos.y + 45.0, playerPos.y + 15.0);
+                    lev.pos.y += (targetY - lev.pos.y) * 2.5 * delta;
+                    lev.mesh.position.copy(lev.pos);
+
+                    // Orient leviathan towards player
+                    const dx = playerPos.x - lev.pos.x;
+                    const dz = playerPos.z - lev.pos.z;
+                    lev.mesh.rotation.y = Math.atan2(dx, dz);
+
+                    const riseProgress = Math.min(1.0, lev.stateTimer / 0.8);
+                    lev.tentacles.forEach((tGroup) => {
+                        tGroup.rotation.x = 0.8 * riseProgress;
+                    });
+
+                    if (lev.pos.y >= targetY - 3.0 || riseProgress >= 1.0) {
+                        lev.grabAltitude = lev.pos.y;
+                        lev.state = 'stretching';
+                        lev.stateTimer = 0;
+                    }
+                } else if (lev.state === 'stretching') {
+                    lev.stateTimer += delta;
+                    lev.bobPhase += delta * 1.5;
+                    if (!lev.grabAltitude) lev.grabAltitude = lev.pos.y;
+                    lev.pos.y = lev.grabAltitude + Math.sin(lev.bobPhase) * 1.2;
+                    lev.mesh.position.copy(lev.pos);
+
+                    // Orient leviathan towards player
+                    const dx = playerPos.x - lev.pos.x;
+                    const dz = playerPos.z - lev.pos.z;
+                    lev.mesh.rotation.y = Math.atan2(dx, dz);
+
+                    // Stretch and straighten up tentacles shooting towards player to reach and grab
+                    const stretchProgress = Math.min(1.0, lev.stateTimer / 1.2);
+                    lev.tentacles.forEach((tGroup, idx) => {
+                        // Swing tentacle base groups forward directly aiming towards player
+                        tGroup.rotation.x = -1.4 * stretchProgress;
+                        tGroup.rotation.z = (idx - 2) * 0.1;
+                        const segs = lev.tentacleSegments[idx];
+                        if (segs) {
+                            segs.forEach((seg) => {
+                                // Straighten up tentacles so they shoot straight towards player
+                                seg.rotation.x = 0;
+                                seg.rotation.z = 0;
+                                seg.scale.set(1.0, 1.0 + stretchProgress * 1.2, 1.0);
+                            });
+                        }
+                    });
+
+                    if (stretchProgress >= 1.0) {
+                        if (!lev.grabAltitude) lev.grabAltitude = lev.pos.y;
+                        lev.state = 'gripping';
+                        lev.stateTimer = 0;
+                    }
+                } else if (lev.state === 'gripping') {
+                    lev.stateTimer += delta;
+                    lev.bobPhase += delta * 1.5;
+                    if (!lev.grabAltitude) lev.grabAltitude = lev.pos.y;
+                    lev.pos.y = lev.grabAltitude + Math.sin(lev.bobPhase) * 1.2;
+                    lev.mesh.position.copy(lev.pos);
+
+                    // Orient leviathan towards player
+                    const dx = playerPos.x - lev.pos.x;
+                    const dz = playerPos.z - lev.pos.z;
+                    lev.mesh.rotation.y = Math.atan2(dx, dz);
+
+                    // Tentacles grab player, pull back tentacles, and stuff player into mouth
+                    const gripProgress = Math.min(1.0, lev.stateTimer / 2.5);
+                    lev.tentacles.forEach((tGroup, idx) => {
+                        // Pull back tentacles curling inward to mouth to stuff player in
+                        tGroup.rotation.x = 0.8 * gripProgress;
+                        tGroup.rotation.z = (idx - 2) * 0.2;
+                        const segs = lev.tentacleSegments[idx];
+                        if (segs) {
+                            segs.forEach((seg) => {
+                                seg.rotation.x = 0.45 * gripProgress;
+                                seg.scale.set(1.0, 1.0, 1.0);
+                            });
+                        }
+                    });
+
+                    // Pull player BACKWARDS directly into mouth without leviathan rising up
+                    if (myHealth > 0 && distToPlayer < 180.0) {
+                        const pullDir = mouthWorldPos.clone().sub(playerPos).normalize();
+                        camera.position.addScaledVector(pullDir, 12.0 * delta);
+                        velocity.set(pullDir.x * 4, pullDir.y * 4, pullDir.z * 4);
+                        isGrounded = false;
+                    }
+
+                    if ((distToMouth < 5.0 || lev.stateTimer >= 2.8) && myHealth > 0) {
+                        lev.state = 'eating';
+                        lev.stateTimer = 0;
+                    } else if (distToPlayer > 200.0) {
+                        lev.grabAltitude = null;
+                        lev.state = 'descending';
+                        lev.stateTimer = 0;
+                    }
+                } else if (lev.state === 'recoiling') {
+                    lev.recoilTimer -= delta;
+                    if (!lev.grabAltitude) lev.grabAltitude = lev.pos.y;
+                    lev.pos.y = lev.grabAltitude + Math.sin(lev.bobPhase) * 1.2;
+                    lev.mesh.position.copy(lev.pos);
+
+                    const recoilProgress = Math.max(0, lev.recoilTimer / 2.5);
+                    lev.tentacles.forEach((tGroup, idx) => {
+                        const wave = Math.sin(time * 12 + idx);
+                        tGroup.rotation.x = 1.2 * recoilProgress + wave * 0.35;
+                        tGroup.rotation.z = (idx - 2) * 0.4 + Math.cos(time * 12 + idx) * 0.25;
+                        const segs = lev.tentacleSegments[idx];
+                        if (segs) {
+                            segs.forEach((seg, sIdx) => {
+                                seg.rotation.x = 0.5 * recoilProgress + Math.sin(time * 10 + sIdx) * 0.2;
+                            });
+                        }
+                    });
+
+                    if (lev.recoilTimer <= 0) {
+                        lev.grabAltitude = null;
+                        lev.state = 'cooldown';
+                        lev.cooldownTimer = 3.0;
+                    }
+                } else if (lev.state === 'descending') {
+                    lev.grabAltitude = null;
+                    lev.pos.y += (lev.basePos.y - lev.pos.y) * 2.0 * delta;
+                    lev.mesh.position.copy(lev.pos);
+                    if (Math.abs(lev.pos.y - lev.basePos.y) < 1.0) {
+                        lev.state = 'idle';
+                        lev.stateTimer = 0;
+                    }
+                } else if (lev.state === 'eating') {
+                    if (!lev.grabAltitude) lev.grabAltitude = lev.pos.y;
+                    lev.pos.y = lev.grabAltitude + Math.sin(lev.bobPhase) * 1.2;
+                    lev.mesh.position.copy(lev.pos);
+
+                    const pushX = (playerPos.x - lev.pos.x) || 1;
+                    const pushZ = (playerPos.z - lev.pos.z) || 1;
+                    takeDamage(100, pushX * 20, pushZ * 20, "Devoured by Crystal Leviathan!");
+
+                    spawnCrystalExplosionParticles(mouthWorldPos, 30);
+                    if (typeof AudioSynth !== 'undefined' && AudioSynth.playHit) {
+                        AudioSynth.playHit();
+                    }
+
+                    velocity.y = -20.0;
+                    velocity.x = pushX * 12.0;
+                    velocity.z = pushZ * 12.0;
+
+                    lev.state = 'cooldown';
+                    lev.cooldownTimer = 4.0;
+                } else if (lev.state === 'cooldown') {
+                    lev.cooldownTimer -= delta;
+                    if (!lev.grabAltitude) lev.grabAltitude = lev.pos.y;
+                    lev.pos.y = lev.grabAltitude + Math.sin(lev.bobPhase) * 1.2;
+                    lev.mesh.position.copy(lev.pos);
+
+                    const returnProgress = Math.max(0, lev.cooldownTimer / 4.0);
+                    lev.tentacles.forEach((tGroup) => {
+                        tGroup.rotation.x = 0.8 * returnProgress;
+                    });
+
+                    if (lev.cooldownTimer <= 0) {
+                        lev.grabAltitude = null;
+                        lev.state = 'idle';
+                        lev.stateTimer = 0;
+                    }
+                }
+            });
+        }
+
         function spawnStronghold() {
             const baseY = getTerrainHeight(520, 930, false);
             strongholdBaseY = baseY; // save to top-level state
@@ -3792,12 +5169,172 @@ export function initNeonBruiser(): Cleanup {
             });
         }
 
+        function initializeVillageObjects() {
+            if (typeof ALL_VILLAGE_HOUSES === 'undefined') return;
+
+            ALL_VILLAGE_HOUSES.forEach(house => {
+                const houseCenter = new THREE.Vector3(house.x, getTerrainHeight(house.x, house.z, false), house.z);
+                const hasExisting = placedObjects.some(obj => {
+                    const dx = obj.pos.x - houseCenter.x;
+                    const dz = obj.pos.z - houseCenter.z;
+                    return (dx * dx + dz * dz < 16.0);
+                });
+                if (hasExisting) return;
+
+                // Spawn Bed inside
+                const lxBed = 1.4;
+                const lzBed = -0.6;
+                const wxBed = house.x + lxBed * Math.cos(house.rot) + lzBed * Math.sin(house.rot);
+                const wzBed = house.z - lxBed * Math.sin(house.rot) + lzBed * Math.cos(house.rot);
+                const wyBed = getTerrainHeight(wxBed, wzBed, false);
+                const bedPos = new THREE.Vector3(wxBed, wyBed, wzBed);
+                const bedObj = spawnPlacedObject('bed', bedPos, false);
+                if (bedObj && bedObj.mesh) {
+                    bedObj.mesh.rotation.y = house.rot + Math.PI / 2;
+                    bedObj.initialRotationY = bedObj.mesh.rotation.y;
+                }
+
+                // Spawn Furnace inside
+                const lxFurnace = -1.4;
+                const lzFurnace = -0.9;
+                const wxFurnace = house.x + lxFurnace * Math.cos(house.rot) + lzFurnace * Math.sin(house.rot);
+                const wzFurnace = house.z - lxFurnace * Math.sin(house.rot) + lzFurnace * Math.cos(house.rot);
+                const wyFurnace = getTerrainHeight(wxFurnace, wzFurnace, false);
+                const furnacePos = new THREE.Vector3(wxFurnace, wyFurnace, wzFurnace);
+                const furnaceObj = spawnPlacedObject('furnace', furnacePos, false);
+                if (furnaceObj && furnaceObj.mesh) {
+                    furnaceObj.mesh.rotation.y = house.rot - Math.PI / 2;
+                    furnaceObj.initialRotationY = furnaceObj.mesh.rotation.y;
+                }
+
+                // Spawn Door at doorway
+                const lxDoor = -1.2;
+                const lzDoor = 1.75;
+                const wxDoor = house.x + lxDoor * Math.cos(house.rot) + lzDoor * Math.sin(house.rot);
+                const wzDoor = house.z - lxDoor * Math.sin(house.rot) + lzDoor * Math.cos(house.rot);
+                const wyDoor = getTerrainHeight(wxDoor, wzDoor, false);
+                const doorPos = new THREE.Vector3(wxDoor, wyDoor, wzDoor);
+                const doorObj = spawnPlacedObject('door', doorPos, false);
+                if (doorObj && doorObj.mesh) {
+                    doorObj.mesh.rotation.y = house.rot;
+                    doorObj.initialRotationY = doorObj.mesh.rotation.y;
+                }
+
+                // Spawn Farmlands outside (bigger farm, a few steps away, embedded flush in the ground)
+                for (let offsetX = 3.0; offsetX <= 4.81; offsetX += 0.9) {
+                    for (let offsetZ = 2.0; offsetZ <= 4.71; offsetZ += 0.9) {
+                        const lxF = offsetX;
+                        const lzF = offsetZ;
+                        const wxF = house.x + lxF * Math.cos(house.rot) + lzF * Math.sin(house.rot);
+                        const wzF = house.z - lxF * Math.sin(house.rot) + lzF * Math.cos(house.rot);
+                        const wyF = getTerrainHeight(wxF, wzF, false);
+                        const farmPos = new THREE.Vector3(wxF, wyF - 0.78, wzF);
+                        spawnPlacedObject('farmland', farmPos, false);
+                    }
+                }
+            });
+        }
+
+        function resolveCreatureCollision(pos, radius = 0.4) {
+            // 1. Collision against placed blocks (AABB check)
+            placedObjects.forEach(obj => {
+                if (obj.type === 'ladder' || obj.type === 'fire') return;
+                if (obj.type === 'door' && obj.isOpen) return;
+
+                const ox = obj.pos.x;
+                const oz = obj.pos.z;
+                const rot = obj.mesh ? obj.mesh.rotation.y : (obj.initialRotationY || 0);
+                const dims = getBlockDimensions(obj.type, rot);
+                const widthX = dims.widthX;
+                const widthZ = dims.widthZ;
+
+                const dx = Math.abs(pos.x - ox);
+                const dz = Math.abs(pos.z - oz);
+                const limitX = widthX / 2 + radius;
+                const limitZ = widthZ / 2 + radius;
+
+                const oy = obj.pos.y;
+                const height = dims.height;
+
+                if (dx < limitX && dz < limitZ && pos.y < oy + height && pos.y + 1.8 > oy) {
+                    const penX = limitX - dx;
+                    const penZ = limitZ - dz;
+                    if (penX < penZ) {
+                        if (pos.x > ox) pos.x += penX;
+                        else pos.x -= penX;
+                    } else {
+                        if (pos.z > oz) pos.z += penZ;
+                        else pos.z -= penZ;
+                    }
+                }
+            });
+
+            // 2. Collision against village houses (local space AABB checks)
+            if (typeof ALL_VILLAGE_HOUSES !== 'undefined') {
+                ALL_VILLAGE_HOUSES.forEach(house => {
+                    const dx = pos.x - house.x;
+                    const dz = pos.z - house.z;
+                    const dist = Math.sqrt(dx * dx + dz * dz);
+                    if (dist > 5.0) return;
+
+                    const pxLocal = dx * Math.cos(house.rot) - dz * Math.sin(house.rot);
+                    const pzLocal = dx * Math.sin(house.rot) + dz * Math.cos(house.rot);
+                    const pyLocal = pos.y - getTerrainHeight(house.x, house.z, false);
+
+                    const localAABBs = [
+                        { minX: -2.5, maxX: -2.0, minZ: -2.0, maxZ: 2.0, minY: 0, maxY: 3.5 }, // Left
+                        { minX: 2.0, maxX: 2.5, minZ: -2.0, maxZ: 2.0, minY: 0, maxY: 3.5 },  // Right
+                        { minX: -2.5, maxX: 2.5, minZ: -2.0, maxZ: -1.5, minY: 0, maxY: 3.5 }, // Back
+                        { minX: -2.5, maxX: -1.9, minZ: 1.5, maxZ: 2.0, minY: 0, maxY: 3.5 }, // Front Left
+                        { minX: -0.5, maxX: 2.5, minZ: 1.5, maxZ: 2.0, minY: 0, maxY: 3.5 },  // Front Right
+                        { minX: -1.9, maxX: -0.5, minZ: 1.5, maxZ: 2.0, minY: 2.2, maxY: 3.5 }  // Front Top
+                    ];
+
+                    localAABBs.forEach(box => {
+                        const cx = Math.max(box.minX, Math.min(pxLocal, box.maxX));
+                        const cz = Math.max(box.minZ, Math.min(pzLocal, box.maxZ));
+                        const dxL = pxLocal - cx;
+                        const dzL = pzLocal - cz;
+                        const distXZ = Math.sqrt(dxL * dxL + dzL * dzL);
+                        const overlapY = (pyLocal < box.maxY && pyLocal + 1.8 > box.minY);
+
+                        if (overlapY && distXZ < radius) {
+                            const pen = radius - distXZ;
+                            let pushXLocal = 0;
+                            let pushZLocal = 0;
+
+                            if (distXZ > 0.001) {
+                                pushXLocal = (dxL / distXZ) * pen;
+                                pushZLocal = (dzL / distXZ) * pen;
+                            } else {
+                                const left = pxLocal - box.minX + radius;
+                                const right = box.maxX - pxLocal + radius;
+                                const front = pzLocal - box.minZ + radius;
+                                const back = box.maxZ - pzLocal + radius;
+                                const minPen = Math.min(left, right, front, back);
+                                if (minPen === left) pushXLocal = -left;
+                                else if (minPen === right) pushXLocal = right;
+                                else if (minPen === front) pushZLocal = -front;
+                                else pushZLocal = back;
+                            }
+
+                            const pushXWorld = pushXLocal * Math.cos(house.rot) + pushZLocal * Math.sin(house.rot);
+                            const pushZWorld = -pushXLocal * Math.sin(house.rot) + pushZLocal * Math.cos(house.rot);
+
+                            pos.x += pushXWorld;
+                            pos.z += pushZWorld;
+                        }
+                    });
+                });
+            }
+        }
+
         // Spawn trees and houses procedurally
         function spawnEnvironment() {
             // 1. Spawning FOREST (around x: -80, z: 80)
-            const treeTrunkGeo = new THREE.CylinderGeometry(0.2, 0.3, 3.5, 8);
-            const treeTrunkMat = new THREE.MeshStandardMaterial({ color: 0x3d2314, roughness: 0.9 });
-            const foliageMat = new THREE.MeshStandardMaterial({ color: 0x0f3b1e, roughness: 0.8 });
+            const treeTrunkGeo = pineTrunkGeo;
+            const treeTrunkMat = pineTrunkMat;
+            const foliageMat = pineFoliageMat;
             
             for (let i = 0; i < 70; i++) {
                 // Random locations in forest quadrant
@@ -3823,32 +5360,27 @@ export function initNeonBruiser(): Cleanup {
                 treeGroup.add(trunk);
 
                 // Leaves
-                const f1 = new THREE.Mesh(new THREE.SphereGeometry(1.5, 8, 8), foliageMat);
+                const f1 = new THREE.Mesh(sharedSphere15Geo, foliageMat);
                 f1.position.y = 3.5;
-                f1.castShadow = true;
+                f1.castShadow = false;
+                f1.userData.originalColor = 0x0f3b1e;
                 treeGroup.add(f1);
 
-                const f2 = new THREE.Mesh(new THREE.SphereGeometry(1.0, 8, 8), foliageMat);
+                const f2 = new THREE.Mesh(sharedSphere10Geo, foliageMat);
                 f2.position.set(0.7, 4.0, 0.4);
-                f2.castShadow = true;
+                f2.castShadow = false;
+                f2.userData.originalColor = 0x0f3b1e;
                 treeGroup.add(f2);
 
-                const f3 = new THREE.Mesh(new THREE.SphereGeometry(1.0, 8, 8), foliageMat);
+                const f3 = new THREE.Mesh(sharedSphere10Geo, foliageMat);
                 f3.position.set(-0.7, 4.0, -0.4);
-                f3.castShadow = true;
+                f3.castShadow = false;
+                f3.userData.originalColor = 0x0f3b1e;
                 treeGroup.add(f3);
 
                 scene.add(treeGroup);
 
-                const leaves = [];
-                treeGroup.children.forEach(child => {
-                    if (child !== trunk) {
-                        if (child.material && child.material.color) {
-                            child.userData.originalColor = child.material.color.getHex();
-                        }
-                        leaves.push(child);
-                    }
-                });
+                const leaves = [f1, f2, f3];
 
                 worldTrees.push({
                     group: treeGroup,
@@ -3872,7 +5404,17 @@ export function initNeonBruiser(): Cleanup {
             // 2. Spawning VILLAGE Cottages (around x: -80, z: -80)
             const houseWallMat = new THREE.MeshStandardMaterial({ color: 0x4a322c, roughness: 0.8 });
             const houseRoofMat = new THREE.MeshStandardMaterial({ color: 0x5a1835, roughness: 0.7 });
-            const windowMat = new THREE.MeshBasicMaterial({ color: 0x222222 }); // Start turned off
+            const windowMat = new THREE.MeshBasicMaterial({ color: 0x222222 }); // Shared window material
+            const frameMat = new THREE.MeshStandardMaterial({ color: 0x2e1d17, roughness: 0.9 });
+            const houseSideWallGeo = new THREE.BoxGeometry(0.5, 3.5, 4);
+            const houseBackWallGeo = new THREE.BoxGeometry(5, 3.5, 0.5);
+            const houseFrontLeftGeo = new THREE.BoxGeometry(0.6, 3.5, 0.5);
+            const houseFrontRightGeo = new THREE.BoxGeometry(3.0, 3.5, 0.5);
+            const houseFrontTopGeo = new THREE.BoxGeometry(1.4, 1.1, 0.5);
+            const framePostGeo = new THREE.BoxGeometry(0.2, 2.2, 0.6);
+            const frameLintelGeo = new THREE.BoxGeometry(1.6, 0.2, 0.6);
+            const houseRoofGeo = new THREE.ConeGeometry(4, 2.5, 4);
+            const winGeom = new THREE.BoxGeometry(0.1, 0.8, 0.8);
 
             const villageHouses = [
                 { x: -85, z: -85, rot: 0.2 },
@@ -3884,33 +5426,81 @@ export function initNeonBruiser(): Cleanup {
             ];
 
             villageHouses.forEach(h => {
+                ALL_VILLAGE_HOUSES.push({ x: h.x, z: h.z, rot: h.rot, type: 1 });
                 const hy = getTerrainHeight(h.x, h.z);
                 const house = new THREE.Group();
                 house.position.set(h.x, hy, h.z);
                 house.rotation.y = h.rot;
 
-                // Main structure box
-                const body = new THREE.Mesh(new THREE.BoxGeometry(5, 3.5, 4), houseWallMat);
-                body.position.y = 1.75;
-                body.castShadow = true;
-                body.receiveShadow = true;
-                house.add(body);
+                // Left Wall
+                const leftWall = new THREE.Mesh(houseSideWallGeo, houseWallMat);
+                leftWall.position.set(-2.25, 1.75, 0);
+                leftWall.castShadow = true;
+                leftWall.receiveShadow = true;
+                house.add(leftWall);
+
+                // Right Wall
+                const rightWall = new THREE.Mesh(houseSideWallGeo, houseWallMat);
+                rightWall.position.set(2.25, 1.75, 0);
+                rightWall.castShadow = true;
+                rightWall.receiveShadow = true;
+                house.add(rightWall);
+
+                // Back Wall
+                const backWall = new THREE.Mesh(houseBackWallGeo, houseWallMat);
+                backWall.position.set(0, 1.75, -1.75);
+                backWall.castShadow = true;
+                backWall.receiveShadow = true;
+                house.add(backWall);
+
+                // Front Wall Left
+                const frontLeft = new THREE.Mesh(houseFrontLeftGeo, houseWallMat);
+                frontLeft.position.set(-2.2, 1.75, 1.75);
+                frontLeft.castShadow = true;
+                frontLeft.receiveShadow = true;
+                house.add(frontLeft);
+
+                // Front Wall Right
+                const frontRight = new THREE.Mesh(houseFrontRightGeo, houseWallMat);
+                frontRight.position.set(1.0, 1.75, 1.75);
+                frontRight.castShadow = true;
+                frontRight.receiveShadow = true;
+                house.add(frontRight);
+
+                // Front Wall Top above door
+                const frontTop = new THREE.Mesh(houseFrontTopGeo, houseWallMat);
+                frontTop.position.set(-1.2, 2.95, 1.75);
+                frontTop.castShadow = true;
+                frontTop.receiveShadow = true;
+                house.add(frontTop);
+
+                // Visual Door Frame
+                const leftFramePost = new THREE.Mesh(framePostGeo, frameMat);
+                leftFramePost.position.set(-1.9, 1.1, 1.75);
+                house.add(leftFramePost);
+
+                const rightFramePost = new THREE.Mesh(framePostGeo, frameMat);
+                rightFramePost.position.set(-0.5, 1.1, 1.75);
+                house.add(rightFramePost);
+
+                const topFrameLintel = new THREE.Mesh(frameLintelGeo, frameMat);
+                topFrameLintel.position.set(-1.2, 2.3, 1.75);
+                house.add(topFrameLintel);
 
                 // Roof pyramid
-                const roof = new THREE.Mesh(new THREE.ConeGeometry(4, 2.5, 4), houseRoofMat);
+                const roof = new THREE.Mesh(houseRoofGeo, houseRoofMat);
                 roof.rotation.y = Math.PI / 4;
                 roof.position.y = 4.25;
                 roof.castShadow = true;
                 house.add(roof);
 
                 // Emissive Windows (glow at night)
-                const winGeom = new THREE.BoxGeometry(0.1, 0.8, 0.8);
-                const w1 = new THREE.Mesh(winGeom, windowMat.clone());
+                const w1 = new THREE.Mesh(winGeom, windowMat);
                 w1.position.set(2.51, 2.0, 0.9);
                 house.add(w1);
                 houseWindows.push(w1);
 
-                const w2 = new THREE.Mesh(winGeom, windowMat.clone());
+                const w2 = new THREE.Mesh(winGeom, windowMat);
                 w2.position.set(-2.51, 2.0, -0.9);
                 house.add(w2);
                 houseWindows.push(w2);
@@ -3919,16 +5509,23 @@ export function initNeonBruiser(): Cleanup {
             });
 
             // 3. PLAINS Details: sparse flower points
-            const flowerCol = [0x00f0ff, 0xff007f, 0xffea00];
+            const flowerMats = [
+                new THREE.MeshBasicMaterial({ color: 0x00f0ff }),
+                new THREE.MeshBasicMaterial({ color: 0xff007f }),
+                new THREE.MeshBasicMaterial({ color: 0xffea00 })
+            ];
+            const plainsStemGeo = new THREE.BoxGeometry(0.05, 0.4, 0.05);
+            const plainsStemMat = new THREE.MeshBasicMaterial({ color: 0x1a4512 });
+            const plainsPetalGeo = new THREE.SphereGeometry(0.12, 4, 4);
             for (let i = 0; i < 120; i++) {
                 const fx = 20 + Math.random() * 120;
                 const fz = -70 + Math.random() * 140;
                 const fy = getTerrainHeight(fx, fz);
                 
-                const stem = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.4, 0.05), new THREE.MeshBasicMaterial({ color: 0x1a4512 }));
+                const stem = new THREE.Mesh(plainsStemGeo, plainsStemMat);
                 stem.position.set(fx, fy + 0.2, fz);
                 
-                const petal = new THREE.Mesh(new THREE.SphereGeometry(0.12, 4, 4), new THREE.MeshBasicMaterial({ color: flowerCol[i % 3] }));
+                const petal = new THREE.Mesh(plainsPetalGeo, flowerMats[i % 3]);
                 petal.position.set(fx, fy + 0.4, fz);
                 
                 scene.add(stem);
@@ -3960,20 +5557,10 @@ export function initNeonBruiser(): Cleanup {
                 trunk.castShadow = true;
                 treeGroup.add(trunk);
 
-                const leaves = [];
-                treeGroup.children.forEach(child => {
-                    if (child !== trunk) {
-                        if (child.material && child.material.color) {
-                            child.userData.originalColor = child.material.color.getHex();
-                        }
-                        leaves.push(child);
-                    }
-                });
-
                 worldTrees.push({
                     group: treeGroup,
                     trunk: trunk,
-                    leaves: leaves,
+                    leaves: [],
                     originalTrunkPos: trunk.position.clone(),
                     originalTrunkRot: trunk.rotation.clone(),
                     x: tx,
@@ -4025,6 +5612,8 @@ export function initNeonBruiser(): Cleanup {
             // 7. Spawn Cacti in Desert (center x: 350, z: -350)
             const cactusGreenMat = new THREE.MeshStandardMaterial({ color: 0x2e6f40, roughness: 0.9 });
             const cactusGeo = new THREE.CylinderGeometry(0.15, 0.15, 2.5, 6);
+            const cactusArmGeo = new THREE.CylinderGeometry(0.1, 0.1, 0.7, 6);
+            const cactusArmUpGeo = new THREE.CylinderGeometry(0.1, 0.1, 0.5, 6);
             for (let i = 0; i < 40; i++) {
                 const angle = Math.random() * Math.PI * 2;
                 const radius = Math.random() * 130;
@@ -4043,23 +5632,23 @@ export function initNeonBruiser(): Cleanup {
                 cactusGroup.add(trunk);
                 
                 // Arm 1
-                const arm1 = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.7, 6), cactusGreenMat);
+                const arm1 = new THREE.Mesh(cactusArmGeo, cactusGreenMat);
                 arm1.rotation.z = Math.PI / 2;
                 arm1.position.set(0.35, 1.3, 0);
                 cactusGroup.add(arm1);
                 
-                const arm1Up = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.5, 6), cactusGreenMat);
+                const arm1Up = new THREE.Mesh(cactusArmUpGeo, cactusGreenMat);
                 arm1Up.position.set(0.65, 1.55, 0);
                 cactusGroup.add(arm1Up);
                 
                 // Arm 2 (60% chance)
                 if (Math.random() < 0.6) {
-                    const arm2 = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.7, 6), cactusGreenMat);
+                    const arm2 = new THREE.Mesh(cactusArmGeo, cactusGreenMat);
                     arm2.rotation.z = -Math.PI / 2;
                     arm2.position.set(-0.35, 0.9, 0);
                     cactusGroup.add(arm2);
                     
-                    const arm2Up = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.5, 6), cactusGreenMat);
+                    const arm2Up = new THREE.Mesh(cactusArmUpGeo, cactusGreenMat);
                     arm2Up.position.set(-0.65, 1.15, 0);
                     cactusGroup.add(arm2Up);
                 }
@@ -4068,9 +5657,9 @@ export function initNeonBruiser(): Cleanup {
             }
 
             // 8. Spawn Cherry Trees (center x: -150, z: -350)
-            const cherryTrunkGeo = new THREE.CylinderGeometry(0.18, 0.25, 3.2, 8);
-            const cherryTrunkMat = new THREE.MeshStandardMaterial({ color: 0x4d2d18, roughness: 0.9 });
-            const cherryFoliageMat = new THREE.MeshStandardMaterial({ color: 0xffa6c9, roughness: 0.8 }); // Cherry blossom pink
+            const cherryTrunkGeo = sharedCherryTrunkGeo;
+            const cherryTrunkMat = sharedCherryTrunkMat;
+            const cherryFoliageMat = sharedCherryFoliageMat;
             
             for (let i = 0; i < 40; i++) {
                 const angle = Math.random() * Math.PI * 2;
@@ -4090,32 +5679,27 @@ export function initNeonBruiser(): Cleanup {
                 treeGroup.add(trunk);
                 
                 // Stacked leaves
-                const f1 = new THREE.Mesh(new THREE.SphereGeometry(1.5, 8, 8), cherryFoliageMat);
+                const f1 = new THREE.Mesh(sharedSphere15Geo, cherryFoliageMat);
                 f1.position.y = 3.3;
-                f1.castShadow = true;
+                f1.castShadow = false;
+                f1.userData.originalColor = 0xffa6c9;
                 treeGroup.add(f1);
                 
-                const f2 = new THREE.Mesh(new THREE.SphereGeometry(1.0, 8, 8), cherryFoliageMat);
+                const f2 = new THREE.Mesh(sharedSphere10Geo, cherryFoliageMat);
                 f2.position.set(0.8, 3.5, 0.3);
-                f2.castShadow = true;
+                f2.castShadow = false;
+                f2.userData.originalColor = 0xffa6c9;
                 treeGroup.add(f2);
                 
-                const f3 = new THREE.Mesh(new THREE.SphereGeometry(1.0, 8, 8), cherryFoliageMat);
+                const f3 = new THREE.Mesh(sharedSphere10Geo, cherryFoliageMat);
                 f3.position.set(-0.8, 3.5, -0.3);
-                f3.castShadow = true;
+                f3.castShadow = false;
+                f3.userData.originalColor = 0xffa6c9;
                 treeGroup.add(f3);
                 
                 scene.add(treeGroup);
 
-                const leaves = [];
-                treeGroup.children.forEach(child => {
-                    if (child !== trunk) {
-                        if (child.material && child.material.color) {
-                            child.userData.originalColor = child.material.color.getHex();
-                        }
-                        leaves.push(child);
-                    }
-                });
+                const leaves = [f1, f2, f3];
 
                 worldTrees.push({
                     group: treeGroup,
@@ -4159,6 +5743,8 @@ export function initNeonBruiser(): Cleanup {
             cherryFlowers = [];
             const cherryFlowerMat = new THREE.MeshBasicMaterial({ color: 0xff77aa });
             const stemMat = new THREE.MeshBasicMaterial({ color: 0x1d4d1a });
+            const cherryStemGeo = new THREE.BoxGeometry(0.04, 0.3, 0.04);
+            const cherryPetalGeo = new THREE.SphereGeometry(0.1, 4, 4);
             for (let i = 0; i < 80; i++) {
                 const angle = Math.random() * Math.PI * 2;
                 const radius = Math.random() * 130;
@@ -4167,10 +5753,10 @@ export function initNeonBruiser(): Cleanup {
                 const fy = getTerrainHeight(fx, fz);
                 if (fy <= WATER_Y) { i--; continue; } // Don't spawn in water
                 
-                const stem = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.3, 0.04), stemMat);
+                const stem = new THREE.Mesh(cherryStemGeo, stemMat);
                 stem.position.set(fx, fy + 0.15, fz);
                 
-                const petal = new THREE.Mesh(new THREE.SphereGeometry(0.1, 4, 4), cherryFlowerMat);
+                const petal = new THREE.Mesh(cherryPetalGeo, cherryFlowerMat);
                 petal.position.set(fx, fy + 0.3, fz);
                 
                 scene.add(stem);
@@ -4193,8 +5779,13 @@ export function initNeonBruiser(): Cleanup {
             // 10b. Spawn Savanna Acacia Trees (centered around x: -350, z: 250)
             const acaciaTrunkMat = new THREE.MeshStandardMaterial({ color: 0x6e5040, roughness: 0.9 });
             const acaciaLeavesMat = new THREE.MeshStandardMaterial({ color: 0x8a9632, roughness: 0.8 });
+            const acaciaTrunkGeo = new THREE.CylinderGeometry(0.2, 0.35, 3.5, 8);
+            const acaciaBranchGeo = new THREE.CylinderGeometry(0.15, 0.2, 2.0, 8);
+            const acaciaCanopy1Geo = new THREE.BoxGeometry(3.2, 0.7, 3.2);
+            const acaciaCanopy2Geo = new THREE.BoxGeometry(3.0, 0.7, 3.0);
+            const acaciaCanopyMainGeo = new THREE.BoxGeometry(3.8, 0.8, 3.8);
             
-            for (let i = 0; i < 70; i++) {
+            for (let i = 0; i < 180; i++) {
                 const angle = Math.random() * Math.PI * 2;
                 const radius = Math.random() * 150;
                 const tx = -350 + Math.cos(angle) * radius;
@@ -4221,8 +5812,7 @@ export function initNeonBruiser(): Cleanup {
                 treeGroup.position.set(tx, ty, tz);
                 
                 // Main trunk (slightly bent/tilted)
-                const trunkGeo = new THREE.CylinderGeometry(0.2, 0.35, 3.5, 8);
-                const trunk = new THREE.Mesh(trunkGeo, acaciaTrunkMat);
+                const trunk = new THREE.Mesh(acaciaTrunkGeo, acaciaTrunkMat);
                 trunk.position.y = 1.75;
                 trunk.rotation.z = 0.15; // tilt slightly
                 trunk.rotation.x = -0.1;
@@ -4230,52 +5820,47 @@ export function initNeonBruiser(): Cleanup {
                 treeGroup.add(trunk);
                 
                 // Branch 1 (splitting to the left/up)
-                const branch1Geo = new THREE.CylinderGeometry(0.15, 0.2, 2.0, 8);
-                const branch1 = new THREE.Mesh(branch1Geo, acaciaTrunkMat);
+                const branch1 = new THREE.Mesh(acaciaBranchGeo, acaciaTrunkMat);
                 branch1.position.set(-0.7, 3.2, 0.2);
                 branch1.rotation.z = 0.6; // branch outwards
                 branch1.rotation.x = 0.2;
-                branch1.castShadow = true;
+                branch1.castShadow = false;
+                branch1.userData.originalColor = 0x6e5040;
                 treeGroup.add(branch1);
                 
                 // Branch 2 (splitting to the right/up)
-                const branch2Geo = new THREE.CylinderGeometry(0.15, 0.2, 2.0, 8);
-                const branch2 = new THREE.Mesh(branch2Geo, acaciaTrunkMat);
+                const branch2 = new THREE.Mesh(acaciaBranchGeo, acaciaTrunkMat);
                 branch2.position.set(0.6, 3.3, -0.2);
                 branch2.rotation.z = -0.6; // branch outwards
                 branch2.rotation.x = -0.2;
-                branch2.castShadow = true;
+                branch2.castShadow = false;
+                branch2.userData.originalColor = 0x6e5040;
                 treeGroup.add(branch2);
                 
                 // Flat-topped canopy over branch 1
-                const canopy1 = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.7, 3.2), acaciaLeavesMat);
+                const canopy1 = new THREE.Mesh(acaciaCanopy1Geo, acaciaLeavesMat);
                 canopy1.position.set(-1.4, 4.0, 0.4);
-                canopy1.castShadow = true;
+                canopy1.castShadow = false;
+                canopy1.userData.originalColor = 0x8a9632;
                 treeGroup.add(canopy1);
                 
                 // Flat-topped canopy over branch 2
-                const canopy2 = new THREE.Mesh(new THREE.BoxGeometry(3.0, 0.7, 3.0), acaciaLeavesMat);
+                const canopy2 = new THREE.Mesh(acaciaCanopy2Geo, acaciaLeavesMat);
                 canopy2.position.set(1.3, 4.1, -0.4);
-                canopy2.castShadow = true;
+                canopy2.castShadow = false;
+                canopy2.userData.originalColor = 0x8a9632;
                 treeGroup.add(canopy2);
                 
                 // Main central canopy (higher, in center)
-                const canopyMain = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.8, 3.8), acaciaLeavesMat);
+                const canopyMain = new THREE.Mesh(acaciaCanopyMainGeo, acaciaLeavesMat);
                 canopyMain.position.set(0, 4.5, 0);
-                canopyMain.castShadow = true;
+                canopyMain.castShadow = false;
+                canopyMain.userData.originalColor = 0x8a9632;
                 treeGroup.add(canopyMain);
                 
                 scene.add(treeGroup);
 
-                const leaves = [];
-                treeGroup.children.forEach(child => {
-                    if (child !== trunk) {
-                        if (child.material && child.material.color) {
-                            child.userData.originalColor = child.material.color.getHex();
-                        }
-                        leaves.push(child);
-                    }
-                });
+                const leaves = [branch1, branch2, canopy1, canopy2, canopyMain];
 
                 worldTrees.push({
                     group: treeGroup,
@@ -4296,32 +5881,71 @@ export function initNeonBruiser(): Cleanup {
                 });
             }
             
+            const v2FrontLeftGeo = new THREE.BoxGeometry(0.9, 3.5, 0.5);
+            const v2FrontRightGeo = new THREE.BoxGeometry(3.3, 3.5, 0.5);
+            const v2FrontTopGeo = new THREE.BoxGeometry(0.8, 1.7, 0.5);
             v2Houses.forEach(h => {
+                ALL_VILLAGE_HOUSES.push({ x: h.x, z: h.z, rot: h.rot, type: 2 });
                 const hy = getTerrainHeight(h.x, h.z);
                 const house = new THREE.Group();
                 house.position.set(h.x, hy, h.z);
                 house.rotation.y = h.rot;
                 
-                const body = new THREE.Mesh(new THREE.BoxGeometry(5, 3.5, 4), v2WallMat);
-                body.position.y = 1.75;
-                body.castShadow = true;
-                body.receiveShadow = true;
-                house.add(body);
+                // Left Wall
+                const leftWall = new THREE.Mesh(houseSideWallGeo, v2WallMat);
+                leftWall.position.set(-2.25, 1.75, 0);
+                leftWall.castShadow = true;
+                leftWall.receiveShadow = true;
+                house.add(leftWall);
+
+                // Right Wall
+                const rightWall = new THREE.Mesh(houseSideWallGeo, v2WallMat);
+                rightWall.position.set(2.25, 1.75, 0);
+                rightWall.castShadow = true;
+                rightWall.receiveShadow = true;
+                house.add(rightWall);
+
+                // Back Wall
+                const backWall = new THREE.Mesh(houseBackWallGeo, v2WallMat);
+                backWall.position.set(0, 1.75, -1.75);
+                backWall.castShadow = true;
+                backWall.receiveShadow = true;
+                house.add(backWall);
+
+                // Front Wall Left
+                const frontLeft = new THREE.Mesh(v2FrontLeftGeo, v2WallMat);
+                frontLeft.position.set(-2.05, 1.75, 1.75);
+                frontLeft.castShadow = true;
+                frontLeft.receiveShadow = true;
+                house.add(frontLeft);
+
+                // Front Wall Right
+                const frontRight = new THREE.Mesh(v2FrontRightGeo, v2WallMat);
+                frontRight.position.set(0.85, 1.75, 1.75);
+                frontRight.castShadow = true;
+                frontRight.receiveShadow = true;
+                house.add(frontRight);
+
+                // Front Wall Top above door
+                const frontTop = new THREE.Mesh(v2FrontTopGeo, v2WallMat);
+                frontTop.position.set(-1.2, 2.65, 1.75);
+                frontTop.castShadow = true;
+                frontTop.receiveShadow = true;
+                house.add(frontTop);
                 
-                const roof = new THREE.Mesh(new THREE.ConeGeometry(4, 2.5, 4), v2RoofMat);
+                const roof = new THREE.Mesh(houseRoofGeo, v2RoofMat);
                 roof.rotation.y = Math.PI / 4;
                 roof.position.y = 4.25;
                 roof.castShadow = true;
                 house.add(roof);
                 
                 // Emissive Windows (glow at night)
-                const winGeom = new THREE.BoxGeometry(0.1, 0.8, 0.8);
-                const w1 = new THREE.Mesh(winGeom, windowMat.clone());
+                const w1 = new THREE.Mesh(winGeom, windowMat);
                 w1.position.set(2.51, 2.0, 0.9);
                 house.add(w1);
                 houseWindows.push(w1);
                 
-                const w2 = new THREE.Mesh(winGeom, windowMat.clone());
+                const w2 = new THREE.Mesh(winGeom, windowMat);
                 w2.position.set(-2.51, 2.0, -0.9);
                 house.add(w2);
                 houseWindows.push(w2);
@@ -4462,8 +6086,21 @@ export function initNeonBruiser(): Cleanup {
             return group;
         }
 
-        // Procedural biome coloring helper for chunks
-        function getTerrainColor(x, y, z) {
+        function getTerrainColor(x, arg2, arg3) {
+            let y = 0;
+            let z = 0;
+            if (typeof arg3 === 'number') {
+                if (Math.abs(arg2) > 50 || Math.abs(arg3) < 50) {
+                    z = arg2; y = arg3;
+                } else {
+                    y = arg2; z = arg3;
+                }
+            } else {
+                z = arg2 || 0;
+            }
+
+
+
             let r_col = 0.10, g_col = 0.22, b_col = 0.12; // Default forest green
             
             // Distances to biome centers
@@ -4593,6 +6230,8 @@ export function initNeonBruiser(): Cleanup {
             });
             const mesh = new THREE.Mesh(geo, mat);
             mesh.receiveShadow = true;
+            mesh.matrixAutoUpdate = false;
+            mesh.updateMatrix();
             
             return mesh;
         }
@@ -4638,6 +6277,8 @@ export function initNeonBruiser(): Cleanup {
             });
             const floorMesh = new THREE.Mesh(floorGeo, floorMat);
             floorMesh.receiveShadow = true;
+            floorMesh.matrixAutoUpdate = false;
+            floorMesh.updateMatrix();
             
             // 2. Ceiling
             const ceilGeo = new THREE.PlaneGeometry(chunkWidth, chunkWidth, subdivisions, subdivisions);
@@ -4668,6 +6309,8 @@ export function initNeonBruiser(): Cleanup {
             
             const ceilMesh = new THREE.Mesh(ceilGeo, floorMat);
             ceilMesh.receiveShadow = true;
+            ceilMesh.matrixAutoUpdate = false;
+            ceilMesh.updateMatrix();
             
             // 3. Cave Water Plane (Removed)
             const waterMesh = new THREE.Group();
@@ -4721,11 +6364,18 @@ export function initNeonBruiser(): Cleanup {
         }
 
         // Dynamic Chunk Loader and Dimension Manager
-        function updateChunks() {
+        function updateChunks(force = false) {
             if (!scene) return;
             
             const playerCX = Math.floor((camera.position.x + chunkWidth/2) / chunkWidth);
             const playerCZ = Math.floor((camera.position.z + chunkWidth/2) / chunkWidth);
+            
+            if (!force && playerCX === lastPlayerCX && playerCZ === lastPlayerCZ && playerInCave === lastPlayerInCave) {
+                return;
+            }
+            lastPlayerCX = playerCX;
+            lastPlayerCZ = playerCZ;
+            lastPlayerInCave = playerInCave;
             
             const requiredChunks = new Set();
             const requiredList = [];
@@ -4787,10 +6437,15 @@ export function initNeonBruiser(): Cleanup {
             }
             
             // Toggle original static terrain visibility based on dimension
-            const staticTerrain = scene.getObjectByName('staticTerrain');
-            const staticOcean = scene.getObjectByName('staticOcean');
-            const qTerrain = scene.getObjectByName('quantumTerrain');
-            const qPool = scene.getObjectByName('quantumPool');
+            if (!cachedStaticTerrain) cachedStaticTerrain = scene.getObjectByName('staticTerrain');
+            if (!cachedStaticOcean) cachedStaticOcean = scene.getObjectByName('staticOcean');
+            if (!cachedQTerrain) cachedQTerrain = scene.getObjectByName('quantumTerrain');
+            if (!cachedQPool) cachedQPool = scene.getObjectByName('quantumPool');
+
+            const staticTerrain = cachedStaticTerrain;
+            const staticOcean = cachedStaticOcean;
+            const qTerrain = cachedQTerrain;
+            const qPool = cachedQPool;
             const inQuantumLands = (camera.position.x > 1400);
             
             if (inQuantumLands) {
@@ -5027,7 +6682,7 @@ export function initNeonBruiser(): Cleanup {
                                     for (let j = 0; j < 3; j++) {
                                         const leaf = new THREE.Mesh(new THREE.ConeGeometry(1.6 - j * 0.4, 2.2, 8), foliageMat);
                                         leaf.position.y = 3.0 + j * 1.3;
-                                        leaf.castShadow = true;
+                                        leaf.castShadow = false;
                                         leaf.userData.originalColor = 0x0f3b1e;
                                         treeGroup.add(leaf);
                                         leaves.push(leaf);
@@ -5720,7 +7375,10 @@ export function initNeonBruiser(): Cleanup {
         function onWindowResize() {
             camera.aspect = window.innerWidth / window.innerHeight;
             camera.updateProjectionMatrix();
-            renderer.setSize(window.innerWidth, window.innerHeight);
+            if (renderer) {
+                renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.25));
+                renderer.setSize(window.innerWidth, window.innerHeight);
+            }
         }
 
         // Input Keyboard Listeners
@@ -5910,6 +7568,11 @@ export function initNeonBruiser(): Cleanup {
                     return;
                 }
                 if (justExitedPointerLock) {
+                    justExitedPointerLock = false;
+                    if (justExitedPointerLockTimeout) {
+                        clearTimeout(justExitedPointerLockTimeout);
+                        justExitedPointerLockTimeout = null;
+                    }
                     return;
                 }
                 const pauseMenu = document.getElementById('pause-menu');
@@ -5973,7 +7636,7 @@ export function initNeonBruiser(): Cleanup {
         }
 
         // Mouse click triggers active weapon when locked
-        window.addEventListener('mousedown', (e) => {
+        const onWindowMouseDown = (e) => {
             if (isEating) return;
             if (gameActive && myHealth > 0 && isLocked && !mapOpen && !chatOpen && !inventoryOpen) {
                 const aimedBench = getCraftingBenchAimTarget();
@@ -6120,21 +7783,24 @@ export function initNeonBruiser(): Cleanup {
                     triggerKick();
                 }
             }
-        });
+        };
+        window.addEventListener('mousedown', onWindowMouseDown);
 
-        window.addEventListener('mouseup', (e) => {
+        const onWindowMouseUp = (e) => {
             if (e.button === 0) {
                 isMouseDown = false;
                 choppingTreeTarget = null;
             }
-        });
+        };
+        window.addEventListener('mouseup', onWindowMouseUp);
 
         // Block context menus when pointer locked to allow right click kicks
-        window.addEventListener('contextmenu', (e) => {
+        const onWindowContextMenu = (e) => {
             if (isLocked) {
                 e.preventDefault();
             }
-        });
+        };
+        window.addEventListener('contextmenu', onWindowContextMenu);
 
         // Toggle Tactical Map
         function toggleMapOverlay() {
@@ -6211,11 +7877,15 @@ export function initNeonBruiser(): Cleanup {
                         addChatMessage("Usage: /weather [clear|rain|thunder]", "system");
                     }
                 } else if (command === '/tp') {
-                    const loc = parts[1] ? parts[1].toLowerCase() : '';
+                    const arg1 = parts[1] ? parts[1].toLowerCase() : '';
+                    const arg2 = parts[2] ? parts[2].toLowerCase() : '';
+                    const arg3 = parts[3] ? parts[3].toLowerCase() : '';
+
                     const targetCoords = {
                         dunes: { x: 350, z: -350 },
                         desert: { x: 350, z: -350 },
                         forest: { x: 0, z: 0 },
+                        woods: { x: 0, z: 0 },
                         main: { x: 0, z: 0 },
                         plains: { x: 0, z: 0 },
                         cherry: { x: -150, z: -350 },
@@ -6225,7 +7895,6 @@ export function initNeonBruiser(): Cleanup {
                         secondvillage: { x: -350, z: 250 },
                         savanna: { x: -350, z: 250 },
                         savannavillage: { x: -350, z: 250 },
-                        quantum: { x: 2000, z: 0 },
                         rocky: { x: 420, z: 50 },
                         reef: { x: 0, z: -480 },
                         pine2: { x: 350, z: 650 },
@@ -6234,10 +7903,52 @@ export function initNeonBruiser(): Cleanup {
                         secondpinecone: { x: 350, z: 650 },
                         mushroom: { x: 520, z: 650 },
                         mushroomisland: { x: 520, z: 650 },
-                        stronghold: { x: 508, z: 930 }
+                        stronghold: { x: 508, z: 930 },
+                        stronghold3: { x: 520, y: () => strongholdBaseY + 8.0, z: 930 },
+                        strongholdroof: { x: 520, y: () => strongholdBaseY + 12.0, z: 930 },
+                        floating: { x: 0, y: () => 501.0, z: 0 },
+                        floatingislands: { x: 0, y: () => 501.0, z: 0 },
+                        crystal: { x: 10, y: () => 501.0, z: 10 },
+                        leviathan: { x: 10, y: () => 501.0, z: 10 },
+                        crystalleviathan: { x: 10, y: () => 501.0, z: 10 },
+                        crystalislands: { x: 0, y: () => 1501.0, z: 0 },
+                        crystalisland: { x: 0, y: () => 1501.0, z: 0 },
+                        crystal_island: { x: 0, y: () => 1501.0, z: 0 },
+                        crystal_islands: { x: 0, y: () => 1501.0, z: 0 },
+                        skycrystal: { x: 0, y: () => 1501.0, z: 0 }
                     };
-                    const coords = targetCoords[loc];
-                    if (coords) {
+
+                    let tx, ty, tz, targetName;
+
+                    if (arg1 !== '' && !isNaN(Number(arg1))) {
+                        if (arg3 !== '' && !isNaN(Number(arg3))) {
+                            tx = Number(arg1);
+                            const rawY = Number(arg2);
+                            tz = Number(arg3);
+                            ty = rawY + 1.6;
+                            targetName = `${tx}, ${rawY}, ${tz}`;
+                        } else if (arg2 !== '' && !isNaN(Number(arg2))) {
+                            tx = Number(arg1);
+                            tz = Number(arg2);
+                            ty = getTerrainHeight(tx, tz, false, false, 0) + 1.6;
+                            targetName = `${tx}, ${tz}`;
+                        }
+                    } else if (targetCoords[arg1]) {
+                        targetName = arg1;
+                        const coords = targetCoords[arg1];
+                        if ((arg1 === 'forest' || arg1 === 'woods') && arg2 !== '' && arg3 !== '' && !isNaN(Number(arg2)) && !isNaN(Number(arg3))) {
+                            tx = Number(arg2);
+                            tz = Number(arg3);
+                            ty = getTerrainHeight(tx, tz, false, false, 0) + 1.6;
+                            targetName = `forest (${tx}, ${tz})`;
+                        } else {
+                            tx = coords.x;
+                            tz = coords.z;
+                            ty = (typeof coords.y === 'function' ? coords.y() : (coords.y !== undefined ? coords.y : getTerrainHeight(tx, tz, false, false, 0))) + 1.6;
+                        }
+                    }
+
+                    if (tx !== undefined && ty !== undefined && tz !== undefined) {
                         // Exit bush if inside
                         if (inBush) {
                             inBush = false;
@@ -6258,12 +7969,9 @@ export function initNeonBruiser(): Cleanup {
                         }
                         
                         playerInCave = false;
-                        const tx = coords.x;
-                        const tz = coords.z;
-                         const ty = getTerrainHeight(tx, tz, false) + 1.6;
-                         camera.position.set(tx, ty, tz);
-                         highestYSinceGrounded = camera.position.y;
-                         velocity.set(0, 0, 0); // Reset speed
+                        camera.position.set(tx, ty, tz);
+                        highestYSinceGrounded = camera.position.y;
+                        velocity.set(0, 0, 0); // Reset speed
                         
                         // Immediately sync position
                         sendNetworkMessage({
@@ -6275,17 +7983,25 @@ export function initNeonBruiser(): Cleanup {
                             inCave: false
                         });
                         
-                        addChatMessage("Teleported to " + loc + " (" + tx + ", " + tz + ").", "system");
+                        if (arg1 === 'crystalislands' || arg1 === 'crystalisland' || arg1 === 'crystal_island' || arg1 === 'crystal_islands' || arg1 === 'skycrystal') {
+                            addChatMessage(`Teleported to Crystal Islands (${tx}, ${tz}, Y: ~${Math.round(ty-1.6)}). 1000 blocks above the floating islands!`, "system");
+                        } else if (arg1 === 'crystal' || arg1 === 'leviathan' || arg1 === 'crystalleviathan' || arg1 === 'floating' || arg1 === 'floatingislands') {
+                            addChatMessage(`Teleported to Floating Islands / Crystal Leviathans (${tx}, ${tz}, Y: ~${Math.round(ty-1.6)}). Leviathans hover around the floating islands!`, "system");
+                        } else {
+                            addChatMessage("Teleported to " + targetName + " (" + tx + ", " + tz + ").", "system");
+                        }
                     } else {
-                        addChatMessage("Usage: /tp [dunes|forest|cherry|mountain|savanna|quantum|rocky|reef|pine2|mushroom|stronghold]", "system");
+                        addChatMessage("Usage: /tp [location|x z|x y z] e.g. /tp forest, /tp floating, /tp crystalislands", "system");
                     }
                 } else if (command === '/kill') {
                     const arg1 = parts[1] ? parts[1].toLowerCase() : '';
                     const arg2 = parts[2] ? parts[2].toLowerCase() : '';
-                    if ((arg1 === '' && arg2 === '') || (arg1 === 'stronghold' && (arg2 === 'guard' || arg2 === 'guards'))) {
+                    if (arg1 === 'crystal' || arg1 === 'leviathan') {
+                        triggerKillCrystalLeviathansCommand();
+                    } else if ((arg1 === '' && arg2 === '') || (arg1 === 'stronghold' && (arg2 === 'guard' || arg2 === 'guards'))) {
                         triggerKillStrongholdGuardCommand();
                     } else {
-                        addChatMessage("Usage: /kill or /kill stronghold guard", "system");
+                        addChatMessage("Usage: /kill, /kill crystal, or /kill stronghold guard", "system");
                     }
                 } else {
                     addChatMessage(text, 'local');
@@ -6768,18 +8484,25 @@ export function initNeonBruiser(): Cleanup {
             obj.mesh.add(light);
         }
 
+        const sharedTreeCharredColor = new THREE.Color(0x111111);
+        const sharedLeafBrownColor = new THREE.Color(0x5c4033);
+        const tempTreeOrigColor = new THREE.Color();
+
         function updateWorldTrees(delta) {
             const now = Date.now();
             const elapsedSeconds = now * 0.001;
-            worldTrees.forEach(tree => {
+            for (let i = 0; i < worldTrees.length; i++) {
+                const tree = worldTrees[i];
                 // 1. Shaking animation
                 if (tree.lastHitTime && now - tree.lastHitTime < 300) {
                     const elapsed = (now - tree.lastHitTime) / 300;
                     const shakeAngle = Math.sin(now * 0.08) * 0.04 * (1.0 - elapsed);
                     tree.group.rotation.z = shakeAngle;
-                } else if (!tree.isChopped) {
-                    tree.group.rotation.z = 0; // Reset
+                } else if (!tree.isChopped && tree.group.rotation.z !== 0) {
+                    tree.group.rotation.z = 0; // Reset only when non-zero
                 }
+
+                if (!tree.isFelling && !tree.isBurning && !tree.isChopped) continue;
                 
                 // 2. Felling animation
                 if (tree.isFelling) {
@@ -6814,8 +8537,8 @@ export function initNeonBruiser(): Cleanup {
                     
                     // Blacken trunk
                     if (tree.trunk && tree.trunk.material) {
-                        const origColor = new THREE.Color(tree.trunk.userData.originalColor !== undefined ? tree.trunk.userData.originalColor : 0x3d2314);
-                        tree.trunk.material.color.copy(origColor).lerp(new THREE.Color(0x111111), tree.burnProgress);
+                        tempTreeOrigColor.setHex(tree.trunk.userData.originalColor !== undefined ? tree.trunk.userData.originalColor : 0x3d2314);
+                        tree.trunk.material.color.copy(tempTreeOrigColor).lerp(sharedTreeCharredColor, tree.burnProgress);
                     }
                     
                     // Animate flames on tree
@@ -6876,11 +8599,10 @@ export function initNeonBruiser(): Cleanup {
                         if (tree.rotProgress > 1.0) tree.rotProgress = 1.0;
                         const scale = 1.0 - tree.rotProgress;
                         const originalColorHex = 0x0f3b1e;
-                        const brownColor = new THREE.Color(0x5c4033);
                         tree.leaves.forEach(leaf => {
                             if (leaf.material && leaf.material.color) {
-                                const origColor = new THREE.Color(leaf.userData.originalColor !== undefined ? leaf.userData.originalColor : originalColorHex);
-                                leaf.material.color.copy(origColor).lerp(brownColor, tree.rotProgress);
+                                tempTreeOrigColor.setHex(leaf.userData.originalColor !== undefined ? leaf.userData.originalColor : originalColorHex);
+                                leaf.material.color.copy(tempTreeOrigColor).lerp(sharedLeafBrownColor, tree.rotProgress);
                                 leaf.material.opacity = 1.0 - tree.rotProgress;
                             }
                             leaf.scale.set(scale, scale, scale);
@@ -6890,7 +8612,7 @@ export function initNeonBruiser(): Cleanup {
                         });
                     }
                 }
-            });
+            }
         }
 
         function getTreeAimTarget() {
@@ -7352,6 +9074,26 @@ export function initNeonBruiser(): Cleanup {
             camera.getWorldDirection(lookDir);
             const lookDirXZ = new THREE.Vector2(lookDir.x, lookDir.z).normalize();
 
+            // Direct tentacle hit check while grabbed by Crystal Leviathan
+            if (crystalLeviathans && crystalLeviathans.length > 0) {
+                for (let i = crystalLeviathans.length - 1; i >= 0; i--) {
+                    const lev = crystalLeviathans[i];
+                    if (lev.hp <= 0 || lev.state === 'dead' || lev.state === 'falling' || lev.state === 'crashed') continue;
+                    if (lev.state === 'gripping' || lev.state === 'stretching' || lev.state === 'eating') {
+                        AudioSynth.playHit();
+                        flashZombieRed(lev.mesh);
+                        lev.hp = Math.max(0, lev.hp - damage);
+                        triggerLeviathanHealingSignal(lev);
+                        if (lev.hp <= 0) {
+                            killCrystalLeviathan(lev);
+                        } else {
+                            dropPlayerAndCry(lev);
+                        }
+                        return true;
+                    }
+                }
+            }
+
             if (opponentGroup && isConnected) {
                 const oppX = opponentGroup.position.x;
                 const oppZ = opponentGroup.position.z;
@@ -7627,6 +9369,31 @@ export function initNeonBruiser(): Cleanup {
                 }
             }
 
+            // Check crystal leviathan hit if other entities weren't hit
+            if (!opponentHit) {
+                for (let i = crystalLeviathans.length - 1; i >= 0; i--) {
+                    const lev = crystalLeviathans[i];
+                    if (lev.hp <= 0 || lev.state === 'dead' || lev.state === 'falling' || lev.state === 'crashed') continue;
+                    const dist3D = camera.position.distanceTo(lev.pos);
+                    const mouthWorldPos = lev.pos.clone().add(new THREE.Vector3(0, -2.4 * 2.5, 0));
+                    const distToMouth = camera.position.distanceTo(mouthWorldPos);
+                    const isGrabbed = (lev.state === 'gripping' || lev.state === 'stretching' || lev.state === 'eating');
+                    if (dist3D <= range + 12.0 || distToMouth <= range + 12.0 || isGrabbed) {
+                        AudioSynth.playHit();
+                        flashZombieRed(lev.mesh);
+                        lev.hp = Math.max(0, lev.hp - damage);
+                        triggerLeviathanHealingSignal(lev);
+                        if (lev.hp <= 0) {
+                            killCrystalLeviathan(lev);
+                        } else if (isGrabbed) {
+                            dropPlayerAndCry(lev);
+                        }
+                        opponentHit = true;
+                        break;
+                    }
+                }
+            }
+
             // Check quantum cube hit if opponent, zombies, villagers, animals, and bees weren't hit
             if (!opponentHit) {
                 for (let i = quantumCubes.length - 1; i >= 0; i--) {
@@ -7767,6 +9534,19 @@ export function initNeonBruiser(): Cleanup {
         function takeDamage(damage, kx, kz, reason = "Killed by Opponent!") {
             if (myHealth <= 0) return;
 
+            const isIsaacT = (myAppearance.name || '').toLowerCase().includes('isaact');
+            const nonMobReasons = [
+                "Killed by Opponent!",
+                "Fell from a high place",
+                "Dissolved in Quantum Pool!",
+                "Starved to death!",
+                "Killed by Explosion!",
+                "Devoured by Crystal Leviathan!"
+            ];
+            if (isIsaacT && !nonMobReasons.includes(reason)) {
+                damage = 0;
+            }
+
             let reduction = 0;
             const slots = ['helmet', 'chestplate', 'leggings', 'gauntlets', 'boots'];
             slots.forEach(slot => {
@@ -7781,7 +9561,7 @@ export function initNeonBruiser(): Cleanup {
                     }
                 }
             });
-            const reducedDamage = Math.max(1, Math.round(damage * (1 - reduction)));
+            const reducedDamage = damage === 0 ? 0 : Math.max(1, Math.round(damage * (1 - reduction)));
             myHealth = Math.max(0, myHealth - reducedDamage);
             updateHud();
 
@@ -8203,20 +9983,7 @@ export function initNeonBruiser(): Cleanup {
              
              if (!scene) {
                  init3D();
-                 let turretX = -78;
-                 let turretZ = -78;
-                 spawnTurretMesh(turretX, turretZ);
-                 
-                 const villagerData = [];
-                 const villageCenter = { x: -78, z: -78 };
-                 for (let i = 0; i < 5; i++) {
-                     const id = Math.random().toString(36).substr(2, 6);
-                     const vx = villageCenter.x + (Math.random() - 0.5) * 25;
-                     const vz = villageCenter.z + (Math.random() - 0.5) * 25;
-                     villagerData.push({ id, x: vx, z: vz });
-                 }
-                 spawnVillagers(villagerData);
-                 spawnInitialAnimals();
+                 spawnTurretMesh(-78, -78);
                  animate();
              }
              
@@ -8589,7 +10356,7 @@ export function initNeonBruiser(): Cleanup {
 
             const getBlockHeight = (type) => {
                 if (type === 'crafting_bench') return 1.0;
-                if (type === 'door') return 1.8;
+                if (type === 'door') return 2.2;
                 if (type === 'stone_slab' || type === 'bed') return 0.45;
                 return 0.9;
             };
@@ -8827,18 +10594,24 @@ export function initNeonBruiser(): Cleanup {
             turretOccupant = null;
             if (turretHeadGroup) turretHeadGroup.rotation.set(0, 0, 0);
             clearZombies(true);
-            ridingCube = null;
-            spawnQuantumCubes();
+            clearQuantumCubes();
             hasSpawnedZombiesThisNight = false;
             
             if (isHost) {
                 const villagerData = [];
-                const villageCenter = { x: -78, z: -78 };
+                const villageCenter1 = { x: -78, z: -78 };
                 for (let i = 0; i < 5; i++) {
                     const id = Math.random().toString(36).substr(2, 6);
-                    const vx = villageCenter.x + (Math.random() - 0.5) * 25;
-                    const vz = villageCenter.z + (Math.random() - 0.5) * 25;
-                    villagerData.push({ id, x: vx, z: vz });
+                    const vx = villageCenter1.x + (Math.random() - 0.5) * 25;
+                    const vz = villageCenter1.z + (Math.random() - 0.5) * 25;
+                    villagerData.push({ id, x: vx, z: vz, villageCenterX: villageCenter1.x, villageCenterZ: villageCenter1.z });
+                }
+                const villageCenter2 = { x: -350, z: 250 };
+                for (let i = 0; i < 5; i++) {
+                    const id = Math.random().toString(36).substr(2, 6);
+                    const vx = villageCenter2.x + (Math.random() - 0.5) * 25;
+                    const vz = villageCenter2.z + (Math.random() - 0.5) * 25;
+                    villagerData.push({ id, x: vx, z: vz, villageCenterX: villageCenter2.x, villageCenterZ: villageCenter2.z });
                 }
                 spawnVillagers(villagerData);
                 spawnInitialAnimals();
@@ -8934,8 +10707,6 @@ export function initNeonBruiser(): Cleanup {
             clientBees.forEach(mesh => scene.remove(mesh));
             clientBees.clear();
 
-            // Clear quantum cubes
-            clearQuantumCubes();
             ridingCube = null;
 
             // Reset stone/coral/recipes sets
@@ -8976,15 +10747,30 @@ export function initNeonBruiser(): Cleanup {
             if (oppCard) oppCard.style.display = isConnected ? 'flex' : 'none';
  
             const villagerData = [];
-            const villageCenter = { x: -78, z: -78 };
+            const villageCenter1 = { x: -78, z: -78 };
             for (let i = 0; i < 5; i++) {
                 const id = Math.random().toString(36).substr(2, 6);
-                const vx = villageCenter.x + (Math.random() - 0.5) * 25;
-                const vz = villageCenter.z + (Math.random() - 0.5) * 25;
-                villagerData.push({ id, x: vx, z: vz });
+                const vx = villageCenter1.x + (Math.random() - 0.5) * 25;
+                const vz = villageCenter1.z + (Math.random() - 0.5) * 25;
+                villagerData.push({ id, x: vx, z: vz, villageCenterX: villageCenter1.x, villageCenterZ: villageCenter1.z });
+            }
+            const villageCenter2 = { x: -350, z: 250 };
+            for (let i = 0; i < 5; i++) {
+                const id = Math.random().toString(36).substr(2, 6);
+                const vx = villageCenter2.x + (Math.random() - 0.5) * 25;
+                const vz = villageCenter2.z + (Math.random() - 0.5) * 25;
+                villagerData.push({ id, x: vx, z: vz, villageCenterX: villageCenter2.x, villageCenterZ: villageCenter2.z });
             }
             spawnVillagers(villagerData);
             spawnInitialAnimals();
+            if (!scene.getObjectByName("floatingIslands")) {
+                spawnFloatingIslands();
+            } else {
+                spawnCrystalLeviathans();
+            }
+            if (!crystalIslandsGroup || !crystalIslandsGroup.parent) {
+                spawnCrystalIslands();
+            }
             if (isHost) {
                 spawnCrawlingTrees();
                 spawnMushroomMimics();
@@ -9690,12 +11476,19 @@ export function initNeonBruiser(): Cleanup {
 
                     // Host generates villagers
                     const villagerData = [];
-                    const villageCenter = { x: -78, z: -78 };
+                    const villageCenter1 = { x: -78, z: -78 };
                     for (let i = 0; i < 5; i++) {
                         const id = Math.random().toString(36).substr(2, 6);
-                        const vx = villageCenter.x + (Math.random() - 0.5) * 25;
-                        const vz = villageCenter.z + (Math.random() - 0.5) * 25;
-                        villagerData.push({ id, x: vx, z: vz });
+                        const vx = villageCenter1.x + (Math.random() - 0.5) * 25;
+                        const vz = villageCenter1.z + (Math.random() - 0.5) * 25;
+                        villagerData.push({ id, x: vx, z: vz, villageCenterX: villageCenter1.x, villageCenterZ: villageCenter1.z });
+                    }
+                    const villageCenter2 = { x: -350, z: 250 };
+                    for (let i = 0; i < 5; i++) {
+                        const id = Math.random().toString(36).substr(2, 6);
+                        const vx = villageCenter2.x + (Math.random() - 0.5) * 25;
+                        const vz = villageCenter2.z + (Math.random() - 0.5) * 25;
+                        villagerData.push({ id, x: vx, z: vz, villageCenterX: villageCenter2.x, villageCenterZ: villageCenter2.z });
                     }
                     
                     setTimeout(() => {
@@ -9758,28 +11551,32 @@ export function initNeonBruiser(): Cleanup {
                     hudPrompt.style.display = isHidden ? 'none' : 'block';
                 }
             }
-        }
-
-        // Movement Helpers
+        }        // Movement Helpers
+        const tempMoveDir = new THREE.Vector3();
         function moveForward(distance) {
-            const direction = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
-            direction.y = 0; // lock flat
-            direction.normalize();
-            camera.position.addScaledVector(direction, distance);
+            tempMoveDir.set(0, 0, -1).applyQuaternion(camera.quaternion);
+            tempMoveDir.y = 0; // lock flat
+            tempMoveDir.normalize();
+            camera.position.addScaledVector(tempMoveDir, distance);
         }
 
         function moveRight(distance) {
-            const direction = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion);
-            direction.y = 0;
-            direction.normalize();
-            camera.position.addScaledVector(direction, distance);
+            tempMoveDir.set(1, 0, 0).applyQuaternion(camera.quaternion);
+            tempMoveDir.y = 0;
+            tempMoveDir.normalize();
+            camera.position.addScaledVector(tempMoveDir, distance);
         }
 
         // --- ANIMATION LOOP & PHYSICS UPDATES ---
 
+        let frameCounter = 0;
+        let animationFrameId = null;
+        let isInstanceDestroyed = false;
         function animate() {
-            requestAnimationFrame(animate);
+            if (isInstanceDestroyed) return;
+            animationFrameId = requestAnimationFrame(animate);
 
+            frameCounter = (frameCounter + 1) | 0;
             const delta = clock.getDelta();
             const time = clock.getElapsedTime();
 
@@ -9788,8 +11585,19 @@ export function initNeonBruiser(): Cleanup {
                 declareLoser("You ran out of health!");
             }
 
+            // Animate hovering crystal shards on Crystal Islands when player is near crystal island altitude
+            if (typeof hoveringCrystalShards !== 'undefined' && hoveringCrystalShards.length > 0 && frameCounter % 2 === 0 && camera && camera.position.y > 1000) {
+                hoveringCrystalShards.forEach(item => {
+                    if (item.mesh) {
+                        item.mesh.rotation.y += delta * item.speed * 2.0;
+                        item.mesh.rotation.x += delta * item.speed;
+                        item.mesh.position.y = item.baseY + Math.sin(time * 2.0 + item.angle) * 0.8;
+                    }
+                });
+            }
+
             // Animate portals
-            if (typeof portalVortices !== 'undefined') {
+            if (typeof portalVortices !== 'undefined' && frameCounter % 2 === 0) {
                 portalVortices.forEach(vortex => {
                     vortex.material.opacity = 0.45 + Math.sin(time * 5.0) * 0.1;
                     const s = 1.0 + Math.sin(time * 3.0) * 0.02;
@@ -9871,6 +11679,9 @@ export function initNeonBruiser(): Cleanup {
             // Update World Trees (shaking, felling, rotting)
             updateWorldTrees(delta);
 
+            // Update Crystal Leviathans
+            updateCrystalLeviathans(delta);
+
             // Host updates zombies and bees
             if (isHost && gameActive) {
                 updateZombies(delta);
@@ -9887,12 +11698,14 @@ export function initNeonBruiser(): Cleanup {
                 });
             }
 
-            // Periodic Ambient Sounds (clacking, moaning, hrrming, buzzing)
-            if (gameActive) {
+            // Periodic Ambient Sounds - Throttled to every 10 frames
+            if (gameActive && frameCounter % 10 === 0) {
+                const camPos = camera.position;
                 if (isHost) {
                     zombies.forEach(z => {
                         if (z.isDead) return;
-                        if (Math.random() < 0.0015) {
+                        const distSq = z.mesh.position.distanceToSquared(camPos);
+                        if (distSq < 1600 && Math.random() < 0.015) {
                             if (z.type === 'skeleton') {
                                 AudioSynth.playClack(z.mesh.position);
                             } else {
@@ -9901,13 +11714,14 @@ export function initNeonBruiser(): Cleanup {
                         }
                     });
                     bees.forEach(b => {
-                        if (b.hp > 0 && Math.random() < 0.015) {
+                        if (b.hp > 0 && Math.random() < 0.15) {
                             AudioSynth.playBuzz(b.pos);
                         }
                     });
                 } else {
                     clientZombies.forEach((mesh) => {
-                        if (Math.random() < 0.0015) {
+                        const distSq = mesh.position.distanceToSquared(camPos);
+                        if (distSq < 1600 && Math.random() < 0.015) {
                             if (mesh.zombieType === 'skeleton') {
                                 AudioSynth.playClack(mesh.position);
                             } else {
@@ -9915,30 +11729,17 @@ export function initNeonBruiser(): Cleanup {
                             }
                         }
                     });
-                    clientBees.forEach((mesh) => {
-                        if (Math.random() < 0.015) {
-                            AudioSynth.playBuzz(mesh.position);
-                        }
-                        if (mesh.children[1] && mesh.children[2]) {
-                            // Only flap wings if the bee is alive (not rotated upside down)
-                            if (Math.abs(mesh.rotation.x - Math.PI) > 0.01) {
-                                const t = Date.now();
-                                mesh.children[1].rotation.z = Math.sin(t * 0.08) * 0.6;
-                                mesh.children[2].rotation.z = -Math.sin(t * 0.08) * 0.6;
-                            }
-                        }
-                    });
                 }
                 
                 villagers.forEach(v => {
                     if (v.isDead) return;
-                    if (Math.random() < 0.0015) {
+                    if (v.mesh.position.distanceToSquared(camPos) < 1600 && Math.random() < 0.015) {
                         AudioSynth.playHrrm(v.mesh.position);
                     }
                 });
                 animals.forEach(a => {
                     if (a.isDead) return;
-                    if (Math.random() < 0.0015) {
+                    if (a.mesh.position.distanceToSquared(camPos) < 1600 && Math.random() < 0.015) {
                         AudioSynth.playAnimalSound(a.type, a.mesh.position);
                     }
                 });
@@ -9947,7 +11748,9 @@ export function initNeonBruiser(): Cleanup {
             if (gameActive && myHealth > 0) {
                 updatePlayerPhysics(delta);
                 updateFirstPersonAnimations(delta);
-                updatePlacementPreview(); // Update block placement outline preview
+                if (frameCounter % 2 === 0) {
+                    updatePlacementPreview(); // Update block placement outline preview
+                }
                 checkTrashCans();
                 
                 // Turret Proximity HUD prompt & Camera lock updates
@@ -10416,15 +12219,19 @@ export function initNeonBruiser(): Cleanup {
             // Update starfield opacity
             starField.material.opacity = starOpacity;
 
-            // Update village house windows glow
-            houseWindows.forEach(w => {
-                if (!w.parent) return;
-                if (windowIntensity > 0.05) {
-                    w.material.color.setHex(0xffea00); // Glowing yellow
-                } else {
-                    w.material.color.setHex(0x222222); // Turned off grey
-                }
-            });
+            // Update village house windows glow only when state changes
+            const windowsShouldGlow = windowIntensity > 0.05;
+            if (updateDayNightCycle._lastWindowsLit !== windowsShouldGlow) {
+                updateDayNightCycle._lastWindowsLit = windowsShouldGlow;
+                houseWindows.forEach(w => {
+                    if (!w.parent) return;
+                    if (windowsShouldGlow) {
+                        w.material.color.setHex(0xffea00); // Glowing yellow
+                    } else {
+                        w.material.color.setHex(0x222222); // Turned off grey
+                    }
+                });
+            }
 
             isDayTime = (cycleTime < 540);
 
@@ -10454,12 +12261,22 @@ export function initNeonBruiser(): Cleanup {
                 }
             }
 
-            // Display time HUD
+            // Display time HUD (only update DOM when second or phase changes)
             const min = Math.floor(cycleTime / 60);
             const sec = Math.floor(cycleTime % 60);
-            document.getElementById('time-cycle-phase').innerText = phaseName;
-            document.getElementById('time-cycle-timer').innerText = 
-                (min < 10 ? '0' + min : min) + ":" + (sec < 10 ? '0' + sec : sec);
+            if (updateDayNightCycle._lastPhase !== phaseName) {
+                updateDayNightCycle._lastPhase = phaseName;
+                const elPhase = document.getElementById('time-cycle-phase');
+                if (elPhase) elPhase.innerText = phaseName;
+            }
+            const timerKey = min * 60 + sec;
+            if (updateDayNightCycle._lastTimerKey !== timerKey) {
+                updateDayNightCycle._lastTimerKey = timerKey;
+                const elTimer = document.getElementById('time-cycle-timer');
+                if (elTimer) {
+                    elTimer.innerText = (min < 10 ? '0' + min : min) + ":" + (sec < 10 ? '0' + sec : sec);
+                }
+            }
 
             // Check if player is submerged (underwater)
             const pdx = camera.position.x - LAKE_CENTER_X;
@@ -10471,14 +12288,12 @@ export function initNeonBruiser(): Cleanup {
             const isSubmergedCave = false;
             const isSubmergedQuantum = inQuantumLands && camera.position.y <= -39.0;
 
-            const elWaterVignette = document.getElementById('water-vignette');
-            if (elWaterVignette) {
-                if (isSubmergedOverworld || isSubmergedCave) {
-                    elWaterVignette.className = 'active-overworld';
-                } else if (isSubmergedQuantum) {
-                    elWaterVignette.className = 'active-quantum';
-                } else {
-                    elWaterVignette.className = '';
+            const nextVignetteClass = (isSubmergedOverworld || isSubmergedCave) ? 'active-overworld' : (isSubmergedQuantum ? 'active-quantum' : '');
+            if (updateDayNightCycle._lastVignetteClass !== nextVignetteClass) {
+                updateDayNightCycle._lastVignetteClass = nextVignetteClass;
+                const elWaterVignette = document.getElementById('water-vignette');
+                if (elWaterVignette) {
+                    elWaterVignette.className = nextVignetteClass;
                 }
             }
 
@@ -10991,7 +12806,7 @@ export function initNeonBruiser(): Cleanup {
             }
 
             // Check if player is in water
-            const initialTerrainY = getTerrainHeight(camera.position.x, camera.position.z, playerInCave);
+            const initialTerrainY = getTerrainHeight(camera.position.x, camera.position.z, playerInCave, false, camera.position.y);
             const initialPdx = camera.position.x - LAKE_CENTER_X;
             const initialPdz = camera.position.z - LAKE_CENTER_Z;
             const initialPDistToLake = Math.sqrt(initialPdx * initialPdx + initialPdz * initialPdz);
@@ -11001,7 +12816,39 @@ export function initNeonBruiser(): Cleanup {
             } else {
                 const distToDesert = Math.sqrt(Math.pow(camera.position.x - 350, 2) + Math.pow(camera.position.z + 350, 2));
                 const inDesert = distToDesert < 180;
-                isPlayerInWater = !inQuantum && !inDesert && (initialPDistToLake < LAKE_RADIUS || initialTerrainY <= WATER_Y) && camera.position.y < WATER_Y + 1.8;
+
+                // Waterfall stream elevator check for floating islands
+                let inWaterfall = false;
+                if (typeof FLOATING_ISLANDS !== 'undefined') {
+                    FLOATING_ISLANDS.forEach((island, index) => {
+                        if (island.hasWaterStream) {
+                            const waterfallAngle = index * 2.3;
+                            const localX = Math.cos(waterfallAngle) * (island.r - 1.0);
+                            const localZ = Math.sin(waterfallAngle) * (island.r - 1.0);
+                            const wWorldX = island.x + localX;
+                            const wWorldZ = island.z + localZ;
+                            const wdx = camera.position.x - wWorldX;
+                            const wdz = camera.position.z - wWorldZ;
+                            if (wdx * wdx + wdz * wdz < 16.0 && camera.position.y >= -5.0 && camera.position.y <= island.h + 10.0) {
+                                inWaterfall = true;
+                            }
+                        }
+                    });
+                }
+
+                if (typeof CRYSTAL_ISLANDS !== 'undefined') {
+                    CRYSTAL_ISLANDS.forEach((island) => {
+                        if (island.hasLightStream) {
+                            const wdx = camera.position.x - island.x;
+                            const wdz = camera.position.z - island.z;
+                            if (wdx * wdx + wdz * wdz < 36.0 && camera.position.y >= 490.0 && camera.position.y <= island.h + 20.0) {
+                                inWaterfall = true;
+                            }
+                        }
+                    });
+                }
+
+                isPlayerInWater = inWaterfall || (!inQuantum && !inDesert && (initialPDistToLake < LAKE_RADIUS || initialTerrainY <= WATER_Y) && camera.position.y < WATER_Y + 1.8);
             }
 
             // Apply friction decelerations or immediately stop if no movement keys are pressed
@@ -11228,8 +13075,10 @@ export function initNeonBruiser(): Cleanup {
                 const ox = obj.pos.x;
                 const oz = obj.pos.z;
                 
-                const widthX = (obj.type === 'crafting_bench') ? 1.6 : 0.9;
-                const widthZ = (obj.type === 'crafting_bench') ? 0.7 : 0.9;
+                const rot = obj.mesh ? obj.mesh.rotation.y : (obj.initialRotationY || 0);
+                const dims = getBlockDimensions(obj.type, rot);
+                const widthX = dims.widthX;
+                const widthZ = dims.widthZ;
                 const playerRadius = 0.4;
                 
                 const dx = Math.abs(px - ox);
@@ -11240,7 +13089,7 @@ export function initNeonBruiser(): Cleanup {
                 
                 const py = camera.position.y - 1.6;
                 const oy = obj.pos.y;
-                const height = (obj.type === 'crafting_bench') ? 1.0 : (obj.type === 'door' ? 1.8 : ((obj.type === 'stone_slab' || obj.type === 'bed') ? 0.45 : 0.9));
+                const height = dims.height;
                 
                 if (dx < limitX && dz < limitZ && py < oy + height && py + 1.8 > oy) {
                     const stepHeight = (oy + height) - py;
@@ -11254,11 +13103,13 @@ export function initNeonBruiser(): Cleanup {
                             if (o2.type === 'ladder' || o2.type === 'fire') continue;
                             if (o2.type === 'door' && o2.isOpen) continue;
                             
-                            const o2WidthX = (o2.type === 'crafting_bench') ? 1.6 : 0.9;
-                            const o2WidthZ = (o2.type === 'crafting_bench') ? 0.7 : 0.9;
+                            const o2Rot = o2.mesh ? o2.mesh.rotation.y : (o2.initialRotationY || 0);
+                            const o2Dims = getBlockDimensions(o2.type, o2Rot);
+                            const o2WidthX = o2Dims.widthX;
+                            const o2WidthZ = o2Dims.widthZ;
                             const o2LimitX = o2WidthX / 2 + playerRadius;
                             const o2LimitZ = o2WidthZ / 2 + playerRadius;
-                            const o2Height = (o2.type === 'crafting_bench') ? 1.0 : (o2.type === 'door' ? 1.8 : (o2.type === 'stone_slab' ? 0.45 : 0.9));
+                            const o2Height = o2Dims.height;
                             
                             const o2dx = Math.abs(px - o2.pos.x);
                             const o2dz = Math.abs(pz - o2.pos.z);
@@ -11300,6 +13151,72 @@ export function initNeonBruiser(): Cleanup {
                 }
             });
 
+            // Check collision with village houses walls in local coordinates
+            if (typeof ALL_VILLAGE_HOUSES !== 'undefined') {
+                ALL_VILLAGE_HOUSES.forEach(house => {
+                    const dx = camera.position.x - house.x;
+                    const dz = camera.position.z - house.z;
+                    const dist = Math.sqrt(dx * dx + dz * dz);
+                    if (dist > 5.0) return; // houses are 5x4, so 5.0 is a safe outer radius check
+
+                    // Transform player position to house local space (translate, then rotate by -house.rot)
+                    const pxLocal = dx * Math.cos(house.rot) - dz * Math.sin(house.rot);
+                    const pzLocal = dx * Math.sin(house.rot) + dz * Math.cos(house.rot);
+                    const pyLocal = camera.position.y - 1.6 - getTerrainHeight(house.x, house.z, false);
+
+                    // Local space AABBs for the walls
+                    const localAABBs = [
+                        { minX: -2.5, maxX: -2.0, minZ: -2.0, maxZ: 2.0, minY: 0, maxY: 3.5 }, // Left
+                        { minX: 2.0, maxX: 2.5, minZ: -2.0, maxZ: 2.0, minY: 0, maxY: 3.5 },  // Right
+                        { minX: -2.5, maxX: 2.5, minZ: -2.0, maxZ: -1.5, minY: 0, maxY: 3.5 }, // Back
+                        { minX: -2.5, maxX: -1.9, minZ: 1.5, maxZ: 2.0, minY: 0, maxY: 3.5 }, // Front Left
+                        { minX: -0.5, maxX: 2.5, minZ: 1.5, maxZ: 2.0, minY: 0, maxY: 3.5 },  // Front Right
+                        { minX: -1.9, maxX: -0.5, minZ: 1.5, maxZ: 2.0, minY: 2.2, maxY: 3.5 }  // Front Top (above door)
+                    ];
+
+                    const playerRadius = 0.4;
+
+                    localAABBs.forEach(box => {
+                        const cx = Math.max(box.minX, Math.min(pxLocal, box.maxX));
+                        const cz = Math.max(box.minZ, Math.min(pzLocal, box.maxZ));
+                        const dxL = pxLocal - cx;
+                        const dzL = pzLocal - cz;
+                        const distXZ = Math.sqrt(dxL * dxL + dzL * dzL);
+                        const overlapY = (pyLocal < box.maxY && pyLocal + 1.8 > box.minY);
+
+                        if (overlapY && distXZ < playerRadius) {
+                            const pen = playerRadius - distXZ;
+                            let pushXLocal = 0;
+                            let pushZLocal = 0;
+
+                            if (distXZ > 0.001) {
+                                pushXLocal = (dxL / distXZ) * pen;
+                                pushZLocal = (dzL / distXZ) * pen;
+                            } else {
+                                const left = pxLocal - box.minX + playerRadius;
+                                const right = box.maxX - pxLocal + playerRadius;
+                                const front = pzLocal - box.minZ + playerRadius;
+                                const back = box.maxZ - pzLocal + playerRadius;
+                                const minPen = Math.min(left, right, front, back);
+                                if (minPen === left) pushXLocal = -left;
+                                else if (minPen === right) pushXLocal = right;
+                                else if (minPen === front) pushZLocal = -front;
+                                else pushZLocal = back;
+                            }
+
+                            // Convert push back to world coordinates
+                            const pushXWorld = pushXLocal * Math.cos(house.rot) + pushZLocal * Math.sin(house.rot);
+                            const pushZWorld = -pushXLocal * Math.sin(house.rot) + pushZLocal * Math.cos(house.rot);
+
+                            camera.position.x += pushXWorld;
+                            camera.position.z += pushZWorld;
+                            velocity.x = 0;
+                            velocity.z = 0;
+                        }
+                    });
+                });
+            }
+
             if (shouldStepUp) {
                 camera.position.y = stepUpY + 1.6;
                 velocity.y = 0;
@@ -11318,8 +13235,10 @@ export function initNeonBruiser(): Cleanup {
                 const ox = obj.pos.x;
                 const oz = obj.pos.z;
 
-                const widthX = (obj.type === 'crafting_bench') ? 1.6 : 0.9;
-                const widthZ = (obj.type === 'crafting_bench') ? 0.7 : 0.9;
+                const rot = obj.mesh ? obj.mesh.rotation.y : (obj.initialRotationY || 0);
+                const dims = getBlockDimensions(obj.type, rot);
+                const widthX = dims.widthX;
+                const widthZ = dims.widthZ;
                 const playerRadius = 0.4;
 
                 const dx = Math.abs(px - ox);
@@ -11331,7 +13250,7 @@ export function initNeonBruiser(): Cleanup {
                 if (dx < limitX && dz < limitZ) {
                     const py = camera.position.y - 1.6;
                     const oy = obj.pos.y;
-                    const height = (obj.type === 'crafting_bench') ? 1.0 : (obj.type === 'door' ? 1.8 : ((obj.type === 'stone_slab' || obj.type === 'bed') ? 0.45 : 0.9));
+                    const height = dims.height;
 
                     // Falling onto block (grounding)
                     if (velocity.y <= 0) {
@@ -11403,7 +13322,7 @@ export function initNeonBruiser(): Cleanup {
             }
 
             // Snap Y coordinate to heightmapped terrain Y
-            const terrainY = getTerrainHeight(camera.position.x, camera.position.z, playerInCave);
+            const terrainY = getTerrainHeight(camera.position.x, camera.position.z, playerInCave, false, camera.position.y);
             if (camera.position.y < terrainY + 1.6) {
                 if (physicsMode === 'bouncy' && velocity.y < -3.0) {
                     velocity.y = -velocity.y * 0.75;
@@ -11480,60 +13399,7 @@ export function initNeonBruiser(): Cleanup {
                 }
             }
 
-            // Portal warp checks
-            const pX = camera.position.x;
-            const pY = camera.position.y;
-            const pZ = camera.position.z;
-            
-            if (!inQuantum) {
-                // Check Overworld Base Portal (spawn position: x = 250, z = 350)
-                const baseY = getTerrainHeight(250, 350, false);
-                const dx = pX - 250;
-                const dy = pY - (baseY + 1.6);
-                const dz = pZ - 350;
-                const dist = Math.sqrt(dx*dx + dy*dy + dz*dz);
-                if (dist < 2.5) {
-                    // Warp to Quantum Lands (main island center, with offset & bounce)
-                    camera.position.set(2000, 20 + 1.6, 3);
-                    velocity.set(0, 8, 0);
-                    knockbackVel.set(0, 0, 0);
-                    AudioSynth.playBoom();
-                    addChatMessage("Warped to the Quantum Lands!", "system");
-                    
-                    inBush = false;
-                    activeBushId = null;
-                    inTurret = false;
-                    turretOccupant = null;
-                    if (typeof ridingCube !== 'undefined' && ridingCube) {
-                        ridingCube.rider = null;
-                        ridingCube = null;
-                    }
-                }
-            } else {
-                // Check Quantum Return Portal (spawn position: x = 2000, z = 0, y = 20)
-                const dx = pX - 2000;
-                const dy = pY - (20 + 1.6);
-                const dz = pZ;
-                const dist = Math.sqrt(dx*dx + dy*dy + dz*dz);
-                if (dist < 2.5) {
-                    // Warp to Overworld Mountain Top
-                    const baseY = getTerrainHeight(250, 350, false);
-                    camera.position.set(250, baseY + 1.6, 353);
-                    velocity.set(0, 8, 0);
-                    knockbackVel.set(0, 0, 0);
-                    AudioSynth.playBoom();
-                    addChatMessage("Returned to the Overworld!", "system");
-                    
-                    inBush = false;
-                    activeBushId = null;
-                    inTurret = false;
-                    turretOccupant = null;
-                    if (typeof ridingCube !== 'undefined' && ridingCube) {
-                        ridingCube.rider = null;
-                        ridingCube = null;
-                    }
-                }
-            }
+            // Removed portal warp checks
 
             // Check if player is in the lake or ocean
             const pdx = camera.position.x - LAKE_CENTER_X;
@@ -11572,6 +13438,30 @@ export function initNeonBruiser(): Cleanup {
                     scene.remove(arrow.mesh);
                     localArrows.splice(i, 1);
                     continue;
+                }
+
+                // Check crystal leviathan hit!
+                for (let j = crystalLeviathans.length - 1; j >= 0; j--) {
+                    const lev = crystalLeviathans[j];
+                    if (lev.hp <= 0 || lev.state === 'dead' || lev.state === 'falling' || lev.state === 'crashed') continue;
+                    const levDist = arrow.pos.distanceTo(lev.pos);
+                    const mouthWorldPos = lev.pos.clone().add(new THREE.Vector3(0, -2.4 * 2.5, 0));
+                    const mouthDist = arrow.pos.distanceTo(mouthWorldPos);
+                    const isGrabbed = (lev.state === 'gripping' || lev.state === 'stretching' || lev.state === 'eating');
+                    if (levDist < 12.0 || mouthDist < 12.0 || isGrabbed) {
+                        AudioSynth.playHit();
+                        flashZombieRed(lev.mesh);
+                        lev.hp = Math.max(0, lev.hp - 15);
+                        triggerLeviathanHealingSignal(lev, arrow.pos);
+                        if (lev.hp <= 0) {
+                            killCrystalLeviathan(lev);
+                        } else if (isGrabbed) {
+                            dropPlayerAndCry(lev);
+                        }
+                        scene.remove(arrow.mesh);
+                        localArrows.splice(i, 1);
+                        break;
+                    }
                 }
 
                 // Check zombie hit!
@@ -11886,7 +13776,10 @@ export function initNeonBruiser(): Cleanup {
                     const isJoseph = (myAppearance.name || '').toLowerCase().includes('joseph');
                     if (distToHost < 1.6) {
                         const kVel = arrow.vel.clone().normalize().multiplyScalar(10.0);
-                        takeDamage(isJoseph ? 15 : 12, kVel.x, kVel.z, "Shot by Skeleton!");
+                        const arrowDummyMesh = { position: new THREE.Vector3(arrow.pos.x, arrow.pos.y - 1.5, arrow.pos.z) };
+                        if (!isPlayerTallerThanCreature(arrowDummyMesh, 2.0)) {
+                            takeDamage(isJoseph ? 15 : 12, kVel.x, kVel.z, "Shot by Skeleton!");
+                        }
                         scene.remove(arrow.mesh);
                         skeletonArrows.splice(i, 1);
                         continue;
@@ -12854,16 +14747,119 @@ export function initNeonBruiser(): Cleanup {
             }
         }
 
+        function autoConsolidateInventory() {
+            // 1. Merge hotbar duplicate stackable items
+            for (let i = 0; i < 9; i++) {
+                if (!hotbarItems[i] || isTool(hotbarItems[i])) continue;
+                const type = hotbarItems[i];
+                for (let j = i + 1; j < 9; j++) {
+                    if (hotbarItems[j] === type && hotbarCounts[i] < 64) {
+                        const space = 64 - hotbarCounts[i];
+                        const transfer = Math.min(space, hotbarCounts[j]);
+                        hotbarCounts[i] += transfer;
+                        hotbarCounts[j] -= transfer;
+                        if (hotbarCounts[j] <= 0) {
+                            hotbarItems[j] = null;
+                            hotbarCounts[j] = 0;
+                            hotbarDurability[j] = null;
+                        }
+                    }
+                }
+            }
+            // 2. Merge inventory duplicate items into hotbar if matching item type exists in hotbar
+            for (let i = 0; i < 9; i++) {
+                if (!hotbarItems[i] || isTool(hotbarItems[i])) continue;
+                const type = hotbarItems[i];
+                for (let j = 0; j < 27; j++) {
+                    if (inventoryItems[j] === type && hotbarCounts[i] < 64) {
+                        const space = 64 - hotbarCounts[i];
+                        const transfer = Math.min(space, inventoryCounts[j]);
+                        hotbarCounts[i] += transfer;
+                        inventoryCounts[j] -= transfer;
+                        if (inventoryCounts[j] <= 0) {
+                            inventoryItems[j] = null;
+                            inventoryCounts[j] = 0;
+                            inventoryDurability[j] = null;
+                        }
+                    }
+                }
+            }
+            // 3. Merge inventory duplicate stackable items across inventory grid
+            for (let i = 0; i < 27; i++) {
+                if (!inventoryItems[i] || isTool(inventoryItems[i])) continue;
+                const type = inventoryItems[i];
+                for (let j = i + 1; j < 27; j++) {
+                    if (inventoryItems[j] === type && inventoryCounts[i] < 64) {
+                        const space = 64 - inventoryCounts[i];
+                        const transfer = Math.min(space, inventoryCounts[j]);
+                        inventoryCounts[i] += transfer;
+                        inventoryCounts[j] -= transfer;
+                        if (inventoryCounts[j] <= 0) {
+                            inventoryItems[j] = null;
+                            inventoryCounts[j] = 0;
+                            inventoryDurability[j] = null;
+                        }
+                    }
+                }
+            }
+        }
+
         function returnHeldItemToInventory() {
             if (!heldItem) return;
             const type = heldItem.type;
-            const count = heldItem.count;
+            let count = heldItem.count;
             const durability = heldItem.durability !== undefined ? heldItem.durability : null;
-            heldItem = null;
-            
-            for (let i = 0; i < count; i++) {
-                addFoodToInventory(type, durability);
+            const tool = isTool(type);
+
+            if (!tool) {
+                // Fill existing hotbar stacks first
+                for (let i = 0; i < 9 && count > 0; i++) {
+                    if (hotbarItems[i] === type && hotbarCounts[i] < 64) {
+                        const add = Math.min(64 - hotbarCounts[i], count);
+                        hotbarCounts[i] += add;
+                        count -= add;
+                    }
+                }
+                // Fill existing inventory stacks
+                for (let i = 0; i < 27 && count > 0; i++) {
+                    if (inventoryItems[i] === type && inventoryCounts[i] < 64) {
+                        const add = Math.min(64 - inventoryCounts[i], count);
+                        inventoryCounts[i] += add;
+                        count -= add;
+                    }
+                }
             }
+
+            // Fill empty hotbar slots
+            for (let i = 0; i < 9 && count > 0; i++) {
+                if (hotbarItems[i] === null) {
+                    hotbarItems[i] = type;
+                    const add = tool ? 1 : Math.min(64, count);
+                    hotbarCounts[i] = add;
+                    if (tool) hotbarDurability[i] = durability !== null ? durability : getMaxDurability(type);
+                    count -= add;
+                }
+            }
+
+            // Fill empty inventory slots
+            for (let i = 0; i < 27 && count > 0; i++) {
+                if (inventoryItems[i] === null) {
+                    inventoryItems[i] = type;
+                    const add = tool ? 1 : Math.min(64, count);
+                    inventoryCounts[i] = add;
+                    if (tool) inventoryDurability[i] = durability !== null ? durability : getMaxDurability(type);
+                    count -= add;
+                }
+            }
+
+            // If still remaining and inventory is 100% full, drop remainder on ground so item is NEVER lost
+            if (count > 0 && camera) {
+                const dropPos = new THREE.Vector3(camera.position.x, camera.position.y - 0.5, camera.position.z);
+                spawnDroppedFood(type, dropPos, 1.0, durability);
+            }
+
+            heldItem = null;
+            autoConsolidateInventory();
             updateHotbarUI();
             updateInventoryUI();
             updateFloatingItemUI();
@@ -12896,36 +14892,51 @@ export function initNeonBruiser(): Cleanup {
         }
 
         function onInventorySlotClick(slotType, index) {
-            // Weapon slots are no longer permanent since fists/kicks are keys 1/2
-            
             if (heldItem) {
+                const tool = isTool(heldItem.type);
                 if (slotType === 'hotbar') {
                     const tempType = hotbarItems[index];
                     const tempCount = hotbarCounts[index];
                     const tempDurability = hotbarDurability[index];
                     
-                    hotbarItems[index] = heldItem.type;
-                    hotbarCounts[index] = heldItem.count;
-                    hotbarDurability[index] = heldItem.durability !== undefined ? heldItem.durability : null;
-                    
-                    if (tempType) {
-                        heldItem = { type: tempType, count: tempCount, durability: tempDurability };
+                    if (tempType === heldItem.type && !tool) {
+                        const canAdd = 64 - tempCount;
+                        const toAdd = Math.min(canAdd, heldItem.count);
+                        hotbarCounts[index] += toAdd;
+                        heldItem.count -= toAdd;
+                        if (heldItem.count <= 0) heldItem = null;
                     } else {
-                        heldItem = null;
+                        hotbarItems[index] = heldItem.type;
+                        hotbarCounts[index] = heldItem.count;
+                        hotbarDurability[index] = heldItem.durability !== undefined ? heldItem.durability : null;
+                        
+                        if (tempType) {
+                            heldItem = { type: tempType, count: tempCount, durability: tempDurability };
+                        } else {
+                            heldItem = null;
+                        }
                     }
                 } else {
                     const tempType = inventoryItems[index];
                     const tempCount = inventoryCounts[index];
                     const tempDurability = inventoryDurability[index];
                     
-                    inventoryItems[index] = heldItem.type;
-                    inventoryCounts[index] = heldItem.count;
-                    inventoryDurability[index] = heldItem.durability !== undefined ? heldItem.durability : null;
-                    
-                    if (tempType) {
-                        heldItem = { type: tempType, count: tempCount, durability: tempDurability };
+                    if (tempType === heldItem.type && !tool) {
+                        const canAdd = 64 - tempCount;
+                        const toAdd = Math.min(canAdd, heldItem.count);
+                        inventoryCounts[index] += toAdd;
+                        heldItem.count -= toAdd;
+                        if (heldItem.count <= 0) heldItem = null;
                     } else {
-                        heldItem = null;
+                        inventoryItems[index] = heldItem.type;
+                        inventoryCounts[index] = heldItem.count;
+                        inventoryDurability[index] = heldItem.durability !== undefined ? heldItem.durability : null;
+                        
+                        if (tempType) {
+                            heldItem = { type: tempType, count: tempCount, durability: tempDurability };
+                        } else {
+                            heldItem = null;
+                        }
                     }
                 }
             } else {
@@ -12954,6 +14965,7 @@ export function initNeonBruiser(): Cleanup {
                 }
             }
             
+            autoConsolidateInventory();
             selectHotbarSlot(selectedHotbarIndex);
             updateHotbarUI();
             updateInventoryUI();
@@ -15023,6 +17035,7 @@ export function initNeonBruiser(): Cleanup {
         }
 
         function updateInventoryUI() {
+            autoConsolidateInventory();
             const gridContainer = document.getElementById('inventory-grid');
             const hotbarRowContainer = document.getElementById('inventory-hotbar-row');
             if (!gridContainer || !hotbarRowContainer) return;
@@ -16059,8 +18072,8 @@ export function initNeonBruiser(): Cleanup {
             } else if (type === 'door') {
                 const group = new THREE.Group();
                 const mat = new THREE.MeshStandardMaterial({ color: 0x8b5a2b, roughness: 0.9 });
-                const panel = new THREE.Mesh(new THREE.BoxGeometry(0.8, 1.8, 0.1), mat);
-                panel.position.y = 0.9;
+                const panel = new THREE.Mesh(new THREE.BoxGeometry(1.2, 2.2, 0.1), mat);
+                panel.position.y = 1.1;
                 group.add(panel);
                 mesh = group;
                 mesh.position.copy(pos);
@@ -16633,16 +18646,39 @@ export function initNeonBruiser(): Cleanup {
         }
 
         // --- CRAWLING TREES SECTION ---
+        const sharedCrawlingLegGeo = new THREE.BoxGeometry(0.15, 0.8, 0.15);
+        const sharedMimicStalkGeo = new THREE.CylinderGeometry(0.2, 0.28, 2.5, 8);
+        const sharedMimicCapGeo = new THREE.SphereGeometry(1.2, 12, 12, 0, Math.PI * 2, 0, Math.PI / 2);
+        const sharedMimicSpotGeo = new THREE.BoxGeometry(0.15, 0.08, 0.15);
+        const sharedMimicLegGeo = new THREE.BoxGeometry(0.12, 0.6, 0.12);
+        const sharedHouseLowerBaseGeo = new THREE.BoxGeometry(5, 2.0, 4);
+        const sharedHouseInteriorGeo = new THREE.BoxGeometry(4.9, 0.05, 3.9);
+        const sharedHouseTongueGeo = new THREE.BoxGeometry(2.0, 0.15, 2.0);
+        const sharedHouseToothGeo = new THREE.ConeGeometry(0.2, 0.4, 4);
+        sharedHouseToothGeo.rotateY(Math.PI / 4);
+        const sharedHouseUpperBaseGeo = new THREE.BoxGeometry(5, 1.5, 4);
+        const sharedHouseRoofGeo = new THREE.ConeGeometry(4, 2.5, 4);
+        sharedHouseRoofGeo.rotateY(Math.PI / 4);
+        const sharedHouseWinGeo = new THREE.BoxGeometry(0.1, 0.8, 0.8);
+        const sharedHouseUpperToothGeo = new THREE.ConeGeometry(0.2, 0.4, 4);
+        sharedHouseUpperToothGeo.rotateX(Math.PI);
+        sharedHouseUpperToothGeo.rotateY(Math.PI / 4);
+        const sharedSpiderUpperLegGeoPos = new THREE.BoxGeometry(1.2, 0.18, 0.18);
+        sharedSpiderUpperLegGeoPos.translate(0.6, 0, 0);
+        const sharedSpiderUpperLegGeoNeg = new THREE.BoxGeometry(1.2, 0.18, 0.18);
+        sharedSpiderUpperLegGeoNeg.translate(-0.6, 0, 0);
+        const sharedSpiderLowerLegGeo = new THREE.BoxGeometry(0.15, 1.5, 0.15);
+        sharedSpiderLowerLegGeo.translate(0, -0.75, 0);
+
         function createCrawlingTreeMesh() {
             const treeGroup = new THREE.Group();
             treeGroup.zombieType = 'crawling_tree';
             
-            const pineFoliageMat = new THREE.MeshStandardMaterial({ color: 0x0f3b1e, roughness: 0.8 });
-            const pineTrunkGeo = new THREE.CylinderGeometry(0.2, 0.3, 3.5, 8);
-            const pineTrunkMat = new THREE.MeshStandardMaterial({ color: 0x3d2314, roughness: 0.9 });
+            const treeFoliageMat = new THREE.MeshStandardMaterial({ color: 0x0f3b1e, roughness: 0.8 });
+            const treeTrunkMat = new THREE.MeshStandardMaterial({ color: 0x3d2314, roughness: 0.9 });
             
             // Trunk
-            const trunk = new THREE.Mesh(pineTrunkGeo, pineTrunkMat);
+            const trunk = new THREE.Mesh(pineTrunkGeo, treeTrunkMat);
             trunk.position.y = 1.75;
             trunk.castShadow = true;
             treeGroup.add(trunk);
@@ -16650,7 +18686,7 @@ export function initNeonBruiser(): Cleanup {
             // Leaves (cones)
             const leaves = [];
             for (let j = 0; j < 3; j++) {
-                const leaf = new THREE.Mesh(new THREE.ConeGeometry(1.6 - j * 0.4, 2.2, 8), pineFoliageMat);
+                const leaf = new THREE.Mesh(pineLeafGeos[j], treeFoliageMat);
                 leaf.position.y = 3.0 + j * 1.3;
                 leaf.castShadow = true;
                 treeGroup.add(leaf);
@@ -16659,28 +18695,27 @@ export function initNeonBruiser(): Cleanup {
             
             // 4 Crawling Legs
             const legMat = new THREE.MeshStandardMaterial({ color: 0x2d170b, roughness: 0.9 }); // slightly darker wood
-            const legGeo = new THREE.BoxGeometry(0.15, 0.8, 0.15);
             
             // Front-Left Leg
-            const legFL = new THREE.Mesh(legGeo, legMat);
+            const legFL = new THREE.Mesh(sharedCrawlingLegGeo, legMat);
             legFL.position.set(-0.35, 0.4, 0.35);
             legFL.castShadow = true;
             treeGroup.add(legFL);
             
             // Front-Right Leg
-            const legFR = new THREE.Mesh(legGeo, legMat);
+            const legFR = new THREE.Mesh(sharedCrawlingLegGeo, legMat);
             legFR.position.set(0.35, 0.4, 0.35);
             legFR.castShadow = true;
             treeGroup.add(legFR);
             
             // Back-Left Leg
-            const legBL = new THREE.Mesh(legGeo, legMat);
+            const legBL = new THREE.Mesh(sharedCrawlingLegGeo, legMat);
             legBL.position.set(-0.35, 0.4, -0.35);
             legBL.castShadow = true;
             treeGroup.add(legBL);
             
             // Back-Right Leg
-            const legBR = new THREE.Mesh(legGeo, legMat);
+            const legBR = new THREE.Mesh(sharedCrawlingLegGeo, legMat);
             legBR.position.set(0.35, 0.4, -0.35);
             legBR.castShadow = true;
             treeGroup.add(legBR);
@@ -16711,16 +18746,14 @@ export function initNeonBruiser(): Cleanup {
             
             // Stalk (like trunk)
             const stalkMat = new THREE.MeshStandardMaterial({ color: 0xdddddd, roughness: 0.85 }); // light grey stalk
-            const stalkGeo = new THREE.CylinderGeometry(0.2, 0.28, 2.5, 8);
-            const stalk = new THREE.Mesh(stalkGeo, stalkMat);
+            const stalk = new THREE.Mesh(sharedMimicStalkGeo, stalkMat);
             stalk.position.y = 1.25;
             stalk.castShadow = true;
             group.add(stalk);
             
             // Mushroom Cap
             const capMat = new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.6 });
-            const capGeo = new THREE.SphereGeometry(1.2, 12, 12, 0, Math.PI * 2, 0, Math.PI / 2); // hemisphere cap
-            const cap = new THREE.Mesh(capGeo, capMat);
+            const cap = new THREE.Mesh(sharedMimicCapGeo, capMat);
             cap.position.y = 2.2;
             cap.scale.set(1.1, 0.75, 1.1); // flatten it slightly
             cap.castShadow = true;
@@ -16729,7 +18762,6 @@ export function initNeonBruiser(): Cleanup {
             // Tiny spots on the cap (white/yellowish boxes/spheres)
             const spotMat = new THREE.MeshStandardMaterial({ color: 0xefefff, roughness: 0.8 });
             const spots = [];
-            const spotGeo = new THREE.BoxGeometry(0.15, 0.08, 0.15);
             // Place 6 spots on the cap
             const spotPositions = [
                 { x: 0.4, y: 2.7, z: 0.4 },
@@ -16740,7 +18772,7 @@ export function initNeonBruiser(): Cleanup {
                 { x: 0.2, y: 2.6, z: -0.5 },
             ];
             spotPositions.forEach(pos => {
-                const spot = new THREE.Mesh(spotGeo, spotMat);
+                const spot = new THREE.Mesh(sharedMimicSpotGeo, spotMat);
                 spot.position.set(pos.x, pos.y, pos.z);
                 // Rotate spots slightly to align with hemisphere
                 spot.rotation.x = pos.z * 0.8;
@@ -16751,28 +18783,27 @@ export function initNeonBruiser(): Cleanup {
             
             // 4 Crawling Legs
             const legMat = new THREE.MeshStandardMaterial({ color: 0xcccccc, roughness: 0.95 }); // lighter stalk color for legs
-            const legGeo = new THREE.BoxGeometry(0.12, 0.6, 0.12);
             
             // Front-Left Leg
-            const legFL = new THREE.Mesh(legGeo, legMat);
+            const legFL = new THREE.Mesh(sharedMimicLegGeo, legMat);
             legFL.position.set(-0.25, 0.3, 0.25);
             legFL.castShadow = true;
             group.add(legFL);
             
             // Front-Right Leg
-            const legFR = new THREE.Mesh(legGeo, legMat);
+            const legFR = new THREE.Mesh(sharedMimicLegGeo, legMat);
             legFR.position.set(0.25, 0.3, 0.25);
             legFR.castShadow = true;
             group.add(legFR);
             
             // Back-Left Leg
-            const legBL = new THREE.Mesh(legGeo, legMat);
+            const legBL = new THREE.Mesh(sharedMimicLegGeo, legMat);
             legBL.position.set(-0.25, 0.3, -0.25);
             legBL.castShadow = true;
             group.add(legBL);
             
             // Back-Right Leg
-            const legBR = new THREE.Mesh(legGeo, legMat);
+            const legBR = new THREE.Mesh(sharedMimicLegGeo, legMat);
             legBR.position.set(0.25, 0.3, -0.25);
             legBR.castShadow = true;
             group.add(legBR);
@@ -16820,30 +18851,26 @@ export function initNeonBruiser(): Cleanup {
             const legMat = new THREE.MeshStandardMaterial({ color: 0x3d2314, roughness: 0.9 });
 
             // 1. Lower Base Structure (Lower half of walls)
-            const lowerBase = new THREE.Mesh(new THREE.BoxGeometry(5, 2.0, 4), wallMat);
+            const lowerBase = new THREE.Mesh(sharedHouseLowerBaseGeo, wallMat);
             lowerBase.position.y = 1.0;
             lowerBase.castShadow = true;
             lowerBase.receiveShadow = true;
             group.add(lowerBase);
 
             // Dark interior lining
-            const interior = new THREE.Mesh(new THREE.BoxGeometry(4.9, 0.05, 3.9), interiorMat);
+            const interior = new THREE.Mesh(sharedHouseInteriorGeo, interiorMat);
             interior.position.y = 2.001;
             group.add(interior);
 
             // Red tongue
-            const tongue = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.15, 2.0), tongueMat);
+            const tongue = new THREE.Mesh(sharedHouseTongueGeo, tongueMat);
             tongue.position.set(0, 2.05, 0.5);
             group.add(tongue);
-
-            // Lower Teeth (pointing up, front rim at z = 1.9)
-            const toothGeo = new THREE.ConeGeometry(0.2, 0.4, 4);
-            toothGeo.rotateY(Math.PI / 4); // align cone face
 
             // 5 lower teeth offset from upper teeth
             const lowerTeethX = [-1.8, -0.9, 0, 0.9, 1.8];
             lowerTeethX.forEach(xPos => {
-                const tooth = new THREE.Mesh(toothGeo, teethMat);
+                const tooth = new THREE.Mesh(sharedHouseToothGeo, teethMat);
                 tooth.position.set(xPos, 2.2, 1.9);
                 group.add(tooth);
             });
@@ -16854,43 +18881,35 @@ export function initNeonBruiser(): Cleanup {
             group.add(upperGroup);
 
             // Upper walls (relative to upperGroup pivot)
-            const upperBase = new THREE.Mesh(new THREE.BoxGeometry(5, 1.5, 4), wallMat);
+            const upperBase = new THREE.Mesh(sharedHouseUpperBaseGeo, wallMat);
             upperBase.position.set(0, 0.75, 2.0);
             upperBase.castShadow = true;
             upperBase.receiveShadow = true;
             upperGroup.add(upperBase);
 
             // Roof (pyramid shape)
-            const roofGeo = new THREE.ConeGeometry(4, 2.5, 4);
-            roofGeo.rotateY(Math.PI / 4); // align with walls
-            const roof = new THREE.Mesh(roofGeo, roofMat);
+            const roof = new THREE.Mesh(sharedHouseRoofGeo, roofMat);
             roof.position.set(0, 2.25, 2.0);
             roof.castShadow = true;
             upperGroup.add(roof);
 
             // Emissive Windows (glow at night)
-            const winGeom = new THREE.BoxGeometry(0.1, 0.8, 0.8);
             const windowMat = new THREE.MeshBasicMaterial({ color: 0x222222 }); // Start turned off
             
-            const w1 = new THREE.Mesh(winGeom, windowMat.clone());
+            const w1 = new THREE.Mesh(sharedHouseWinGeo, windowMat.clone());
             w1.position.set(2.51, 0.1, 2.9);
             upperGroup.add(w1);
             houseWindows.push(w1);
 
-            const w2 = new THREE.Mesh(winGeom, windowMat.clone());
+            const w2 = new THREE.Mesh(sharedHouseWinGeo, windowMat.clone());
             w2.position.set(-2.51, 0.1, 1.1);
             upperGroup.add(w2);
             houseWindows.push(w2);
 
-            // Upper Teeth (pointing down, front rim at relative z = 3.9)
-            const upperToothGeo = new THREE.ConeGeometry(0.2, 0.4, 4);
-            upperToothGeo.rotateX(Math.PI); // point down
-            upperToothGeo.rotateY(Math.PI / 4);
-
             // 6 upper teeth meshing between lower teeth
             const upperTeethX = [-2.25, -1.35, -0.45, 0.45, 1.35, 2.25];
             upperTeethX.forEach(xPos => {
-                const tooth = new THREE.Mesh(upperToothGeo, teethMat);
+                const tooth = new THREE.Mesh(sharedHouseUpperToothGeo, teethMat);
                 tooth.position.set(xPos, -0.2, 3.9);
                 upperGroup.add(tooth);
             });
@@ -16901,15 +18920,12 @@ export function initNeonBruiser(): Cleanup {
                 const zOffset = 1.5 - index * 1.0;
                 legGroup.position.set(side * 2.4, 0.5, zOffset);
                 
-                const upperGeo = new THREE.BoxGeometry(1.2, 0.18, 0.18);
-                upperGeo.translate(side * 0.6, 0, 0);
+                const upperGeo = side > 0 ? sharedSpiderUpperLegGeoPos : sharedSpiderUpperLegGeoNeg;
                 const upperLeg = new THREE.Mesh(upperGeo, legMat);
                 upperLeg.castShadow = true;
                 legGroup.add(upperLeg);
                 
-                const lowerGeo = new THREE.BoxGeometry(0.15, 1.5, 0.15);
-                lowerGeo.translate(0, -0.75, 0);
-                const lowerLeg = new THREE.Mesh(lowerGeo, legMat);
+                const lowerLeg = new THREE.Mesh(sharedSpiderLowerLegGeo, legMat);
                 lowerLeg.position.set(side * 1.2, 0, 0);
                 lowerLeg.castShadow = true;
                 upperLeg.add(lowerLeg);
@@ -18266,7 +20282,9 @@ export function initNeonBruiser(): Cleanup {
                     const kzNorm = kLen > 0 ? (kz / kLen) * force : 0;
                     
                     if (targetType === 'host') {
-                        takeDamage(isJoseph ? 15 : 23, kxNorm, kzNorm, z.type === 'mimic_mushroom' ? "Killed by a Mimic Mushroom!" : "Smacked by a Crawling Tree!");
+                        if (!isPlayerTallerThanCreature(z.mesh, 2.5)) {
+                            takeDamage(isJoseph ? 15 : 23, kxNorm, kzNorm, z.type === 'mimic_mushroom' ? "Killed by a Mimic Mushroom!" : "Smacked by a Crawling Tree!");
+                        }
                     } else if (targetType === 'client') {
                         sendNetworkMessage({
                             type: 'zombie-hit',
@@ -18551,7 +20569,9 @@ export function initNeonBruiser(): Cleanup {
                         const kzNorm = kLen > 0 ? (kz / kLen) * force : 0;
                         
                         if (targetType === 'host') {
-                            takeDamage(100, kxNorm, kzNorm, "Eaten alive by a House Mimic!");
+                            if (!isPlayerTallerThanCreature(z.mesh, 6.0)) {
+                                takeDamage(100, kxNorm, kzNorm, "Eaten alive by a House Mimic!");
+                            }
                         } else if (targetType === 'client') {
                             sendNetworkMessage({
                                 type: 'zombie-hit',
@@ -18911,38 +20931,89 @@ export function initNeonBruiser(): Cleanup {
             return group;
         }
 
+        let sharedGuardGeos = null;
+        function getGuardGeos() {
+            if (!sharedGuardGeos) {
+                const borderShape = new THREE.Shape();
+                borderShape.moveTo(0, 0.65);
+                borderShape.lineTo(0.45, 0.65);
+                borderShape.bezierCurveTo(0.45, 0.1, 0.35, -0.4, 0, -0.65);
+                borderShape.bezierCurveTo(-0.35, -0.4, -0.45, 0.1, -0.45, 0.65);
+                borderShape.lineTo(0, 0.65);
+
+                const borderGeo = new THREE.ExtrudeGeometry(borderShape, {
+                    depth: 0.05,
+                    bevelEnabled: true,
+                    bevelSegments: 3,
+                    steps: 1,
+                    bevelSize: 0.015,
+                    bevelThickness: 0.015
+                });
+
+                const innerShape = new THREE.Shape();
+                innerShape.moveTo(0, 0.61);
+                innerShape.lineTo(0.41, 0.61);
+                innerShape.bezierCurveTo(0.41, 0.1, 0.31, -0.36, 0, -0.61);
+                innerShape.bezierCurveTo(-0.31, -0.36, -0.41, 0.1, -0.41, 0.61);
+                innerShape.lineTo(0, 0.61);
+
+                const innerGeo = new THREE.ExtrudeGeometry(innerShape, {
+                    depth: 0.02,
+                    bevelEnabled: false
+                });
+
+                sharedGuardGeos = {
+                    torsoGeo: new THREE.BoxGeometry(0.5, 1.1, 0.3),
+                    headGeo: new THREE.BoxGeometry(0.4, 0.4, 0.4),
+                    limbGeo: new THREE.BoxGeometry(0.14, 0.7, 0.14),
+                    borderGeo,
+                    innerGeo,
+                    emblemVGeo: new THREE.BoxGeometry(0.08, 0.7, 0.01),
+                    emblemHGeo: new THREE.BoxGeometry(0.45, 0.08, 0.01),
+                    shaftGeo: new THREE.CylinderGeometry(0.018, 0.018, 3.2, 8),
+                    tipGeo: new THREE.ConeGeometry(0.065, 0.45, 8),
+                    gripGeo: new THREE.CylinderGeometry(0.02, 0.02, 0.25, 8),
+                    guardGeo: new THREE.BoxGeometry(0.2, 0.04, 0.04),
+                    bladeGeo: new THREE.BoxGeometry(0.06, 0.8, 0.015),
+                    pommelGeo: new THREE.SphereGeometry(0.03, 8, 8)
+                };
+            }
+            return sharedGuardGeos;
+        }
+
         function createStrongholdGuardMesh() {
             const group = new THREE.Group();
             group.zombieType = 'stronghold_guard';
+            const gGeos = getGuardGeos();
             
             const whiteMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.8 });
             
-            const torso = new THREE.Mesh(new THREE.BoxGeometry(0.5, 1.1, 0.3), whiteMat);
+            const torso = new THREE.Mesh(gGeos.torsoGeo, whiteMat);
             torso.position.y = 0.95;
             torso.castShadow = true;
             group.add(torso);
             
-            const head = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.4, 0.4), whiteMat);
+            const head = new THREE.Mesh(gGeos.headGeo, whiteMat);
             head.position.y = 1.7;
             head.castShadow = true;
             group.add(head);
             
-            const armL = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.7, 0.14), whiteMat);
+            const armL = new THREE.Mesh(gGeos.limbGeo, whiteMat);
             armL.position.set(-0.38, 1.1, 0);
             armL.castShadow = true;
             group.add(armL);
             
-            const armR = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.7, 0.14), whiteMat);
+            const armR = new THREE.Mesh(gGeos.limbGeo, whiteMat);
             armR.position.set(0.38, 1.1, 0);
             armR.castShadow = true;
             group.add(armR);
             
-            const legL = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.7, 0.14), whiteMat);
+            const legL = new THREE.Mesh(gGeos.limbGeo, whiteMat);
             legL.position.set(-0.18, 0.35, 0);
             legL.castShadow = true;
             group.add(legL);
             
-            const legR = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.7, 0.14), whiteMat);
+            const legR = new THREE.Mesh(gGeos.limbGeo, whiteMat);
             legR.position.set(0.18, 0.35, 0);
             legR.castShadow = true;
             group.add(legR);
@@ -18950,53 +21021,25 @@ export function initNeonBruiser(): Cleanup {
             // Create a premium heater shield (bigger and beautiful like in the reference image)
             const shield = new THREE.Group();
             
-            // Border/base (steel/silver)
-            const borderShape = new THREE.Shape();
-            borderShape.moveTo(0, 0.65);
-            borderShape.lineTo(0.45, 0.65);
-            borderShape.bezierCurveTo(0.45, 0.1, 0.35, -0.4, 0, -0.65);
-            borderShape.bezierCurveTo(-0.35, -0.4, -0.45, 0.1, -0.45, 0.65);
-            borderShape.lineTo(0, 0.65);
-
-            const borderGeo = new THREE.ExtrudeGeometry(borderShape, {
-                depth: 0.05,
-                bevelEnabled: true,
-                bevelSegments: 3,
-                steps: 1,
-                bevelSize: 0.015,
-                bevelThickness: 0.015
-            });
             const steelMat = new THREE.MeshStandardMaterial({ color: 0x99abb3, metalness: 0.85, roughness: 0.25 });
-            const borderMesh = new THREE.Mesh(borderGeo, steelMat);
+            const borderMesh = new THREE.Mesh(gGeos.borderGeo, steelMat);
             borderMesh.castShadow = true;
             borderMesh.position.z = -0.025; // center on Z
             shield.add(borderMesh);
 
-            // Inner face (rich royal blue as in the reference image)
-            const innerShape = new THREE.Shape();
-            innerShape.moveTo(0, 0.61);
-            innerShape.lineTo(0.41, 0.61);
-            innerShape.bezierCurveTo(0.41, 0.1, 0.31, -0.36, 0, -0.61);
-            innerShape.bezierCurveTo(-0.31, -0.36, -0.41, 0.1, -0.41, 0.61);
-            innerShape.lineTo(0, 0.61);
-
-            const innerGeo = new THREE.ExtrudeGeometry(innerShape, {
-                depth: 0.02,
-                bevelEnabled: false
-            });
             const blueMat = new THREE.MeshStandardMaterial({ color: 0x1f3c73, roughness: 0.5 });
-            const innerMesh = new THREE.Mesh(innerGeo, blueMat);
+            const innerMesh = new THREE.Mesh(gGeos.innerGeo, blueMat);
             innerMesh.castShadow = true;
             innerMesh.position.z = 0.03;
             shield.add(innerMesh);
 
             // Golden emblem
             const goldMat = new THREE.MeshStandardMaterial({ color: 0xd4af37, metalness: 0.8, roughness: 0.2 });
-            const emblemVertical = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.7, 0.01), goldMat);
+            const emblemVertical = new THREE.Mesh(gGeos.emblemVGeo, goldMat);
             emblemVertical.position.set(0, 0.05, 0.04);
             shield.add(emblemVertical);
 
-            const emblemHorizontal = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.08, 0.01), goldMat);
+            const emblemHorizontal = new THREE.Mesh(gGeos.emblemHGeo, goldMat);
             emblemHorizontal.position.set(0, 0.22, 0.04);
             shield.add(emblemHorizontal);
 
@@ -19009,11 +21052,11 @@ export function initNeonBruiser(): Cleanup {
             const tipMat = new THREE.MeshStandardMaterial({ color: 0xe6e6e6, metalness: 0.8, roughness: 0.2 });
             
             // Longer pike shaft (3.2m instead of 2.2m)
-            const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 3.2, 8), shaftMat);
+            const shaft = new THREE.Mesh(gGeos.shaftGeo, shaftMat);
             shaft.castShadow = true;
             spearGroup.add(shaft);
             
-            const tip = new THREE.Mesh(new THREE.ConeGeometry(0.065, 0.45, 8), tipMat);
+            const tip = new THREE.Mesh(gGeos.tipGeo, tipMat);
             tip.position.y = 1.6 + 0.225; // 3.2/2 + 0.45/2
             tip.castShadow = true;
             spearGroup.add(tip);
@@ -19028,22 +21071,22 @@ export function initNeonBruiser(): Cleanup {
             const bladeMat = new THREE.MeshStandardMaterial({ color: 0xcccccc, metalness: 0.9, roughness: 0.1 }); // Steel
             
             // Grip (aligned vertically to stick together)
-            const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.25, 8), gripMat);
+            const grip = new THREE.Mesh(gGeos.gripGeo, gripMat);
             swordGroup.add(grip);
             
             // Crossguard
-            const guardMesh = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.04, 0.04), hiltMat);
+            const guardMesh = new THREE.Mesh(gGeos.guardGeo, hiltMat);
             guardMesh.position.y = 0.125;
             swordGroup.add(guardMesh);
             
             // Blade
-            const blade = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.8, 0.015), bladeMat);
+            const blade = new THREE.Mesh(gGeos.bladeGeo, bladeMat);
             blade.position.y = 0.125 + 0.4;
             blade.castShadow = true;
             swordGroup.add(blade);
             
             // Pommel
-            const pommel = new THREE.Mesh(new THREE.SphereGeometry(0.03, 8, 8), hiltMat);
+            const pommel = new THREE.Mesh(gGeos.pommelGeo, hiltMat);
             pommel.position.y = -0.125;
             swordGroup.add(pommel);
             
@@ -19068,43 +21111,47 @@ export function initNeonBruiser(): Cleanup {
             return group;
         }
 
+        const sharedBeeTorsoGeo = new THREE.BoxGeometry(0.18, 0.14, 0.26);
+        const sharedBeeStripeGeo = new THREE.BoxGeometry(0.19, 0.15, 0.04);
+        const sharedBeeWingGeo = new THREE.BoxGeometry(0.08, 0.01, 0.14);
+        const sharedBeeEyeGeo = new THREE.BoxGeometry(0.03, 0.03, 0.01);
+        const sharedBeeYellowMat = new THREE.MeshStandardMaterial({ color: 0xffea00, roughness: 0.5 });
+        const sharedBeeBlackMat = new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.5 });
+        const sharedBeeWingMat = new THREE.MeshBasicMaterial({ color: 0xeeeeee, transparent: true, opacity: 0.6 });
+
         function createBeeMesh() {
             const group = new THREE.Group();
             
-            const yellowMat = new THREE.MeshStandardMaterial({ color: 0xffea00, roughness: 0.5 });
-            const blackMat = new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.5 });
-            const wingMat = new THREE.MeshBasicMaterial({ color: 0xeeeeee, transparent: true, opacity: 0.6 });
-            
             // Torso (yellow block, index 0)
-            const torso = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.14, 0.26), yellowMat);
+            const torso = new THREE.Mesh(sharedBeeTorsoGeo, sharedBeeYellowMat);
             torso.castShadow = true;
             group.add(torso);
             
             // Black stripes on torso
-            const stripe1 = new THREE.Mesh(new THREE.BoxGeometry(0.19, 0.15, 0.04), blackMat);
+            const stripe1 = new THREE.Mesh(sharedBeeStripeGeo, sharedBeeBlackMat);
             stripe1.position.z = 0.04;
             torso.add(stripe1);
             
-            const stripe2 = new THREE.Mesh(new THREE.BoxGeometry(0.19, 0.15, 0.04), blackMat);
+            const stripe2 = new THREE.Mesh(sharedBeeStripeGeo, sharedBeeBlackMat);
             stripe2.position.z = -0.06;
             torso.add(stripe2);
             
             // Left wing (index 2)
-            const wingL = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.01, 0.14), wingMat);
+            const wingL = new THREE.Mesh(sharedBeeWingGeo, sharedBeeWingMat);
             wingL.position.set(-0.1, 0.08, 0.02);
             group.add(wingL);
             
             // Right wing (index 3)
-            const wingR = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.01, 0.14), wingMat);
+            const wingR = new THREE.Mesh(sharedBeeWingGeo, sharedBeeWingMat);
             wingR.position.set(0.1, 0.08, 0.02);
             group.add(wingR);
             
             // Eyes
-            const eyeL = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.03, 0.01), blackMat);
+            const eyeL = new THREE.Mesh(sharedBeeEyeGeo, sharedBeeBlackMat);
             eyeL.position.set(-0.06, 0.02, 0.131);
             torso.add(eyeL);
             
-            const eyeR = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.03, 0.01), blackMat);
+            const eyeR = new THREE.Mesh(sharedBeeEyeGeo, sharedBeeBlackMat);
             eyeR.position.set(0.06, 0.02, 0.131);
             torso.add(eyeR);
             
@@ -19319,6 +21366,184 @@ export function initNeonBruiser(): Cleanup {
             });
         }
 
+        function createVenusFlyTrapMesh() {
+            const group = new THREE.Group();
+            
+            // Base/Root
+            const baseMat = new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.9 });
+            const base = new THREE.Mesh(new THREE.CylinderGeometry(0.8, 1.2, 0.6, 8), baseMat);
+            base.position.y = 0.3;
+            base.castShadow = true;
+            base.receiveShadow = true;
+            group.add(base);
+
+            // Stem hierarchy
+            const stemColor = 0x274a27; // dark green stem/neck
+            const stemMat = new THREE.MeshStandardMaterial({ color: stemColor, roughness: 0.8 });
+            
+            const stemGroup = new THREE.Group();
+            stemGroup.position.set(0, 0.6, 0);
+            group.add(stemGroup);
+
+            let currentParent = stemGroup;
+            const segmentMeshes = [];
+            const numSegments = 5;
+            for (let i = 0; i < numSegments; i++) {
+                const segGroup = new THREE.Group();
+                const segMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.25 - i * 0.03, 0.3 - i * 0.03, 1.2, 6), stemMat);
+                segMesh.position.y = 0.6; // pivot at bottom
+                segMesh.castShadow = true;
+                segMesh.receiveShadow = true;
+                segGroup.add(segMesh);
+                
+                currentParent.add(segGroup);
+                segmentMeshes.push(segGroup);
+                
+                if (i < numSegments - 1) {
+                    const nextGroup = new THREE.Group();
+                    nextGroup.position.y = 1.2;
+                    segGroup.add(nextGroup);
+                    currentParent = nextGroup;
+                } else {
+                    const headGroup = new THREE.Group();
+                    headGroup.position.y = 1.2;
+                    segGroup.add(headGroup);
+                    
+                    const headMat = new THREE.MeshStandardMaterial({ color: 0x1b3b1b, roughness: 0.7 }); // exterior dark green
+                    const insideMat = new THREE.MeshStandardMaterial({ color: 0xbb0022, roughness: 0.6 }); // interior bright red
+                    const teethMat = new THREE.MeshStandardMaterial({ color: 0xdddddd, roughness: 0.9 }); // white teeth
+                    
+                    const headBase = new THREE.Mesh(new THREE.SphereGeometry(0.35, 8, 8), headMat);
+                    headBase.castShadow = true;
+                    headGroup.add(headBase);
+                    
+                    const upperJaw = new THREE.Group();
+                    upperJaw.position.set(0, 0.1, 0);
+                    headGroup.add(upperJaw);
+                    
+                    const upperLobe = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.25, 0.7), headMat);
+                    upperLobe.position.set(0, 0.125, 0.35);
+                    upperLobe.castShadow = true;
+                    upperJaw.add(upperLobe);
+                    
+                    const upperInside = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.02, 0.6), insideMat);
+                    upperInside.position.set(0, 0.01, 0.35);
+                    upperJaw.add(upperInside);
+                    
+                    for (let t = -0.35; t <= 0.36; t += 0.18) {
+                        const tooth = new THREE.Mesh(new THREE.ConeGeometry(0.04, 0.25, 4), teethMat);
+                        tooth.position.set(t, 0.0, 0.65);
+                        tooth.rotation.x = Math.PI / 4;
+                        upperJaw.add(tooth);
+                    }
+                    
+                    const lowerJaw = new THREE.Group();
+                    lowerJaw.position.set(0, -0.1, 0);
+                    headGroup.add(lowerJaw);
+                    
+                    const lowerLobe = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.25, 0.7), headMat);
+                    lowerLobe.position.set(0, -0.125, 0.35);
+                    lowerLobe.castShadow = true;
+                    lowerJaw.add(lowerLobe);
+                    
+                    const lowerInside = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.02, 0.6), insideMat);
+                    lowerInside.position.set(0, -0.01, 0.35);
+                    lowerJaw.add(lowerInside);
+                    
+                    for (let t = -0.35; t <= 0.36; t += 0.18) {
+                        const tooth = new THREE.Mesh(new THREE.ConeGeometry(0.04, 0.25, 4), teethMat);
+                        tooth.position.set(t, 0.0, 0.65);
+                        tooth.rotation.x = -Math.PI / 4;
+                        lowerJaw.add(tooth);
+                    }
+                    
+                    group.userData = {
+                        stemGroup: stemGroup,
+                        segments: segmentMeshes,
+                        upperJaw: upperJaw,
+                        lowerJaw: lowerJaw,
+                        headGroup: headGroup
+                    };
+                }
+            }
+            
+            return group;
+        }
+
+        function createTentacleMesh() {
+            const group = new THREE.Group();
+            
+            // Base/Root
+            const baseMat = new THREE.MeshStandardMaterial({
+                color: 0x1a082e,
+                roughness: 0.4,
+                metalness: 0.6
+            });
+            const base = new THREE.Mesh(new THREE.CylinderGeometry(1.0, 1.5, 0.8, 10), baseMat);
+            base.position.y = 0.4;
+            base.castShadow = true;
+            base.receiveShadow = true;
+            group.add(base);
+
+            // Stem hierarchy - glowing vibrant purple alien whip tendril
+            const tentacleMat = new THREE.MeshStandardMaterial({
+                color: 0x4a0e70,
+                emissive: 0x220038,
+                emissiveIntensity: 0.6,
+                roughness: 0.3,
+                metalness: 0.7
+            });
+            
+            const stemGroup = new THREE.Group();
+            stemGroup.position.set(0, 0.8, 0);
+            group.add(stemGroup);
+
+            let currentParent = stemGroup;
+            const segmentMeshes = [];
+            const numSegments = 7;
+            for (let i = 0; i < numSegments; i++) {
+                const segGroup = new THREE.Group();
+                const rTop = Math.max(0.06, 0.45 - i * 0.05);
+                const rBottom = Math.max(0.08, 0.5 - i * 0.05);
+                const segMesh = new THREE.Mesh(new THREE.CylinderGeometry(rTop, rBottom, 1.2, 10), tentacleMat);
+                segMesh.position.y = 0.6; // pivot at bottom
+                segMesh.castShadow = true;
+                segMesh.receiveShadow = true;
+                segGroup.add(segMesh);
+                
+                // Add glowing bioluminescent ring around each segment
+                const ringMat = new THREE.MeshBasicMaterial({ color: 0xff0077, toneMapped: false });
+                const ring = new THREE.Mesh(new THREE.TorusGeometry(rBottom * 1.05, 0.04, 8, 16), ringMat);
+                ring.rotation.x = Math.PI / 2;
+                ring.position.y = 0.1;
+                segMesh.add(ring);
+
+                currentParent.add(segGroup);
+                segmentMeshes.push(segGroup);
+                
+                if (i < numSegments - 1) {
+                    const nextGroup = new THREE.Group();
+                    nextGroup.position.y = 1.2;
+                    segGroup.add(nextGroup);
+                    currentParent = nextGroup;
+                } else {
+                    const tipMat = new THREE.MeshStandardMaterial({ color: 0xff0055, emissive: 0xcc0044, roughness: 0.2 });
+                    const tipMesh = new THREE.Mesh(new THREE.ConeGeometry(0.1, 1.2, 8), tipMat);
+                    tipMesh.position.y = 1.8;
+                    segGroup.add(tipMesh);
+                }
+            }
+            
+            group.userData = {
+                stemGroup: stemGroup,
+                segments: segmentMeshes
+            };
+            
+            return group;
+        }
+
+
+
         function isInsideStronghold(x, y, z) {
             const baseY = (typeof strongholdBaseY !== 'undefined') ? strongholdBaseY : 0;
             return (x >= 512 && x <= 528 &&
@@ -19494,7 +21719,9 @@ export function initNeonBruiser(): Cleanup {
                         const kzNorm = kLen > 0 ? (kz / kLen) * force : 0;
                         
                         if (targetType === 'host') {
-                            takeDamage(10, kxNorm, kzNorm, "Killed by Stronghold Guard!");
+                            if (!isPlayerTallerThanCreature(z.mesh, 2.5)) {
+                                takeDamage(10, kxNorm, kzNorm, "Killed by Stronghold Guard!");
+                            }
                         } else if (targetType === 'client') {
                             sendNetworkMessage({
                                 type: 'zombie-hit',
@@ -19527,7 +21754,9 @@ export function initNeonBruiser(): Cleanup {
                             const kzNorm = kLen > 0 ? (kz / kLen) * force : 0;
                             
                             if (targetType === 'host') {
-                                takeDamage(15, kxNorm, kzNorm, "Killed by Stronghold Guard!");
+                                if (!isPlayerTallerThanCreature(z.mesh, 2.5)) {
+                                    takeDamage(15, kxNorm, kzNorm, "Killed by Stronghold Guard!");
+                                }
                             } else if (targetType === 'client') {
                                 sendNetworkMessage({
                                     type: 'zombie-hit',
@@ -19936,7 +22165,9 @@ export function initNeonBruiser(): Cleanup {
                     const kzNorm = kLen > 0 ? (kz/kLen)*force : 0;
                     
                     if (targetType === 'host') {
-                        takeDamage(isJoseph ? 15 : 9, kxNorm, kzNorm, "Killed by Zombie!");
+                        if (!isPlayerTallerThanCreature(z.mesh, 2.0)) {
+                            takeDamage(isJoseph ? 15 : 9, kxNorm, kzNorm, "Killed by Zombie!");
+                        }
                     } else if (targetType === 'client') {
                         sendNetworkMessage({
                             type: 'zombie-hit',
@@ -19981,7 +22212,7 @@ export function initNeonBruiser(): Cleanup {
                 }
             }
             
-            if (now - lastZombieSyncTime > 66) {
+            if (isConnected && now - lastZombieSyncTime > 66) {
                 const syncData = zombies.map(z => ({
                     id: z.id,
                     x: z.mesh.position.x,
@@ -20007,68 +22238,143 @@ export function initNeonBruiser(): Cleanup {
             }
         }
 
+        let sharedAnimalAssets = null;
+        function getAnimalAssets() {
+            if (!sharedAnimalAssets) {
+                sharedAnimalAssets = {
+                    eyeMat: new THREE.MeshBasicMaterial({ color: 0x000000 }),
+                    whiteBasicMat: new THREE.MeshBasicMaterial({ color: 0xffffff }),
+                    whiteStdMat: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.8 }),
+                    pig: {
+                        pinkMat: new THREE.MeshStandardMaterial({ color: 0xffa7c4, roughness: 0.8 }),
+                        snoutMat: new THREE.MeshStandardMaterial({ color: 0xff7fa5, roughness: 0.8 }),
+                        torsoGeo: new THREE.BoxGeometry(0.6, 0.6, 0.9),
+                        headGeo: new THREE.BoxGeometry(0.45, 0.45, 0.45),
+                        snoutGeo: new THREE.BoxGeometry(0.25, 0.15, 0.12),
+                        eyeGeo: new THREE.BoxGeometry(0.06, 0.1, 0.02),
+                        pupilGeo: new THREE.BoxGeometry(0.03, 0.05, 0.02),
+                        legGeo: new THREE.BoxGeometry(0.18, 0.35, 0.18)
+                    },
+                    cow: {
+                        brownMat: new THREE.MeshStandardMaterial({ color: 0x5c4033, roughness: 0.8 }),
+                        noseMat: new THREE.MeshStandardMaterial({ color: 0xffb6c1, roughness: 0.8 }),
+                        hornMat: new THREE.MeshStandardMaterial({ color: 0xdddddd, roughness: 0.5 }),
+                        torsoGeo: new THREE.BoxGeometry(0.8, 0.8, 1.3),
+                        patch1Geo: new THREE.BoxGeometry(0.82, 0.4, 0.4),
+                        patch2Geo: new THREE.BoxGeometry(0.82, 0.3, 0.3),
+                        headGeo: new THREE.BoxGeometry(0.5, 0.5, 0.5),
+                        snoutGeo: new THREE.BoxGeometry(0.35, 0.25, 0.2),
+                        hornGeo: new THREE.BoxGeometry(0.08, 0.2, 0.08),
+                        eyeGeo: new THREE.BoxGeometry(0.04, 0.08, 0.04),
+                        legGeo: new THREE.BoxGeometry(0.25, 0.5, 0.25)
+                    },
+                    sheep: {
+                        woolMat: new THREE.MeshStandardMaterial({ color: 0xf5f5f5, roughness: 0.9 }),
+                        skinMat: new THREE.MeshStandardMaterial({ color: 0xdfcfbe, roughness: 0.8 }),
+                        torsoGeo: new THREE.BoxGeometry(0.65, 0.65, 0.95),
+                        headGeo: new THREE.BoxGeometry(0.38, 0.38, 0.38),
+                        woolCapGeo: new THREE.BoxGeometry(0.4, 0.18, 0.3),
+                        eyeGeo: new THREE.BoxGeometry(0.04, 0.06, 0.04),
+                        legGeo: new THREE.BoxGeometry(0.16, 0.4, 0.16)
+                    },
+                    chicken: {
+                        beakMat: new THREE.MeshStandardMaterial({ color: 0xffa500, roughness: 0.5 }),
+                        combMat: new THREE.MeshStandardMaterial({ color: 0xff0000, roughness: 0.8 }),
+                        torsoGeo: new THREE.BoxGeometry(0.35, 0.35, 0.45),
+                        headGeo: new THREE.BoxGeometry(0.22, 0.25, 0.22),
+                        beakGeo: new THREE.BoxGeometry(0.12, 0.08, 0.13),
+                        wattleGeo: new THREE.BoxGeometry(0.06, 0.12, 0.08),
+                        combGeo: new THREE.BoxGeometry(0.04, 0.08, 0.12),
+                        eyeGeo: new THREE.BoxGeometry(0.03, 0.05, 0.03),
+                        wingGeo: new THREE.BoxGeometry(0.05, 0.22, 0.3),
+                        legGeo: new THREE.BoxGeometry(0.05, 0.25, 0.05),
+                        footGeo: new THREE.BoxGeometry(0.12, 0.03, 0.15)
+                    },
+                    turtle: {
+                        shellMat: new THREE.MeshStandardMaterial({ color: 0x1f5c22, roughness: 0.9 }),
+                        skinMat: new THREE.MeshStandardMaterial({ color: 0x4a9c4d, roughness: 0.8 }),
+                        shellGeo: new THREE.BoxGeometry(0.8, 0.25, 0.9),
+                        headGeo: new THREE.BoxGeometry(0.25, 0.2, 0.25),
+                        flipperGeo: new THREE.BoxGeometry(0.2, 0.05, 0.4)
+                    },
+                    horse: {
+                        horseMat: new THREE.MeshStandardMaterial({ color: 0x8b4513, roughness: 0.8 }),
+                        darkMat: new THREE.MeshStandardMaterial({ color: 0x3d2314, roughness: 0.8 }),
+                        saddleMat: new THREE.MeshStandardMaterial({ color: 0x802a0a, roughness: 0.7 }),
+                        stirrupMat: new THREE.MeshStandardMaterial({ color: 0xdddddd, metalness: 0.8, roughness: 0.2 }),
+                        torsoGeo: new THREE.BoxGeometry(0.7, 0.8, 1.4),
+                        neckGeo: new THREE.BoxGeometry(0.28, 0.6, 0.35),
+                        maneGeo: new THREE.BoxGeometry(0.08, 0.55, 0.1),
+                        headGeo: new THREE.BoxGeometry(0.32, 0.32, 0.55),
+                        noseGeo: new THREE.BoxGeometry(0.28, 0.22, 0.15),
+                        earGeo: new THREE.BoxGeometry(0.08, 0.16, 0.08),
+                        eyeGeo: new THREE.BoxGeometry(0.04, 0.06, 0.04),
+                        tailGeo: new THREE.BoxGeometry(0.1, 0.7, 0.1),
+                        legGeo: new THREE.BoxGeometry(0.18, 0.65, 0.18),
+                        hoofGeo: new THREE.BoxGeometry(0.2, 0.1, 0.2),
+                        saddleBaseGeo: new THREE.BoxGeometry(0.74, 0.5, 0.5),
+                        strapGeo: new THREE.BoxGeometry(0.02, 0.45, 0.04),
+                        metalGeo: new THREE.BoxGeometry(0.08, 0.02, 0.08)
+                    }
+                };
+            }
+            return sharedAnimalAssets;
+        }
+
         function createPigMesh() {
             const group = new THREE.Group();
-            const pinkMat = new THREE.MeshStandardMaterial({ color: 0xffa7c4, roughness: 0.8 });
-            const snoutMat = new THREE.MeshStandardMaterial({ color: 0xff7fa5, roughness: 0.8 });
-            const eyeMat = new THREE.MeshBasicMaterial({ color: 0x000000 });
-            const whiteMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+            const a = getAnimalAssets();
+            const p = a.pig;
 
-            // Torso (centered around y = 0.3)
-            const torso = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.6, 0.9), pinkMat);
+            const torso = new THREE.Mesh(p.torsoGeo, p.pinkMat);
             torso.position.y = 0.6;
             torso.castShadow = true;
             torso.receiveShadow = true;
             group.add(torso);
 
-            // Head
             const headGroup = new THREE.Group();
             headGroup.position.set(0, 0.8, 0.45);
-            const head = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.45, 0.45), pinkMat);
+            const head = new THREE.Mesh(p.headGeo, p.pinkMat);
             head.castShadow = true;
             headGroup.add(head);
 
-            // Snout
-            const snout = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.15, 0.12), snoutMat);
+            const snout = new THREE.Mesh(p.snoutGeo, p.snoutMat);
             snout.position.set(0, -0.08, 0.25);
             snout.castShadow = true;
             headGroup.add(snout);
 
-            // Eyes
-            const leftEye = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.1, 0.02), whiteMat);
+            const leftEye = new THREE.Mesh(p.eyeGeo, a.whiteBasicMat);
             leftEye.position.set(-0.23, 0.05, 0.15);
-            const leftPupil = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.05, 0.02), eyeMat);
+            const leftPupil = new THREE.Mesh(p.pupilGeo, a.eyeMat);
             leftPupil.position.set(-0.24, 0.05, 0.16);
             headGroup.add(leftEye);
             headGroup.add(leftPupil);
 
-            const rightEye = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.1, 0.02), whiteMat);
+            const rightEye = new THREE.Mesh(p.eyeGeo, a.whiteBasicMat);
             rightEye.position.set(0.23, 0.05, 0.15);
-            const rightPupil = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.05, 0.02), eyeMat);
+            const rightPupil = new THREE.Mesh(p.pupilGeo, a.eyeMat);
             rightPupil.position.set(0.24, 0.05, 0.16);
             headGroup.add(rightEye);
             headGroup.add(rightPupil);
 
             group.add(headGroup);
 
-            // 4 Legs
-            const legGeo = new THREE.BoxGeometry(0.18, 0.35, 0.18);
-            const legFL = new THREE.Mesh(legGeo, pinkMat);
+            const legFL = new THREE.Mesh(p.legGeo, p.pinkMat);
             legFL.position.set(-0.2, 0.175, 0.3);
             legFL.castShadow = true;
             group.add(legFL);
 
-            const legFR = new THREE.Mesh(legGeo, pinkMat);
+            const legFR = new THREE.Mesh(p.legGeo, p.pinkMat);
             legFR.position.set(0.2, 0.175, 0.3);
             legFR.castShadow = true;
             group.add(legFR);
 
-            const legBL = new THREE.Mesh(legGeo, pinkMat);
+            const legBL = new THREE.Mesh(p.legGeo, p.pinkMat);
             legBL.position.set(-0.2, 0.175, -0.3);
             legBL.castShadow = true;
             group.add(legBL);
 
-            const legBR = new THREE.Mesh(legGeo, pinkMat);
+            const legBR = new THREE.Mesh(p.legGeo, p.pinkMat);
             legBR.position.set(0.2, 0.175, -0.3);
             legBR.castShadow = true;
             group.add(legBR);
@@ -20079,79 +22385,67 @@ export function initNeonBruiser(): Cleanup {
 
         function createCowMesh() {
             const group = new THREE.Group();
-            const brownMat = new THREE.MeshStandardMaterial({ color: 0x5c4033, roughness: 0.8 }); // Cow main
-            const whiteMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.8 }); // Patches
-            const noseMat = new THREE.MeshStandardMaterial({ color: 0xffb6c1, roughness: 0.8 }); // Pink nose
-            const hornMat = new THREE.MeshStandardMaterial({ color: 0xdddddd, roughness: 0.5 });
-            const eyeMat = new THREE.MeshBasicMaterial({ color: 0x000000 });
+            const a = getAnimalAssets();
+            const c = a.cow;
 
-            // Torso (centered around y = 0.8)
-            const torso = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.8, 1.3), brownMat);
+            const torso = new THREE.Mesh(c.torsoGeo, c.brownMat);
             torso.position.y = 0.8;
             torso.castShadow = true;
             torso.receiveShadow = true;
             group.add(torso);
 
-            // Spots/patches
-            const patch1 = new THREE.Mesh(new THREE.BoxGeometry(0.82, 0.4, 0.4), whiteMat);
+            const patch1 = new THREE.Mesh(c.patch1Geo, a.whiteStdMat);
             patch1.position.set(0.01, 0.9, 0.2);
             group.add(patch1);
-            const patch2 = new THREE.Mesh(new THREE.BoxGeometry(0.82, 0.3, 0.3), whiteMat);
+            const patch2 = new THREE.Mesh(c.patch2Geo, a.whiteStdMat);
             patch2.position.set(-0.01, 0.7, -0.3);
             group.add(patch2);
 
-            // Head
             const headGroup = new THREE.Group();
             headGroup.position.set(0, 1.2, 0.7);
-            const head = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.5, 0.5), brownMat);
+            const head = new THREE.Mesh(c.headGeo, c.brownMat);
             head.castShadow = true;
             headGroup.add(head);
 
-            // Snout/Nose
-            const snout = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.25, 0.2), noseMat);
+            const snout = new THREE.Mesh(c.snoutGeo, c.noseMat);
             snout.position.set(0, -0.1, 0.28);
             snout.castShadow = true;
             headGroup.add(snout);
 
-            // Horns
-            const hornGeo = new THREE.BoxGeometry(0.08, 0.2, 0.08);
-            const hornL = new THREE.Mesh(hornGeo, hornMat);
+            const hornL = new THREE.Mesh(c.hornGeo, c.hornMat);
             hornL.position.set(-0.22, 0.32, -0.05);
             hornL.rotation.z = -0.2;
-            const hornR = new THREE.Mesh(hornGeo, hornMat);
+            const hornR = new THREE.Mesh(c.hornGeo, c.hornMat);
             hornR.position.set(0.22, 0.32, -0.05);
             hornR.rotation.z = 0.2;
             headGroup.add(hornL);
             headGroup.add(hornR);
 
-            // Eyes
-            const leftEye = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.08, 0.04), eyeMat);
+            const leftEye = new THREE.Mesh(c.eyeGeo, a.eyeMat);
             leftEye.position.set(-0.26, 0.08, 0.18);
-            const rightEye = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.08, 0.04), eyeMat);
+            const rightEye = new THREE.Mesh(c.eyeGeo, a.eyeMat);
             rightEye.position.set(0.26, 0.08, 0.18);
             headGroup.add(leftEye);
             headGroup.add(rightEye);
 
             group.add(headGroup);
 
-            // 4 Legs
-            const legGeo = new THREE.BoxGeometry(0.25, 0.5, 0.25);
-            const legFL = new THREE.Mesh(legGeo, brownMat);
+            const legFL = new THREE.Mesh(c.legGeo, c.brownMat);
             legFL.position.set(-0.25, 0.25, 0.45);
             legFL.castShadow = true;
             group.add(legFL);
 
-            const legFR = new THREE.Mesh(legGeo, brownMat);
+            const legFR = new THREE.Mesh(c.legGeo, c.brownMat);
             legFR.position.set(0.25, 0.25, 0.45);
             legFR.castShadow = true;
             group.add(legFR);
 
-            const legBL = new THREE.Mesh(legGeo, brownMat);
+            const legBL = new THREE.Mesh(c.legGeo, c.brownMat);
             legBL.position.set(-0.25, 0.25, -0.45);
             legBL.castShadow = true;
             group.add(legBL);
 
-            const legBR = new THREE.Mesh(legGeo, brownMat);
+            const legBR = new THREE.Mesh(c.legGeo, c.brownMat);
             legBR.position.set(0.25, 0.25, -0.45);
             legBR.castShadow = true;
             group.add(legBR);
@@ -20162,57 +22456,50 @@ export function initNeonBruiser(): Cleanup {
 
         function createSheepMesh() {
             const group = new THREE.Group();
-            const woolMat = new THREE.MeshStandardMaterial({ color: 0xf5f5f5, roughness: 0.9 });
-            const skinMat = new THREE.MeshStandardMaterial({ color: 0xdfcfbe, roughness: 0.8 });
-            const eyeMat = new THREE.MeshBasicMaterial({ color: 0x000000 });
+            const a = getAnimalAssets();
+            const s = a.sheep;
 
-            // Torso (centered around y = 0.55)
-            const torso = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.65, 0.95), woolMat);
+            const torso = new THREE.Mesh(s.torsoGeo, s.woolMat);
             torso.position.y = 0.6;
             torso.castShadow = true;
             torso.receiveShadow = true;
             group.add(torso);
 
-            // Head
             const headGroup = new THREE.Group();
             headGroup.position.set(0, 0.85, 0.5);
-            const head = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.38, 0.38), skinMat);
+            const head = new THREE.Mesh(s.headGeo, s.skinMat);
             head.castShadow = true;
             headGroup.add(head);
 
-            // Wool cap
-            const woolCap = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.18, 0.3), woolMat);
+            const woolCap = new THREE.Mesh(s.woolCapGeo, s.woolMat);
             woolCap.position.set(0, 0.2, -0.05);
             headGroup.add(woolCap);
 
-            // Eyes
-            const leftEye = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.06, 0.04), eyeMat);
+            const leftEye = new THREE.Mesh(s.eyeGeo, a.eyeMat);
             leftEye.position.set(-0.2, 0.05, 0.12);
-            const rightEye = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.06, 0.04), eyeMat);
+            const rightEye = new THREE.Mesh(s.eyeGeo, a.eyeMat);
             rightEye.position.set(0.2, 0.05, 0.12);
             headGroup.add(leftEye);
             headGroup.add(rightEye);
 
             group.add(headGroup);
 
-            // 4 Legs
-            const legGeo = new THREE.BoxGeometry(0.16, 0.4, 0.16);
-            const legFL = new THREE.Mesh(legGeo, skinMat);
+            const legFL = new THREE.Mesh(s.legGeo, s.skinMat);
             legFL.position.set(-0.2, 0.2, 0.35);
             legFL.castShadow = true;
             group.add(legFL);
 
-            const legFR = new THREE.Mesh(legGeo, skinMat);
+            const legFR = new THREE.Mesh(s.legGeo, s.skinMat);
             legFR.position.set(0.2, 0.2, 0.35);
             legFR.castShadow = true;
             group.add(legFR);
 
-            const legBL = new THREE.Mesh(legGeo, skinMat);
+            const legBL = new THREE.Mesh(s.legGeo, s.skinMat);
             legBL.position.set(-0.2, 0.2, -0.35);
             legBL.castShadow = true;
             group.add(legBL);
 
-            const legBR = new THREE.Mesh(legGeo, skinMat);
+            const legBR = new THREE.Mesh(s.legGeo, s.skinMat);
             legBR.position.set(0.2, 0.2, -0.35);
             legBR.castShadow = true;
             group.add(legBR);
@@ -20223,70 +22510,56 @@ export function initNeonBruiser(): Cleanup {
 
         function createChickenMesh() {
             const group = new THREE.Group();
-            const whiteMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.8 });
-            const beakMat = new THREE.MeshStandardMaterial({ color: 0xffa500, roughness: 0.5 }); // Orange
-            const combMat = new THREE.MeshStandardMaterial({ color: 0xff0000, roughness: 0.8 }); // Red
-            const eyeMat = new THREE.MeshBasicMaterial({ color: 0x000000 });
+            const a = getAnimalAssets();
+            const ch = a.chicken;
 
-            // Torso (centered around y = 0.3)
-            const torso = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.35, 0.45), whiteMat);
+            const torso = new THREE.Mesh(ch.torsoGeo, a.whiteStdMat);
             torso.position.y = 0.4;
             torso.castShadow = true;
             torso.receiveShadow = true;
             group.add(torso);
 
-            // Head
             const headGroup = new THREE.Group();
             headGroup.position.set(0, 0.65, 0.22);
-            const head = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.25, 0.22), whiteMat);
+            const head = new THREE.Mesh(ch.headGeo, a.whiteStdMat);
             head.castShadow = true;
             headGroup.add(head);
 
-            // Beak
-            const beak = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.08, 0.13), beakMat);
+            const beak = new THREE.Mesh(ch.beakGeo, ch.beakMat);
             beak.position.set(0, 0.02, 0.13);
             beak.castShadow = true;
             headGroup.add(beak);
 
-            // Wattle
-            const wattle = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.12, 0.08), combMat);
+            const wattle = new THREE.Mesh(ch.wattleGeo, ch.combMat);
             wattle.position.set(0, -0.08, 0.08);
             headGroup.add(wattle);
 
-            // Comb
-            const comb = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.08, 0.12), combMat);
+            const comb = new THREE.Mesh(ch.combGeo, ch.combMat);
             comb.position.set(0, 0.15, 0.0);
             headGroup.add(comb);
 
-            // Eyes
-            const leftEye = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.05, 0.03), eyeMat);
+            const leftEye = new THREE.Mesh(ch.eyeGeo, a.eyeMat);
             leftEye.position.set(-0.12, 0.06, 0.05);
-            const rightEye = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.05, 0.03), eyeMat);
+            const rightEye = new THREE.Mesh(ch.eyeGeo, a.eyeMat);
             rightEye.position.set(0.12, 0.06, 0.05);
             headGroup.add(leftEye);
             headGroup.add(rightEye);
 
             group.add(headGroup);
 
-            // Wings
-            const wingGeo = new THREE.BoxGeometry(0.05, 0.22, 0.3);
-            const wingL = new THREE.Mesh(wingGeo, whiteMat);
+            const wingL = new THREE.Mesh(ch.wingGeo, a.whiteStdMat);
             wingL.position.set(-0.2, 0.42, 0.02);
-            const wingR = new THREE.Mesh(wingGeo, whiteMat);
+            const wingR = new THREE.Mesh(ch.wingGeo, a.whiteStdMat);
             wingR.position.set(0.2, 0.42, 0.02);
             group.add(wingL);
             group.add(wingR);
 
-            // Legs
-            const legGeo = new THREE.BoxGeometry(0.05, 0.25, 0.05);
-            const footGeo = new THREE.BoxGeometry(0.12, 0.03, 0.15);
-            
             const legFLGroup = new THREE.Group();
             legFLGroup.position.set(-0.08, 0, 0);
-            const legL = new THREE.Mesh(legGeo, beakMat);
+            const legL = new THREE.Mesh(ch.legGeo, ch.beakMat);
             legL.position.y = 0.125;
             legL.castShadow = true;
-            const footL = new THREE.Mesh(footGeo, beakMat);
+            const footL = new THREE.Mesh(ch.footGeo, ch.beakMat);
             footL.position.set(0, 0.015, 0.03);
             legFLGroup.add(legL);
             legFLGroup.add(footL);
@@ -20294,10 +22567,10 @@ export function initNeonBruiser(): Cleanup {
 
             const legFRGroup = new THREE.Group();
             legFRGroup.position.set(0.08, 0, 0);
-            const legR = new THREE.Mesh(legGeo, beakMat);
+            const legR = new THREE.Mesh(ch.legGeo, ch.beakMat);
             legR.position.y = 0.125;
             legR.castShadow = true;
-            const footR = new THREE.Mesh(footGeo, beakMat);
+            const footR = new THREE.Mesh(ch.footGeo, ch.beakMat);
             footR.position.set(0, 0.015, 0.03);
             legFRGroup.add(legR);
             legFRGroup.add(footR);
@@ -20309,45 +22582,39 @@ export function initNeonBruiser(): Cleanup {
 
         function createTurtleMesh() {
             const group = new THREE.Group();
-            const shellMat = new THREE.MeshStandardMaterial({ color: 0x1f5c22, roughness: 0.9 }); // Dark green
-            const skinMat = new THREE.MeshStandardMaterial({ color: 0x4a9c4d, roughness: 0.8 });  // Lighter green
-            const eyeMat = new THREE.MeshBasicMaterial({ color: 0x000000 });
+            const a = getAnimalAssets();
+            const t = a.turtle;
 
-            // Shell (torso)
-            const shell = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.25, 0.9), shellMat);
+            const shell = new THREE.Mesh(t.shellGeo, t.shellMat);
             shell.position.y = 0.2;
             shell.castShadow = true;
             shell.receiveShadow = true;
             group.add(shell);
 
-            // Head
-            const head = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.2, 0.25), skinMat);
+            const head = new THREE.Mesh(t.headGeo, t.skinMat);
             head.position.set(0, 0.2, 0.55);
             head.castShadow = true;
             group.add(head);
 
-            // Flippers (4 legs, rotated/flat)
-            const flipperGeo = new THREE.BoxGeometry(0.2, 0.05, 0.4);
-            
-            const flipperFL = new THREE.Mesh(flipperGeo, skinMat);
+            const flipperFL = new THREE.Mesh(t.flipperGeo, t.skinMat);
             flipperFL.position.set(-0.45, 0.1, 0.35);
             flipperFL.rotation.y = Math.PI / 4;
             flipperFL.castShadow = true;
             group.add(flipperFL);
 
-            const flipperFR = new THREE.Mesh(flipperGeo, skinMat);
+            const flipperFR = new THREE.Mesh(t.flipperGeo, t.skinMat);
             flipperFR.position.set(0.45, 0.1, 0.35);
             flipperFR.rotation.y = -Math.PI / 4;
             flipperFR.castShadow = true;
             group.add(flipperFR);
 
-            const flipperBL = new THREE.Mesh(flipperGeo, skinMat);
+            const flipperBL = new THREE.Mesh(t.flipperGeo, t.skinMat);
             flipperBL.position.set(-0.4, 0.1, -0.35);
             flipperBL.rotation.y = -Math.PI / 4;
             flipperBL.castShadow = true;
             group.add(flipperBL);
 
-            const flipperBR = new THREE.Mesh(flipperGeo, skinMat);
+            const flipperBR = new THREE.Mesh(t.flipperGeo, t.skinMat);
             flipperBR.position.set(0.4, 0.1, -0.35);
             flipperBR.rotation.y = Math.PI / 4;
             flipperBR.castShadow = true;
@@ -20359,150 +22626,123 @@ export function initNeonBruiser(): Cleanup {
 
         function createHorseMesh() {
             const group = new THREE.Group();
-            
-            // Materials
-            const horseColor = 0x8b4513; // SaddleBrown (reddish brown)
-            const horseMat = new THREE.MeshStandardMaterial({ color: horseColor, roughness: 0.8 });
-            const darkMat = new THREE.MeshStandardMaterial({ color: 0x3d2314, roughness: 0.8 }); // Dark brown for hooves / mane / tail
-            const whiteMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.8 });
-            const eyeMat = new THREE.MeshBasicMaterial({ color: 0x000000 });
-            const saddleMat = new THREE.MeshStandardMaterial({ color: 0x802a0a, roughness: 0.7 }); // Saddle leather color
-            const stirrupMat = new THREE.MeshStandardMaterial({ color: 0xdddddd, metalness: 0.8, roughness: 0.2 });
+            const a = getAnimalAssets();
+            const h = a.horse;
 
-            // Torso (centered around y = 0.95)
-            // A horse torso is taller and longer
-            const torso = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.8, 1.4), horseMat);
+            const torso = new THREE.Mesh(h.torsoGeo, h.horseMat);
             torso.position.y = 0.95;
             torso.castShadow = true;
             torso.receiveShadow = true;
             group.add(torso);
 
-            // Neck (angled up)
-            const neck = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.6, 0.35), horseMat);
+            const neck = new THREE.Mesh(h.neckGeo, h.horseMat);
             neck.position.set(0, 1.35, 0.55);
-            neck.rotation.x = -0.3; // Angle neck forward
+            neck.rotation.x = -0.3;
             neck.castShadow = true;
             group.add(neck);
 
-            // Mane (hair along neck)
-            const mane = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.55, 0.1), darkMat);
+            const mane = new THREE.Mesh(h.maneGeo, h.darkMat);
             mane.position.set(0, 1.45, 0.45);
             mane.rotation.x = -0.3;
             group.add(mane);
 
-            // Head (longer head placed on neck)
             const headGroup = new THREE.Group();
             headGroup.position.set(0, 1.55, 0.75);
             
-            const head = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.32, 0.55), horseMat);
+            const head = new THREE.Mesh(h.headGeo, h.horseMat);
             head.position.set(0, 0, 0);
             head.castShadow = true;
             headGroup.add(head);
 
-            // Snout/Nose
-            const nose = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.22, 0.15), darkMat);
+            const nose = new THREE.Mesh(h.noseGeo, h.darkMat);
             nose.position.set(0, -0.05, 0.3);
             nose.castShadow = true;
             headGroup.add(nose);
 
-            // Ears
-            const earGeo = new THREE.BoxGeometry(0.08, 0.16, 0.08);
-            const earL = new THREE.Mesh(earGeo, horseMat);
+            const earL = new THREE.Mesh(h.earGeo, h.horseMat);
             earL.position.set(-0.1, 0.22, -0.15);
-            const earR = new THREE.Mesh(earGeo, horseMat);
+            const earR = new THREE.Mesh(h.earGeo, h.horseMat);
             earR.position.set(0.1, 0.22, -0.15);
             headGroup.add(earL);
             headGroup.add(earR);
 
-            // Eyes
-            const leftEye = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.06, 0.04), eyeMat);
+            const leftEye = new THREE.Mesh(h.eyeGeo, a.eyeMat);
             leftEye.position.set(-0.17, 0.06, 0.15);
-            const rightEye = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.06, 0.04), eyeMat);
+            const rightEye = new THREE.Mesh(h.eyeGeo, a.eyeMat);
             rightEye.position.set(0.17, 0.06, 0.15);
             headGroup.add(leftEye);
             headGroup.add(rightEye);
 
             group.add(headGroup);
 
-            // Tail
-            const tail = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.7, 0.1), darkMat);
+            const tail = new THREE.Mesh(h.tailGeo, h.darkMat);
             tail.position.set(0, 0.8, -0.75);
             tail.rotation.x = 0.1;
             tail.castShadow = true;
             group.add(tail);
 
-            // 4 Long Legs
-            const legGeo = new THREE.BoxGeometry(0.18, 0.65, 0.18);
-            const hoofGeo = new THREE.BoxGeometry(0.2, 0.1, 0.2);
-            
-            // FL
             const legFLGroup = new THREE.Group();
             legFLGroup.position.set(-0.25, 0.6, 0.5);
-            const legFL = new THREE.Mesh(legGeo, horseMat);
+            const legFL = new THREE.Mesh(h.legGeo, h.horseMat);
             legFL.position.y = -0.325;
             legFL.castShadow = true;
-            const hoofFL = new THREE.Mesh(hoofGeo, darkMat);
+            const hoofFL = new THREE.Mesh(h.hoofGeo, h.darkMat);
             hoofFL.position.y = -0.65;
             legFLGroup.add(legFL);
             legFLGroup.add(hoofFL);
             group.add(legFLGroup);
 
-            // FR
             const legFRGroup = new THREE.Group();
             legFRGroup.position.set(0.25, 0.6, 0.5);
-            const legFR = new THREE.Mesh(legGeo, horseMat);
+            const legFR = new THREE.Mesh(h.legGeo, h.horseMat);
             legFR.position.y = -0.325;
             legFR.castShadow = true;
-            const hoofFR = new THREE.Mesh(hoofGeo, darkMat);
+            const hoofFR = new THREE.Mesh(h.hoofGeo, h.darkMat);
             hoofFR.position.y = -0.65;
             legFRGroup.add(legFR);
             legFRGroup.add(hoofFR);
             group.add(legFRGroup);
 
-            // BL
             const legBLGroup = new THREE.Group();
             legBLGroup.position.set(-0.25, 0.6, -0.5);
-            const legBL = new THREE.Mesh(legGeo, horseMat);
+            const legBL = new THREE.Mesh(h.legGeo, h.horseMat);
             legBL.position.y = -0.325;
             legBL.castShadow = true;
-            const hoofBL = new THREE.Mesh(hoofGeo, darkMat);
+            const hoofBL = new THREE.Mesh(h.hoofGeo, h.darkMat);
             hoofBL.position.y = -0.65;
             legBLGroup.add(legBL);
             legBLGroup.add(hoofBL);
             group.add(legBLGroup);
 
-            // BR
             const legBRGroup = new THREE.Group();
             legBRGroup.position.set(0.25, 0.6, -0.5);
-            const legBR = new THREE.Mesh(legGeo, horseMat);
+            const legBR = new THREE.Mesh(h.legGeo, h.horseMat);
             legBR.position.y = -0.325;
             legBR.castShadow = true;
-            const hoofBR = new THREE.Mesh(hoofGeo, darkMat);
+            const hoofBR = new THREE.Mesh(h.hoofGeo, h.darkMat);
             hoofBR.position.y = -0.65;
             legBRGroup.add(legBR);
             legBRGroup.add(hoofBR);
             group.add(legBRGroup);
 
-            // Saddle (wrapped around torso, initially invisible)
             const saddleGroup = new THREE.Group();
-            const saddleBase = new THREE.Mesh(new THREE.BoxGeometry(0.74, 0.5, 0.5), saddleMat);
+            const saddleBase = new THREE.Mesh(h.saddleBaseGeo, h.saddleMat);
             saddleBase.position.y = 0.96;
             saddleBase.position.z = -0.1;
             saddleBase.castShadow = true;
             saddleGroup.add(saddleBase);
 
-            // Stirrup straps & metal stirrups
-            const strapL = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.45, 0.04), darkMat);
+            const strapL = new THREE.Mesh(h.strapGeo, h.darkMat);
             strapL.position.set(-0.38, 0.65, -0.1);
             saddleGroup.add(strapL);
-            const metalL = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.02, 0.08), stirrupMat);
+            const metalL = new THREE.Mesh(h.metalGeo, h.stirrupMat);
             metalL.position.set(-0.38, 0.4, -0.1);
             saddleGroup.add(metalL);
 
-            const strapR = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.45, 0.04), darkMat);
+            const strapR = new THREE.Mesh(h.strapGeo, h.darkMat);
             strapR.position.set(0.38, 0.65, -0.1);
             saddleGroup.add(strapR);
-            const metalR = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.02, 0.08), stirrupMat);
+            const metalR = new THREE.Mesh(h.metalGeo, h.stirrupMat);
             metalR.position.set(0.38, 0.4, -0.1);
             saddleGroup.add(metalR);
 
@@ -20611,40 +22851,59 @@ export function initNeonBruiser(): Cleanup {
             });
         }
 
+        let sharedVillagerGeos = null;
+        function getVillagerGeos() {
+            if (!sharedVillagerGeos) {
+                sharedVillagerGeos = {
+                    torsoGeo: new THREE.CylinderGeometry(0.35, 0.3, 1.2, 10),
+                    headGeo: new THREE.SphereGeometry(0.26, 12, 12),
+                    noseGeo: new THREE.BoxGeometry(0.06, 0.14, 0.1),
+                    eyeGeo: new THREE.BoxGeometry(0.05, 0.05, 0.03),
+                    pupilGeo: new THREE.BoxGeometry(0.025, 0.025, 0.01),
+                    unibrowGeo: new THREE.BoxGeometry(0.2, 0.03, 0.03),
+                    legGeo: new THREE.BoxGeometry(0.13, 0.75, 0.13),
+                    shoeGeo: new THREE.BoxGeometry(0.15, 0.1, 0.18),
+                    armsGeo: new THREE.BoxGeometry(0.6, 0.18, 0.22),
+                    darkMat: new THREE.MeshBasicMaterial({ color: 0x111111 }),
+                    eyeWhiteMat: new THREE.MeshBasicMaterial({ color: 0xffffff }),
+                    shoesMat: new THREE.MeshStandardMaterial({ color: 0x1a202c })
+                };
+            }
+            return sharedVillagerGeos;
+        }
+
         function createVillagerMesh() {
             const group = new THREE.Group();
+            const vg = getVillagerGeos();
             
             const robeColors = [0x8a5a3c, 0x4a6b5d, 0x3b5e8c, 0x8c7d3b];
             const chosenColor = robeColors[Math.floor(Math.random() * robeColors.length)];
             
             const skinMat = new THREE.MeshStandardMaterial({ color: 0xffdbac, roughness: 0.8 });
             const robeMat = new THREE.MeshStandardMaterial({ color: chosenColor, roughness: 0.8 });
-            const darkMat = new THREE.MeshBasicMaterial({ color: 0x111111 });
-            const eyeWhiteMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
-            const shoesMat = new THREE.MeshStandardMaterial({ color: 0x1a202c });
 
             // Torso (index 0)
-            const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.3, 1.2, 10), robeMat);
+            const torso = new THREE.Mesh(vg.torsoGeo, robeMat);
             torso.position.y = 1.0;
             torso.castShadow = true;
             group.add(torso);
 
             // Head (index 1)
-            const head = new THREE.Mesh(new THREE.SphereGeometry(0.26, 12, 12), skinMat);
+            const head = new THREE.Mesh(vg.headGeo, skinMat);
             head.position.y = 1.75;
             head.castShadow = true;
             group.add(head);
 
             // Large Prominent Nose (Villager characteristic)
-            const nose = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.14, 0.1), skinMat);
+            const nose = new THREE.Mesh(vg.noseGeo, skinMat);
             nose.position.set(0, -0.04, 0.26);
             head.add(nose);
 
             // Eyes & Unibrow
-            const eyeL = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 0.03), eyeWhiteMat);
+            const eyeL = new THREE.Mesh(vg.eyeGeo, vg.eyeWhiteMat);
             eyeL.position.set(-0.07, 0.05, 0.22);
             head.add(eyeL);
-            const pupilL = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.025, 0.01), darkMat);
+            const pupilL = new THREE.Mesh(vg.pupilGeo, vg.darkMat);
             pupilL.position.set(0, 0, 0.015);
             eyeL.add(pupilL);
 
@@ -20652,22 +22911,22 @@ export function initNeonBruiser(): Cleanup {
             eyeR.position.x = 0.07;
             head.add(eyeR);
 
-            const unibrow = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.03, 0.03), darkMat);
+            const unibrow = new THREE.Mesh(vg.unibrowGeo, vg.darkMat);
             unibrow.position.set(0, 0.1, 0.23);
             head.add(unibrow);
 
             // Left Leg (index 2)
-            const legL = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.75, 0.13), robeMat);
+            const legL = new THREE.Mesh(vg.legGeo, robeMat);
             legL.position.set(-0.18, 0.38, 0);
             legL.castShadow = true;
             group.add(legL);
 
-            const shoeL = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.1, 0.18), shoesMat);
+            const shoeL = new THREE.Mesh(vg.shoeGeo, vg.shoesMat);
             shoeL.position.set(0, -0.38, 0.02);
             legL.add(shoeL);
 
             // Right Leg (index 3)
-            const legR = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.75, 0.13), robeMat);
+            const legR = new THREE.Mesh(vg.legGeo, robeMat);
             legR.position.set(0.18, 0.38, 0);
             legR.castShadow = true;
             group.add(legR);
@@ -20676,7 +22935,7 @@ export function initNeonBruiser(): Cleanup {
             legR.add(shoeR);
 
             // Folded Arms box in front of chest (index 4)
-            const foldedArms = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.18, 0.22), robeMat);
+            const foldedArms = new THREE.Mesh(vg.armsGeo, robeMat);
             foldedArms.position.set(0, 1.15, 0.24);
             foldedArms.castShadow = true;
             group.add(foldedArms);
@@ -20727,6 +22986,9 @@ export function initNeonBruiser(): Cleanup {
             villagers.length = 0;
         }
 
+        const tempBeeTargetPos = new THREE.Vector3();
+        const tempBeeDir = new THREE.Vector3();
+
         function updateBees(delta) {
             if (!isHost || !gameActive) return;
             
@@ -20771,7 +23033,7 @@ export function initNeonBruiser(): Cleanup {
                     b.mesh.children[2].rotation.z = -Math.sin(now * 0.08) * 0.6;
                 }
                 
-                let targetPos = new THREE.Vector3();
+                const targetPos = tempBeeTargetPos;
                 let speed = 4.0;
                 
                 if (beesAngryAt) {
@@ -20794,7 +23056,7 @@ export function initNeonBruiser(): Cleanup {
                     if (b.pos.distanceTo(targetPos) > 0.01) {
                         b.mesh.lookAt(targetPos);
                     }
-                    const dir = new THREE.Vector3().subVectors(targetPos, b.pos).normalize();
+                    const dir = tempBeeDir.subVectors(targetPos, b.pos).normalize();
                     b.pos.addScaledVector(dir, speed * delta);
                     b.mesh.position.copy(b.pos);
                     
@@ -20802,7 +23064,9 @@ export function initNeonBruiser(): Cleanup {
                     if (dist < 1.2 && (!b.lastAttackTime || now - b.lastAttackTime > 1200)) {
                         b.lastAttackTime = now;
                         if (beesAngryAt === 'host') {
-                            takeDamage(isJoseph ? 15 : 4, dir.x * 2.0, dir.z * 2.0, "Stung to death by Bees!");
+                            if (!isPlayerTallerThanCreature(b.mesh, 0.6)) {
+                                takeDamage(isJoseph ? 15 : 4, dir.x * 2.0, dir.z * 2.0, "Stung to death by Bees!");
+                            }
                         } else {
                             sendNetworkMessage({
                                 type: 'bee-hit',
@@ -20831,7 +23095,7 @@ export function initNeonBruiser(): Cleanup {
                             if (b.pos.distanceTo(targetPos) > 0.01) {
                                 b.mesh.lookAt(targetPos);
                             }
-                            const dir = new THREE.Vector3().subVectors(targetPos, b.pos).normalize();
+                            const dir = tempBeeDir.subVectors(targetPos, b.pos).normalize();
                             b.pos.addScaledVector(dir, 2.5 * delta);
                             b.mesh.position.copy(b.pos);
                         }
@@ -20856,7 +23120,7 @@ export function initNeonBruiser(): Cleanup {
                                     b.state = 'return';
                                 }
                             } else {
-                                const dir = new THREE.Vector3().subVectors(targetPos, b.pos).normalize();
+                                const dir = tempBeeDir.subVectors(targetPos, b.pos).normalize();
                                 b.pos.addScaledVector(dir, speed * delta);
                                 b.mesh.position.copy(b.pos);
                             }
@@ -20872,7 +23136,7 @@ export function initNeonBruiser(): Cleanup {
                             b.nectar = 0;
                             b.state = 'wander';
                         } else {
-                            const dir = new THREE.Vector3().subVectors(targetPos, b.pos).normalize();
+                            const dir = tempBeeDir.subVectors(targetPos, b.pos).normalize();
                             b.pos.addScaledVector(dir, speed * delta);
                             b.mesh.position.copy(b.pos);
                         }
@@ -20880,9 +23144,16 @@ export function initNeonBruiser(): Cleanup {
                 }
             }
             
-            // Handle beehive respawns
-            beehives.forEach(h => {
-                const count = bees.filter(b => b.hp > 0 && b.home.distanceTo(new THREE.Vector3(h.x, h.y, h.z)) < 0.1).length;
+            // Handle beehive respawns without allocating Vector3 per hive per frame
+            for (let i = 0; i < beehives.length; i++) {
+                const h = beehives[i];
+                let count = 0;
+                for (let j = 0; j < bees.length; j++) {
+                    const b = bees[j];
+                    if (b.hp > 0 && Math.abs(b.home.x - h.x) < 0.1 && Math.abs(b.home.z - h.z) < 0.1) {
+                        count++;
+                    }
+                }
                 if (count < 5) {
                     if (h.respawnTimer === undefined) h.respawnTimer = 0;
                     h.respawnTimer += delta;
@@ -20893,9 +23164,10 @@ export function initNeonBruiser(): Cleanup {
                 } else {
                     h.respawnTimer = 0;
                 }
-            });
+            }
             
-            if (now - lastBeeSyncTime > 66) {
+            if (isConnected && now - lastBeeSyncTime > 66) {
+                lastBeeSyncTime = now;
                 const syncData = bees.map(b => ({
                     id: b.id,
                     x: b.pos.x,
@@ -20930,6 +23202,7 @@ export function initNeonBruiser(): Cleanup {
                 if (v.kx || v.kz) {
                     v.mesh.position.x += v.kx * delta;
                     v.mesh.position.z += v.kz * delta;
+                    resolveCreatureCollision(v.mesh.position, 0.4);
                     v.mesh.position.y = getTerrainHeight(v.mesh.position.x, v.mesh.position.z, v.inCave);
                     
                     v.kx -= v.kx * 4.5 * delta;
@@ -20952,6 +23225,7 @@ export function initNeonBruiser(): Cleanup {
                         const vz = (dz / dist) * speed;
                         v.mesh.position.x += vx * delta;
                         v.mesh.position.z += vz * delta;
+                        resolveCreatureCollision(v.mesh.position, 0.4);
                         v.mesh.position.y = getTerrainHeight(v.mesh.position.x, v.mesh.position.z, v.inCave);
                         
                         v.mesh.rotation.y = Math.atan2(dx, dz);
@@ -20980,6 +23254,7 @@ export function initNeonBruiser(): Cleanup {
                     const angle = Math.atan2(v.mesh.position.z - vcz, v.mesh.position.x - vcx);
                     v.mesh.position.x = vcx + Math.cos(angle) * 45;
                     v.mesh.position.z = vcz + Math.sin(angle) * 45;
+                    resolveCreatureCollision(v.mesh.position, 0.4);
                     v.mesh.position.y = getTerrainHeight(v.mesh.position.x, v.mesh.position.z, v.inCave);
                     distToCenter = 45;
                     
@@ -21009,6 +23284,7 @@ export function initNeonBruiser(): Cleanup {
                     const vz = (dz / dist) * v.speed;
                     v.mesh.position.x += vx * delta;
                     v.mesh.position.z += vz * delta;
+                    resolveCreatureCollision(v.mesh.position, 0.4);
                     v.mesh.position.y = getTerrainHeight(v.mesh.position.x, v.mesh.position.z, v.inCave);
                     
                     const angle = Math.atan2(dx, dz);
@@ -21306,7 +23582,9 @@ export function initNeonBruiser(): Cleanup {
                             const force = 6.0;
                             const kxNorm = dist > 0 ? (dx / dist) * force : 0;
                             const kzNorm = dist > 0 ? (dz / dist) * force : 0;
-                            takeDamage(15, kxNorm, kzNorm, `Killed by ${a.type.charAt(0).toUpperCase() + a.type.slice(1)}!`);
+                            if (!isPlayerTallerThanCreature(a.mesh, a.type === 'cow' ? 1.5 : 1.2)) {
+                                takeDamage(15, kxNorm, kzNorm, `Killed by ${a.type.charAt(0).toUpperCase() + a.type.slice(1)}!`);
+                            }
                         }
                         
                         a.x = a.mesh.position.x;
@@ -21385,45 +23663,59 @@ export function initNeonBruiser(): Cleanup {
             obtainedItems.add(type);
             const tool = isTool(type);
             
+            let success = false;
             if (!tool) {
                 for (let i = 0; i < 9; i++) {
                     if (hotbarItems[i] === type && hotbarCounts[i] < 64) {
                         hotbarCounts[i]++;
-                        return true;
+                        success = true;
+                        break;
                     }
                 }
                 
+                if (!success) {
+                    for (let i = 0; i < 27; i++) {
+                        if (inventoryItems[i] === type && inventoryCounts[i] < 64) {
+                            inventoryCounts[i]++;
+                            success = true;
+                            break;
+                        }
+                    }
+                }
+            }
+            
+            if (!success) {
+                for (let i = 0; i < 9; i++) {
+                    if (hotbarItems[i] === null) {
+                        hotbarItems[i] = type;
+                        hotbarCounts[i] = 1;
+                        if (tool) {
+                            hotbarDurability[i] = durability !== null ? durability : getMaxDurability(type);
+                        }
+                        success = true;
+                        break;
+                    }
+                }
+            }
+            
+            if (!success) {
                 for (let i = 0; i < 27; i++) {
-                    if (inventoryItems[i] === type && inventoryCounts[i] < 64) {
-                        inventoryCounts[i]++;
-                        return true;
+                    if (inventoryItems[i] === null) {
+                        inventoryItems[i] = type;
+                        inventoryCounts[i] = 1;
+                        if (tool) {
+                            inventoryDurability[i] = durability !== null ? durability : getMaxDurability(type);
+                        }
+                        success = true;
+                        break;
                     }
                 }
             }
             
-            for (let i = 0; i < 9; i++) {
-                if (hotbarItems[i] === null) {
-                    hotbarItems[i] = type;
-                    hotbarCounts[i] = 1;
-                    if (tool) {
-                        hotbarDurability[i] = durability !== null ? durability : getMaxDurability(type);
-                    }
-                    return true;
-                }
+            if (success) {
+                autoConsolidateInventory();
             }
-            
-            for (let i = 0; i < 27; i++) {
-                if (inventoryItems[i] === null) {
-                    inventoryItems[i] = type;
-                    inventoryCounts[i] = 1;
-                    if (tool) {
-                        inventoryDurability[i] = durability !== null ? durability : getMaxDurability(type);
-                    }
-                    return true;
-                }
-            }
-            
-            return false;
+            return success;
         }
 
         function updateDroppedFoods(delta) {
@@ -22623,7 +24915,7 @@ export function initNeonBruiser(): Cleanup {
             if (obj.type === 'crafting_bench') {
                 w = 1.6; h = 1.0; d = 0.7;
             } else if (obj.type === 'door') {
-                w = 0.8; h = 1.8; d = 0.1;
+                w = 1.2; h = 2.2; d = 0.1;
             } else if (obj.type === 'stone_slab') {
                 w = 0.9; h = 0.45; d = 0.9;
             } else if (obj.type === 'bed') {
@@ -23572,6 +25864,8 @@ export function initNeonBruiser(): Cleanup {
             set gameActive(v) { gameActive = v; },
             get isLocked() { return isLocked; },
             set isLocked(v) { isLocked = v; },
+            get justExitedPointerLock() { return justExitedPointerLock; },
+            set justExitedPointerLock(v) { justExitedPointerLock = v; },
             get zombies() { return zombies; },
             get villagers() { return villagers; },
             get placedObjects() { return placedObjects; },
@@ -23582,6 +25876,9 @@ export function initNeonBruiser(): Cleanup {
             get isGrounded() { return isGrounded; },
             set isGrounded(v) { isGrounded = v; },
             get camera() { return camera; },
+            get crystalLeviathans() { return crystalLeviathans; },
+            get FLOATING_ISLANDS() { return FLOATING_ISLANDS; },
+            get CRYSTAL_ISLANDS() { return CRYSTAL_ISLANDS; },
             triggerHouseMimicsAggro,
 
             // Internal functions
@@ -23592,6 +25889,8 @@ export function initNeonBruiser(): Cleanup {
             sendChatMessage,
             countItem,
             addFoodToInventory,
+            autoConsolidateInventory,
+            updateInventoryUI,
             isRecipeUnlocked,
             RECIPES,
             getTerrainHeight,
@@ -23600,9 +25899,16 @@ export function initNeonBruiser(): Cleanup {
             saveWorldsList,
             triggerNightCommand,
             triggerDayCommand,
+            triggerKillCrystalLeviathansCommand,
+            updateCrystalLeviathans,
+            dropPlayerAndCry,
+            checkHit,
             handleNetworkMessage,
             updateZombies,
             clearZombies,
+            isPlayerTallerThanCreature,
+            triggerLeviathanHealingSignal,
+            updateHealingSignals
         };
     }
 
@@ -23610,10 +25916,32 @@ export function initNeonBruiser(): Cleanup {
     initPeer();
 
     return () => {
+        isInstanceDestroyed = true;
+        if (animationFrameId !== null) {
+            cancelAnimationFrame(animationFrameId);
+            animationFrameId = null;
+        }
+        if (previewAnimationId) {
+            cancelAnimationFrame(previewAnimationId);
+            previewAnimationId = null;
+        }
+
         window.removeEventListener('blur', handleBlur);
         document.removeEventListener('visibilitychange', handleVisibilityChange);
         window.removeEventListener('pagehide', handleUnload);
         window.removeEventListener('beforeunload', handleUnload);
+        window.removeEventListener('keydown', onKeyDown);
+        window.removeEventListener('keyup', onKeyUp);
+        window.removeEventListener('resize', onWindowResize);
+        window.removeEventListener('mousedown', onWindowMouseDown);
+        window.removeEventListener('mouseup', onWindowMouseUp);
+        window.removeEventListener('contextmenu', onWindowContextMenu);
+        if (onWheelScroll) window.removeEventListener('wheel', onWheelScroll);
+        if (onMapMouseMove) window.removeEventListener('mousemove', onMapMouseMove);
+        if (onMapMouseUp) window.removeEventListener('mouseup', onMapMouseUp);
+        if (onPointerLockChange) document.removeEventListener('pointerlockchange', onPointerLockChange);
+        if (onDocumentMouseMove) document.removeEventListener('mousemove', onDocumentMouseMove);
+        if (onBodyClick && document.body) document.body.removeEventListener('click', onBodyClick);
 
         if (peer) {
             try {
@@ -23621,6 +25949,10 @@ export function initNeonBruiser(): Cleanup {
             } catch (e) {}
         }
         if (reconnectInterval) clearInterval(reconnectInterval);
+        if (justExitedPointerLockTimeout) {
+            clearTimeout(justExitedPointerLockTimeout);
+            justExitedPointerLockTimeout = null;
+        }
         delete window.toggleInventoryOverlay;
         delete window.onInventorySlotClick;
         delete window.onArmorSlotClick;

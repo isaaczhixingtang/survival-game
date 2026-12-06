@@ -199,6 +199,28 @@ describe('Survivalism Game Tests', () => {
       expect(api.currentWorldName).toBe('My Voxel Haven');
       expect(api.myHealth).toBe(100);
     });
+
+    it('should start game directly when clicking enter game button on title screen', () => {
+      const btnEnterGame = document.getElementById('btn-enter-game');
+      expect(btnEnterGame).toBeDefined();
+      
+      btnEnterGame?.click();
+
+      expect(api.gameActive).toBe(true);
+      const hud = document.getElementById('hud');
+      expect(hud?.style.display).toBe('flex');
+    });
+
+    it('should start game directly when clicking quick play button on lobby screen', () => {
+      const btnQuickPlay = document.getElementById('btn-quick-play');
+      expect(btnQuickPlay).toBeDefined();
+      
+      btnQuickPlay?.click();
+
+      expect(api.gameActive).toBe(true);
+      const hud = document.getElementById('hud');
+      expect(hud?.style.display).toBe('flex');
+    });
   });
 
   // ----------------------------------------------------
@@ -325,6 +347,33 @@ describe('Survivalism Game Tests', () => {
       expect(chatLog?.innerHTML).toContain('Teleported to cherry');
     });
 
+    it('should allow teleportation to floating islands and obsidian ring', () => {
+      api.startNewWorld();
+      api.cheatsEnabled = true;
+
+      const chatInput = document.getElementById('chat-input') as HTMLInputElement;
+
+      // Teleport to floating islands (above main spawn)
+      chatInput.value = '/tp floating';
+      api.sendChatMessage();
+      expect(api.camera.position.x).toBe(0);
+      expect(api.camera.position.y).toBeCloseTo(502.6, 1);
+      expect(api.camera.position.z).toBe(0);
+
+      // Teleporting back to forest from floating islands should place player on ground forest level (y < 10)
+      chatInput.value = '/tp forest';
+      api.sendChatMessage();
+      expect(api.camera.position.x).toBe(0);
+      expect(api.camera.position.z).toBe(0);
+      expect(api.camera.position.y).toBeLessThan(20);
+
+      // Support custom coordinates teleporting
+      chatInput.value = '/tp -50 40';
+      api.sendChatMessage();
+      expect(api.camera.position.x).toBe(-50);
+      expect(api.camera.position.z).toBe(40);
+    });
+
     it('should block teleportation and night commands when cheats are disabled', () => {
       api.startNewWorld();
       api.cheatsEnabled = false;
@@ -356,6 +405,64 @@ describe('Survivalism Game Tests', () => {
       
       api.myAppearance.name = 'Alex';
       expect((api.myAppearance.name || '').toLowerCase().includes('joseph')).toBe(false);
+    });
+  });
+
+  // ----------------------------------------------------
+  // Feature Group 6.5: isaacT Mob Zero Damage Mechanic
+  // ----------------------------------------------------
+  describe('isaacT Mob Zero Damage Mechanic', () => {
+    it('should deal 0 damage from mobs when player name is isaacT or contains isaacT', () => {
+      api.startNewWorld();
+      api.myAppearance.name = 'isaacT';
+
+      expect(api.myHealth).toBe(100);
+      
+      // Zombie damage
+      api.takeDamage(20, 0, 0, 'Killed by Zombie!');
+      expect(api.myHealth).toBe(100);
+
+      // Skeleton damage
+      api.takeDamage(15, 0, 0, 'Shot by Skeleton!');
+      expect(api.myHealth).toBe(100);
+
+      // Bee damage
+      api.takeDamage(10, 0, 0, 'Stung to death by Bees!');
+      expect(api.myHealth).toBe(100);
+
+      // Obsidian Tentacle damage
+      api.takeDamage(30, 0, 0, 'Whacked into oblivion by an Obsidian Tentacle!');
+      expect(api.myHealth).toBe(100);
+
+      // Name containing isaacT
+      api.myAppearance.name = 'Super_isaacT_Player';
+      api.takeDamage(50, 0, 0, 'Killed by Zombie!');
+      expect(api.myHealth).toBe(100);
+    });
+
+    it('should still take damage from non-mob sources even when name contains isaacT', () => {
+      api.startNewWorld();
+      api.myAppearance.name = 'isaacT';
+
+      // Fall damage
+      api.takeDamage(20, 0, 0, 'Fell from a high place');
+      expect(api.myHealth).toBe(80);
+
+      // Opponent (PVP) damage
+      api.takeDamage(30, 0, 0, 'Killed by Opponent!');
+      expect(api.myHealth).toBe(50);
+
+      // Devoured by Crystal Leviathan
+      api.takeDamage(50, 0, 0, 'Devoured by Crystal Leviathan!');
+      expect(api.myHealth).toBe(0);
+    });
+
+    it('should take mob damage normally when name does not contain isaacT', () => {
+      api.startNewWorld();
+      api.myAppearance.name = 'Steve';
+
+      api.takeDamage(20, 0, 0, 'Killed by Zombie!');
+      expect(api.myHealth).toBeLessThan(100);
     });
   });
 
@@ -728,5 +835,204 @@ describe('Survivalism Game Tests', () => {
         expect(stopZ1).toBe(stopZ2);
       });
     });
+
+    describe('Crystal Leviathans', () => {
+      it('should spawn 3 Crystal Leviathans with 200 health in Floating Islands', () => {
+        api.startNewWorld();
+        const leviathans = api.crystalLeviathans;
+        expect(leviathans.length).toBe(3);
+        leviathans.forEach((lev: any) => {
+          expect(lev.hp).toBe(200);
+          expect(lev.maxHp).toBe(200);
+          expect(lev.mesh).toBeDefined();
+          expect(lev.tentacles.length).toBe(5);
+        });
+      });
+
+      it('should kill all Crystal Leviathans when /kill crystal is typed and keep meshes', () => {
+        api.startNewWorld();
+        api.cheatsEnabled = true;
+        expect(api.crystalLeviathans.length).toBe(3);
+
+        const chatInput = document.getElementById('chat-input') as HTMLInputElement;
+        chatInput.value = '/kill crystal';
+        api.sendChatMessage();
+
+        api.crystalLeviathans.forEach((lev: any) => {
+          expect(lev.hp).toBe(0);
+          expect(['falling', 'crashed', 'dead']).toContain(lev.state);
+          expect(lev.mesh).toBeDefined();
+        });
+      });
+
+      it('should stretch tentacles forward slowly and allow player to hit tentacle to break grab', () => {
+        api.startNewWorld();
+        api.myAppearance.name = 'isaacT';
+        const leviathan = api.crystalLeviathans[0];
+        expect(leviathan).toBeDefined();
+
+        // Simulate stretching attack state - requires 1.2s to finish stretch
+        leviathan.state = 'stretching';
+        leviathan.stateTimer = 0.5;
+        api.updateCrystalLeviathans(0.1);
+        expect(leviathan.state).toBe('stretching'); // Still stretching slowly
+
+        leviathan.stateTimer = 1.3;
+        api.updateCrystalLeviathans(0.1);
+        expect(leviathan.state).toBe('gripping');
+
+        // When player strikes tentacle while in gripping state, it should drop player & play eerie cry
+        const initialHp = leviathan.hp;
+        api.checkHit(3.5, 25, 5);
+
+        expect(leviathan.hp).toBeLessThan(initialHp);
+        expect(leviathan.state).toBe('recoiling');
+        expect(leviathan.recoilTimer).toBeGreaterThan(0);
+
+        // Simulate eating state which still deals damage if not interrupted
+        leviathan.state = 'eating';
+        api.updateCrystalLeviathans(0.1);
+        expect(api.myHealth).toBe(0);
+      });
+
+      it('should lock grab altitude and not rise up when grabbing player', () => {
+        api.startNewWorld();
+        const leviathan = api.crystalLeviathans[0];
+        leviathan.grabAltitude = 120.0;
+        leviathan.pos.y = 120.0;
+        leviathan.state = 'gripping';
+        leviathan.stateTimer = 0.2;
+
+        // Move player Y higher to simulate being pulled upward towards mouth
+        api.camera.position.set(leviathan.pos.x, 150.0, leviathan.pos.z + 10.0);
+        api.updateCrystalLeviathans(0.1);
+
+        // Leviathan Y should stay near locked altitude (120 + bob) and not rise up with player Y
+        expect(leviathan.pos.y).toBeLessThan(125.0);
+      });
+
+      it('should consolidate duplicate stackable inventory items so each occupies one slot', () => {
+        api.startNewWorld();
+        // Clear hotbar and inventory for controlled testing
+        for (let i = 0; i < 9; i++) api.hotbarItems[i] = null;
+        for (let i = 0; i < 27; i++) api.inventoryItems[i] = null;
+
+        api.inventoryItems[0] = 'log';
+        api.inventoryCounts[0] = 5;
+        api.inventoryItems[3] = 'log';
+        api.inventoryCounts[3] = 10;
+
+        api.autoConsolidateInventory();
+
+        // All wood logs should be consolidated into slot 0
+        const allLogSlots = [...api.hotbarItems, ...api.inventoryItems].filter((item: string | null) => item === 'log');
+        expect(allLogSlots.length).toBe(1);
+        expect(api.inventoryCounts[0]).toBe(15);
+        expect(api.inventoryItems[3]).toBeNull();
+      });
+
+      it('should expand floating islands to 13 and crystal islands to 15', () => {
+        api.startNewWorld();
+        expect(api.FLOATING_ISLANDS.length).toBe(13);
+        expect(api.CRYSTAL_ISLANDS.length).toBe(15);
+      });
+
+      it('should prevent ground creatures from dealing damage when player is taller than them', () => {
+        api.startNewWorld();
+        const initialHealth = api.myHealth;
+        // Position camera high above ground creature (height > creature height)
+        api.camera.position.set(0, 10.0, 0);
+        const zombieMesh = { position: new THREE.Vector3(0, 0, 0) };
+        const isTaller = api.isPlayerTallerThanCreature(zombieMesh, 2.0);
+        expect(isTaller).toBe(true);
+      });
+
+      it('should trigger healing particle signals and recovery when Crystal Leviathan is hit', () => {
+        api.startNewWorld();
+        const lev = api.crystalLeviathans[0];
+        lev.hp = 100;
+        const initialHp = lev.hp;
+
+        api.triggerLeviathanHealingSignal(lev, lev.pos);
+        expect(lev.hitCount).toBe(1);
+
+        // Advance healing signals animation frames for green particle travel and red particle return
+        api.updateHealingSignals(150.0);
+        api.updateHealingSignals(150.0);
+
+        // After red particles touch lev, lev should flash green and receive +20 HP
+        expect(lev.hp).toBeGreaterThan(initialHp);
+      });
+    });
+
+    describe('Pause Menu & Save & Quit (ESC Key)', () => {
+      it('should open save and quit menu when pressing ESC 2 times from active gameplay', () => {
+        api.startNewWorld();
+        expect(api.gameActive).toBe(true);
+
+        const pauseMenu = document.getElementById('pause-menu') as HTMLElement;
+        const prompt = document.getElementById('click-lock-prompt') as HTMLElement;
+        const btnSaveQuit = document.getElementById('btn-save-quit') as HTMLButtonElement;
+
+        expect(pauseMenu).toBeDefined();
+        expect(btnSaveQuit).toBeDefined();
+        expect(pauseMenu.style.display).toBe('none');
+
+        // Simulate pointer lock active
+        Object.defineProperty(document, 'pointerLockElement', { value: document.body, configurable: true });
+        document.dispatchEvent(new Event('pointerlockchange'));
+        expect(api.isLocked).toBe(true);
+        expect(pauseMenu.style.display).toBe('none');
+
+        // 1st ESC: Pointer lock is exited by browser
+        Object.defineProperty(document, 'pointerLockElement', { value: null, configurable: true });
+        document.dispatchEvent(new Event('pointerlockchange'));
+        expect(api.isLocked).toBe(false);
+        expect(api.justExitedPointerLock).toBe(true);
+        expect(prompt.style.display).toBe('block');
+
+        // 1st ESC keyup is fired
+        window.dispatchEvent(new KeyboardEvent('keyup', { key: 'Escape', code: 'Escape' }));
+        // Should consume the first ESC without opening pause menu
+        expect(pauseMenu.style.display).toBe('none');
+        expect(api.justExitedPointerLock).toBe(false);
+
+        // 2nd ESC: Key is pressed and released
+        window.dispatchEvent(new KeyboardEvent('keyup', { key: 'Escape', code: 'Escape' }));
+        // Now pause menu should be open and prompt hidden
+        expect(pauseMenu.style.display).toBe('flex');
+        expect(prompt.style.display).toBe('none');
+        expect(btnSaveQuit.textContent).toContain('Save & Quit');
+      });
+
+      it('should save world and return to lobby when clicking Save & Quit button', () => {
+        api.startNewWorld();
+        const pauseMenu = document.getElementById('pause-menu') as HTMLElement;
+        const lobby = document.getElementById('lobby') as HTMLElement;
+        const btnSaveQuit = document.getElementById('btn-save-quit') as HTMLButtonElement;
+
+        // Open pause menu
+        pauseMenu.style.display = 'flex';
+
+        btnSaveQuit.click();
+
+        expect(api.gameActive).toBe(false);
+        expect(pauseMenu.style.display).toBe('none');
+        expect(lobby.style.display).toBe('flex');
+      });
+
+      it('should resume game when pressing ESC a 3rd time while pause menu is open', () => {
+        api.startNewWorld();
+        const pauseMenu = document.getElementById('pause-menu') as HTMLElement;
+
+        // Open pause menu
+        pauseMenu.style.display = 'flex';
+
+        // 3rd ESC to resume
+        window.dispatchEvent(new KeyboardEvent('keyup', { key: 'Escape', code: 'Escape' }));
+        expect(pauseMenu.style.display).toBe('none');
+      });
+    });
   });
 });
+

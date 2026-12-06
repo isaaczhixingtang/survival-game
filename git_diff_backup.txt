@@ -1,0 +1,157 @@
+Created At: 2026-07-20T10:54:50Z
+Completed At: 2026-07-20T10:54:51Z
+
+				The command completed successfully.
+				Output:
+				<truncated 1 lines>
+                             
+-                            if (z.levelY !== undefined && z.levelY > strongholdBaseY + 1.0) {
+-                                z.mesh.position.x = Math.max(513.5, Math.min(526.5, z.mesh.position.x));
+-                                z.mesh.position.z = Math.max(923.5, Math.min(936.5, z.mesh.position.z));
+-                            }
++                            constrainGuardPosition(z);
+                         }
+                     } else {
+                         // No target, stand idle
+@@ -19577,8 +21497,32 @@ export function initNeonBruiser(): Cleanup {
+             
+             z.mesh.userData.isWalking = isWalking;
+             
+-            // Set Y position based on platform height
+-            z.mesh.position.y = (z.levelY !== undefined ? z.levelY : getTerrainHeight(z.mesh.position.x, z.mesh.position.z, z.inCave));
++            // Set Y position based on platform height or climb state
++            if (isClimbingLadder && lx !== null && lz !== null) {
++                z.mesh.position.x = lx;
++                z.mesh.position.z = lz;
++                z.mesh.position.y += climbDirection * 3.0 * delta;
++                z.levelY = z.mesh.position.y;
++                
++                const currentLevel = getStrongholdLevel(z.mesh.position.y, baseY);
++                const targetYVal = targetType === 'host' ? camera.position.y - 1.6 : opponentGroup.position.y;
++                const destLevel = getStrongholdLevel(targetYVal, baseY);
++                
++                if (currentLevel === destLevel) {
++                    let destY;
++                    if (destLevel === 0) destY = baseY;
++                    else if (destLevel === 1) destY = baseY + 4.0;
++                    else if (destLevel === 2) destY = baseY + 8.0;
++                    else destY = baseY + 12.0;
++                    
++                    z.mesh.position.y = destY;
++                    z.levelY = destLevel === 0 ? undefined : destY;
++                    isClimbingLadder = false;
++                }
++                isWalking = true;
++            } else {
++                z.mesh.position.y = (z.levelY !== undefined ? z.levelY : getTerrainHeight(z.mesh.position.x, z.mesh.position.z, z.inCave));
++            }
+             
+             animateStrongholdGuardMesh(z.mesh, z.state, z.attackAnimProgress || 0, delta, now);
+         }
+@@ -19979,6 +21923,9 @@ export function initNeonBruiser(): Cleanup {
+                         z.mesh.children[3].rotation.x = angle;
+                     }
+                 }
++
++                resolveCreatureCollision(z.mesh.position, 0.4);
++                z.mesh.position.y = getTerrainHeight(z.mesh.position.x, z.mesh.position.z, z.inCave);
+             }
+             
+             if (now - lastZombieSyncTime > 66) {
+@@ -20930,6 +22877,7 @@ export function initNeonBruiser(): Cleanup {
+                 if (v.kx || v.kz) {
+                     v.mesh.position.x += v.kx * delta;
+                     v.mesh.position.z += v.kz * delta;
++                    resolveCreatureCollision(v.mesh.position, 0.4);
+                     v.mesh.position.y = getTerrainHeight(v.mesh.position.x, v.mesh.position.z, v.inCave);
+                     
+                     v.kx -= v.kx * 4.5 * delta;
+@@ -20952,6 +22900,7 @@ export function initNeonBruiser(): Cleanup {
+                         const vz = (dz / dist) * speed;
+                         v.mesh.position.x += vx * delta;
+                         v.mesh.position.z += vz * delta;
++                        resolveCreatureCollision(v.mesh.position, 0.4);
+                         v.mesh.position.y = getTerrainHeight(v.mesh.position.x, v.mesh.position.z, v.inCave);
+                         
+                         v.mesh.rotation.y = Math.atan2(dx, dz);
+@@ -20980,6 +22929,7 @@ export function initNeonBruiser(): Cleanup {
+                     const angle = Math.atan2(v.mesh.position.z - vcz, v.mesh.position.x - vcx);
+                     v.mesh.position.x = vcx + Math.cos(angle) * 45;
+                     v.mesh.position.z = vcz + Math.sin(angle) * 45;
++                    resolveCreatureCollision(v.mesh.position, 0.4);
+                     v.mesh.position.y = getTerrainHeight(v.mesh.position.x, v.mesh.position.z, v.inCave);
+                     distToCenter = 45;
+                     
+@@ -21009,6 +22959,7 @@ export function initNeonBruiser(): Cleanup {
+                     const vz = (dz / dist) * v.speed;
+                     v.mesh.position.x += vx * delta;
+                     v.mesh.position.z += vz * delta;
++                    resolveCreatureCollision(v.mesh.position, 0.4);
+                     v.mesh.position.y = getTerrainHeight(v.mesh.position.x, v.mesh.position.z, v.inCave);
+                     
+                     const angle = Math.atan2(dx, dz);
+@@ -21258,7 +23209,7 @@ export function initNeonBruiser(): Cleanup {
+                         }
+                     }
+                     
+-                    // Snap Y to terrain height
++                    resolveCreatureCollision(a.mesh.position, 0.45);
+                     a.mesh.position.y = getTerrainHeight(a.mesh.position.x, a.mesh.position.z);
+                     
+                     a.x = a.mesh.position.x;
+@@ -21290,6 +23241,7 @@ export function initNeonBruiser(): Cleanup {
+                         const vz = (dz / dist) * animalSpeed;
+                         a.mesh.position.x += vx * delta;
+                         a.mesh.position.z += vz * delta;
++                        resolveCreatureCollision(a.mesh.position, 0.45);
+                         a.mesh.position.y = getTerrainHeight(a.mesh.position.x, a.mesh.position.z);
+                         
+                         a.mesh.rotation.y = Math.atan2(dx, dz);
+@@ -21320,6 +23272,7 @@ export function initNeonBruiser(): Cleanup {
+                 if (a.kx || a.kz) {
+                     a.mesh.position.x += a.kx * delta;
+                     a.mesh.position.z += a.kz * delta;
++                    resolveCreatureCollision(a.mesh.position, 0.45);
+                     a.mesh.position.y = getTerrainHeight(a.mesh.position.x, a.mesh.position.z);
+                     
+                     a.kx -= a.kx * 4.5 * delta;
+@@ -21366,6 +23319,7 @@ export function initNeonBruiser(): Cleanup {
+                     const vz = (dz / dist) * a.speed;
+                     a.mesh.position.x += vx * delta;
+                     a.mesh.position.z += vz * delta;
++                    resolveCreatureCollision(a.mesh.position, 0.45);
+                     a.mesh.position.y = getTerrainHeight(a.mesh.position.x, a.mesh.position.z);
+                     
+                     const angle = Math.atan2(dx, dz);
+@@ -22251,7 +24205,7 @@ export function initNeonBruiser(): Cleanup {
+ 
+         function isTool(type) {
+             if (!type) return false;
+-            return type.endsWith('_axe') || type.endsWith('_pickaxe') || type.endsWith('_sword') || type.endsWith('_shovel') || type === 'bow' || type === 'flint_and_steel';
++            return type.endsWith('_axe') || type.endsWith('_pickaxe') || type.endsWith('_sword') || type.endsWith('_shovel') || type === 'bow' || type === 'flint_and_steel' || type.endsWith('_shield');
+         }
+ 
+         function getMaxDurability(type) {
+@@ -23581,6 +25535,11 @@ export function initNeonBruiser(): Cleanup {
+             set playerInCave(v) { playerInCave = v; },
+             get isGrounded() { return isGrounded; },
+             set isGrounded(v) { isGrounded = v; },
++            get isCrouched() { return isCrouched; },
++            set isCrouched(v) { isCrouched = v; },
++            get hotbarDurability() { return hotbarDurability; },
++            get armorItems() { return armorItems; },
++            get armorDurability() { return armorDurability; },
+             get camera() { return camera; },
+             triggerHouseMimicsAggro,
+ 
+@@ -23603,6 +25562,9 @@ export function initNeonBruiser(): Cleanup {
+             handleNetworkMessage,
+             updateZombies,
+             clearZombies,
++            get obsidianTraps() { return obsidianTraps; },
++            triggerObsidianTrap,
++            updateObsidianTraps,
+         };
+     }
+ 
+
