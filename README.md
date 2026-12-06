@@ -100,6 +100,7 @@ src/game/neonBruiser.ts             Three.js game engine, networking, input, com
 
 ## Troubleshooting
 
+- Development and production builds use separate output directories (`.next-dev` and `.next`) so a production build does not overwrite a running development server. If generated files become stale or a server reports a missing Next.js chunk, stop all Next.js processes, run `npm run clean`, and restart the server.
 - If mouse look does not work, click inside the game area to request pointer lock.
 - If multiplayer does not connect, try a new room ID, verify both browsers can access the page, and check browser console messages for PeerJS errors.
 - If audio is silent, interact with the page first; browsers usually block Web Audio until a user gesture occurs.
