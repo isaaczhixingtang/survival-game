@@ -23447,7 +23447,7 @@ export function initNeonBruiser(): Cleanup {
             return a;
         }
         function serializeChunkMimics() {
-            return animals.filter(a => a.type === 'chunk_mimic' && !a.isDead).map(a => ({id:a.id, x:a.mesh.position.x, y:a.mesh.position.y, z:a.mesh.position.z, ry:a.mesh.rotation.y, width:a.width, depth:a.depth, color:a.color, food:a.food, tamed:!!a.tamed, owner:a.owner || null, mouthOpen:a.mesh.userData.mouth.visible, walking:!!a.walking, hasSaddle:!!a.hasSaddle, health:a.health}));
+            return animals.filter(a => a.type === 'chunk_mimic' && !a.isDead).map(a => ({id:a.id, x:a.mesh.position.x, y:a.mesh.position.y, z:a.mesh.position.z, ry:a.mesh.rotation.y, width:a.width, depth:a.depth, color:a.color, food:a.food, tamed:!!a.tamed, owner:a.owner || null, mouthOpen:a.mesh.userData.mouth.visible, walking:!!a.walking, fleeing:!!a.fleeing, hasSaddle:!!a.hasSaddle, health:a.health}));
         }
         function restoreChunkMimics(data) {
             for (let i = animals.length - 1; i >= 0; i--) if (animals[i].type === 'chunk_mimic') { scene.remove(animals[i].mesh); animals.splice(i, 1); }
@@ -23481,8 +23481,11 @@ export function initNeonBruiser(): Cleanup {
             const dx = target.x - a.mesh.position.x, dz = target.z - a.mesh.position.z;
             const distance = Math.hypot(dx, dz);
             const attracted = !inCave && held === a.food && distance < 15;
+            if (a.tamed || attracted || inCave) a.fleeing = false;
+            else if (distance < 8) a.fleeing = true;
+            else if (distance >= 19) a.fleeing = false;
             const direction = attracted || a.tamed ? 1 : -1;
-            const moving = !inCave && distance > 0.01 && (attracted ? distance > 2.5 : a.tamed ? distance > 4 && distance < 40 : distance < 8);
+            const moving = !inCave && distance > 0.01 && (attracted ? distance > 2.5 : a.tamed ? distance > 4 && distance < 40 : a.fleeing);
             a.walking = moving;
             a.mesh.userData.mouth.visible = attracted;
             a.mesh.userData.upperJaw.rotation.x = attracted ? -0.22 - Math.sin(now * 0.006) * 0.03 : 0;
