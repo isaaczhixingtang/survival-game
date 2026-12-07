@@ -240,6 +240,27 @@ describe('Survivalism Game Tests', () => {
       }
     });
 
+    it('adapts underside growth to sand and swings vines only while moving', () => {
+      api.startNewWorld();
+      const mimics = api.animals.filter((a: any) => a.type === 'chunk_mimic');
+      const grass = mimics.find((a: any) => a.food === 'stone');
+      const sand = mimics.find((a: any) => a.food === 'sand');
+      expect(grass.mesh.userData.vines).toHaveLength(6);
+      expect(sand.mesh.userData.vines).toHaveLength(3);
+      api.camera.position.set(grass.mesh.position.x + 5, grass.mesh.position.y + 3, grass.mesh.position.z);
+      api.updateChunkMimic(grass, 1.2, 1000);
+      expect(grass.walking).toBe(true);
+      const vine = grass.mesh.userData.vines[0];
+      const angle = vine.rotation.z;
+      api.updateChunkMimic(grass, 0.05, 1200);
+      expect(vine.rotation.z).not.toBeCloseTo(angle);
+      grass.tamed = true;
+      api.camera.position.set(grass.mesh.position.x + 50, grass.mesh.position.y, grass.mesh.position.z);
+      api.updateChunkMimic(grass, 0.05, 1300);
+      expect(grass.walking).toBe(false);
+      expect(vine.rotation.z).toBe(0);
+    });
+
     it('rises, flees, leaves its original hole, digs and lowers into a new one', () => {
       api.startNewWorld();
       const mimic = api.animals.find((a: any) => a.type === 'chunk_mimic');
