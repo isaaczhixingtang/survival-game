@@ -23484,6 +23484,11 @@ export function initNeonBruiser(): Cleanup {
                 leg.scale.y = Math.max(0.001, extension);
                 leg.rotation.x = a.phase === 'digging' ? Math.sin(now * 0.02 + i * Math.PI) * 0.65 : a.walking ? Math.sin(now * 0.012 + i * Math.PI) * 0.35 : 0;
             });
+            a.mesh.userData.vines.forEach((vine, i) => {
+                const motion = a.walking ? 1 : a.phase === 'digging' ? 0.5 : 0;
+                vine.rotation.z = motion * Math.sin(now * 0.006 + i * 1.7) * 0.3;
+                vine.rotation.x = motion * Math.sin(now * 0.005 + i * 1.2) * 0.18;
+            });
         }
         function createChunkMimic(data) {
             const group = new THREE.Group();
@@ -23508,9 +23513,64 @@ export function initNeonBruiser(): Cleanup {
                 const leg = new THREE.Mesh(new THREE.BoxGeometry(0.24,MIMIC_LEG_HEIGHT,0.28),stone);
                 leg.position.y=-MIMIC_LEG_HEIGHT/2; pivot.add(leg); group.add(pivot); legs.push(pivot);
             }
+            // Irregular rock teeth and vegetation hang from the underside, below the disguise.
+            const sandy = data.food === 'sand';
+            const rocky = data.color === 0x777777;
+            const dryGrass = sandy || data.color === 0x898747;
+            const rockDetail = new THREE.MeshStandardMaterial({color: sandy ? 0xa99260 : 0x514a40, roughness: 1});
+            const vegetation = new THREE.MeshStandardMaterial({color: dryGrass ? 0x8d9250 : rocky ? 0x627451 : 0x4d7938, roughness: 1, side: THREE.DoubleSide});
+            const vineMaterial = new THREE.MeshStandardMaterial({color: dryGrass ? 0x727d3e : rocky ? 0x4e6041 : 0x355c2c, roughness: 1});
+            const vines = [];
+            const addTuft = (parent, x, y, z, hanging, size) => {
+                const tuft = new THREE.Group(); tuft.position.set(x,y,z);
+                for (let blade = 0; blade < 3; blade++) {
+                    const leaf = new THREE.Mesh(new THREE.ConeGeometry(size * 0.15, size, 4), vegetation);
+                    leaf.position.y = (hanging ? -1 : 1) * size * 0.43;
+                    leaf.rotation.z = (blade - 1) * 0.38 + (hanging ? Math.PI : 0);
+                    leaf.rotation.y = blade * 2.1; tuft.add(leaf);
+                }
+                parent.add(tuft);
+            };
+            // Partially embedded angular stones break up the straight lower edge.
+            for (let i = 0; i < 12; i++) {
+                const along = ((i % 3) - 1) * 0.3;
+                const edge = Math.floor(i / 3);
+                const stoneChip = new THREE.Mesh(new THREE.DodecahedronGeometry(0.25 + (i % 3) * 0.04, 0), rockDetail);
+                stoneChip.scale.set(1.3, 0.8, 1.1);
+                stoneChip.position.set(edge < 2 ? (edge ? 1 : -1) * data.width * 0.48 : along * data.width,
+                    0.15 + (i % 2) * 0.12, edge < 2 ? along * data.depth : (edge === 3 ? 1 : -1) * data.depth * 0.48);
+                group.add(stoneChip);
+            }
+            for (let i = 0; i < 9; i++) {
+                const x = ((i * 0.618 % 1) - 0.5) * data.width * 0.8;
+                const z = ((i * 0.414 % 1) - 0.5) * data.depth * 0.8;
+                const length = 0.25 + (i % 3) * 0.13;
+                const point = new THREE.Mesh(new THREE.ConeGeometry(0.14 + (i % 2) * 0.06, length, 5), rockDetail);
+                point.position.set(x, -length / 2 + 0.03, z); point.rotation.z = Math.PI + (i % 3 - 1) * 0.12; group.add(point);
+                if (i % (sandy ? 3 : 2) === 0) addTuft(group, x + 0.12, 0, z, true, sandy ? 0.28 : 0.4);
+            }
+            for (let i = 0; i < (sandy ? 3 : 6); i++) {
+                const vine = new THREE.Group();
+                const x = ((i * 0.618 + 0.18) % 1 - 0.5) * data.width * 0.9;
+                const z = ((i * 0.414 + 0.2) % 1 - 0.5) * data.depth * 0.9;
+                vine.position.set(x, 0, z);
+                const length = 0.65 + (i % 3) * 0.18;
+                const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.016, length, 5), vineMaterial);
+                stem.position.y = -length / 2; vine.add(stem);
+                for (let j = 0; j < 3; j++) {
+                    const leaf = new THREE.Mesh(new THREE.SphereGeometry(0.1, 6, 4), vegetation);
+                    leaf.scale.set(1.3, 0.42, 0.65); leaf.position.set((j % 2 ? -1 : 1) * 0.09, -length * (j + 1) / 4, 0);
+                    leaf.rotation.z = (j % 2 ? -1 : 1) * 0.45; vine.add(leaf);
+                }
+                group.add(vine); vines.push(vine);
+            }
+            legs.forEach((leg, i) => {
+                addTuft(leg, (i % 2 ? 1 : -1) * 0.13, -0.25, 0.08, false, sandy ? 0.22 : 0.34);
+                addTuft(leg, 0.1, -MIMIC_LEG_HEIGHT + 0.1, 0, false, sandy ? 0.2 : 0.3);
+            });
             const saddle = new THREE.Mesh(new THREE.BoxGeometry(0.8,0.12,0.65),new THREE.MeshStandardMaterial({color:0x80431f}));
             saddle.position.y=1.24; saddle.visible=!!data.hasSaddle; group.add(saddle);
-            group.userData={type:'chunk_mimic',mouth,legs,saddle,upperJaw};
+            group.userData={type:'chunk_mimic',mouth,legs,vines,saddle,upperJaw};
             const phase = data.phase || (data.walking || data.fleeing ? 'standing' : 'buried');
             const extension = data.extension ?? (phase === 'buried' ? 0 : 1);
             const surface = getTerrainHeight(data.x,data.z,false,false,undefined,true);
@@ -23768,9 +23828,10 @@ export function initNeonBruiser(): Cleanup {
                     continue;
                 }
                 
-                if (a.type === 'chunk_mimic' && a.rider === 'peer') continue;
+                if (a.type === 'chunk_mimic' && a.rider === 'peer') { applyMimicLegs(a, now); continue; }
                 if (a.type === 'chunk_mimic' && a.rider !== 'local') {
                     updateChunkMimic(a, delta, now);
+                    if (isConnected && !isHost) applyMimicLegs(a, now);
                     continue;
                 }
                 if (a.rider === 'local') {
@@ -23814,7 +23875,7 @@ export function initNeonBruiser(): Cleanup {
                     a.mesh.position.y = a.type === 'chunk_mimic'
                         ? getTerrainHeight(a.mesh.position.x, a.mesh.position.z, false, false, undefined, true) + MIMIC_LEG_HEIGHT
                         : getTerrainHeight(a.mesh.position.x, a.mesh.position.z);
-                    if (a.type === 'chunk_mimic') { a.phase = 'standing'; a.extension = 1; applyMimicLegs(a, now); }
+                    if (a.type === 'chunk_mimic') { a.phase = 'standing'; a.extension = 1; a.walking = !!isMoving; applyMimicLegs(a, now); }
                     
                     a.x = a.mesh.position.x;
                     a.y = a.mesh.position.y;
