@@ -2295,7 +2295,8 @@ export function initNeonBruiser(): Cleanup {
             
             if (!ignoreMimicBurrows) {
                 for (const hole of mimicBurrows) {
-                    if (Math.abs(x - hole.x) < hole.width / 2 && Math.abs(z - hole.z) < hole.depth / 2) {
+                    const px = (x - hole.x) / (hole.width / 2), pz = (z - hole.z) / (hole.depth / 2);
+                    if (Math.hypot(px, pz) < mimicRadius(Math.atan2(pz, px))) {
                         h = Math.min(h, hole.y - MIMIC_BODY_HEIGHT);
                     }
                 }
@@ -23420,8 +23421,10 @@ export function initNeonBruiser(): Cleanup {
             }, 150);
         }
 
-        // Terrain shaders discard the surface inside each rectangular burrow. The
-        // wall and floor meshes below provide the visible inside of the opening.
+        // Keep the terrain cutout and the mimic silhouette on the same irregular outline.
+        function mimicRadius(angle) {
+            return 0.88 + 0.055 * Math.sin(3 * angle + 0.4) + 0.035 * Math.cos(5 * angle - 0.3);
+        }
         function installMimicBurrowMask(material) {
             material.onBeforeCompile = shader => {
                 shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 mimicWorldPosition;');
@@ -23429,7 +23432,7 @@ export function initNeonBruiser(): Cleanup {
                 shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 mimicWorldPosition;');
                 const cuts = mimicBurrows.map(h => {
                     const n = v => Number(v).toFixed(4);
-                    return `if (abs(mimicWorldPosition.x - ${n(h.x)}) < ${n(h.width / 2)} && abs(mimicWorldPosition.z - ${n(h.z)}) < ${n(h.depth / 2)}) discard;`;
+                    return `{ vec2 p = vec2((mimicWorldPosition.x - ${n(h.x)}) / ${n(h.width / 2)}, (mimicWorldPosition.z - ${n(h.z)}) / ${n(h.depth / 2)}); float a = atan(p.y, p.x); float r = 0.88 + 0.055 * sin(3.0 * a + 0.4) + 0.035 * cos(5.0 * a - 0.3); if (length(p) < r) discard; }`;
                 }).join('\n');
                 shader.fragmentShader = shader.fragmentShader.replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\n' + cuts);
             };
@@ -23451,15 +23454,16 @@ export function initNeonBruiser(): Cleanup {
             if (!scene) return;
             for (const h of mimicBurrows) {
                 const floor = h.y - MIMIC_BODY_HEIGHT;
-                const x1 = h.x-h.width/2, x2 = h.x+h.width/2, z1 = h.z-h.depth/2, z2 = h.z+h.depth/2;
-                const corners = [[x1,z1],[x2,z1],[x2,z2],[x1,z2]];
                 const vertices = [];
-                for (let i=0;i<4;i++) {
-                    const [ax,az]=corners[i], [bx,bz]=corners[(i+1)%4];
+                const segments = 48;
+                for (let i=0; i<segments; i++) {
+                    const a = i * Math.PI * 2 / segments, b = (i+1) * Math.PI * 2 / segments;
+                    const ax = h.x + Math.cos(a)*mimicRadius(a)*h.width/2, az = h.z + Math.sin(a)*mimicRadius(a)*h.depth/2;
+                    const bx = h.x + Math.cos(b)*mimicRadius(b)*h.width/2, bz = h.z + Math.sin(b)*mimicRadius(b)*h.depth/2;
                     const ay=getTerrainHeight(ax,az,false,false,undefined,true), by=getTerrainHeight(bx,bz,false,false,undefined,true);
                     vertices.push(ax,floor,az,bx,floor,bz,bx,by,bz, ax,floor,az,bx,by,bz,ax,ay,az);
+                    vertices.push(h.x,floor,h.z,bx,floor,bz,ax,floor,az);
                 }
-                vertices.push(x1,floor,z1,x2,floor,z2,x2,floor,z1, x1,floor,z1,x1,floor,z2,x2,floor,z2);
                 const geometry = new THREE.BufferGeometry();
                 geometry.setAttribute('position', new THREE.Float32BufferAttribute(vertices,3));
                 geometry.computeVertexNormals();
@@ -23495,12 +23499,42 @@ export function initNeonBruiser(): Cleanup {
             const stone = new THREE.MeshStandardMaterial({ color: data.food === 'sand' ? 0xbda66e : 0x665e50, roughness: 1 });
             const surfaceColor = getTerrainColor(data.x, data.z, getTerrainHeight(data.x, data.z, false, false, undefined, true));
             const turf = new THREE.MeshStandardMaterial({ color: new THREE.Color(surfaceColor.r, surfaceColor.g, surfaceColor.b), roughness: 1 });
-            const body = new THREE.Mesh(new THREE.BoxGeometry(data.width, 0.95, data.depth), stone);
-            body.position.y = 0.475; group.add(body);
+            // Concentric rings form a low, irregular terrain column with a rounded
+            // underside. The top remains a separate jaw for the existing animation.
+            const segments = 48;
+            const outline = (angle, scale = 1) => [Math.cos(angle)*mimicRadius(angle)*data.width/2*scale, Math.sin(angle)*mimicRadius(angle)*data.depth/2*scale];
+            const undersideHeight = (x, z) => {
+                const r = Math.min(1, Math.hypot(x/(data.width/2), z/(data.depth/2)));
+                return -0.55 * Math.sqrt(Math.max(0, 1-r*r)) - 0.09 * (1-r) * (Math.sin(x*4+z*2) + Math.cos(z*5-x));
+            };
+            const makeTerrainMesh = (rings, material, capTop = false) => {
+                const vertices = [];
+                for (let j=0; j<rings.length-1; j++) for (let i=0; i<segments; i++) {
+                    const point = (ring, index) => {
+                        const angle = index * Math.PI * 2 / segments;
+                        const [x,z] = outline(angle, ring.scale);
+                        return [x, typeof ring.y === 'function' ? ring.y(x,z) : ring.y + 0.045*Math.sin(angle*4+0.6), z];
+                    };
+                    const a=point(rings[j],i), b=point(rings[j],i+1), c=point(rings[j+1],i), d=point(rings[j+1],i+1);
+                    vertices.push(...a,...b,...d,...a,...d,...c);
+                }
+                if (capTop) for (let i=0; i<segments; i++) {
+                    const a=i*Math.PI*2/segments, b=(i+1)*Math.PI*2/segments;
+                    const [ax,az]=outline(a), [bx,bz]=outline(b);
+                    vertices.push(0,0.23,0,bx,0.23+0.045*Math.sin(b*4+0.6),bz,ax,0.23+0.045*Math.sin(a*4+0.6),az);
+                }
+                const geometry = new THREE.BufferGeometry();
+                geometry.setAttribute('position', new THREE.Float32BufferAttribute(vertices,3));
+                geometry.computeVertexNormals();
+                return new THREE.Mesh(geometry, material);
+            };
+            stone.side = THREE.DoubleSide; turf.side = THREE.DoubleSide;
+            const body = makeTerrainMesh([{scale:0,y:undersideHeight},{scale:0.35,y:undersideHeight},{scale:0.7,y:undersideHeight},{scale:1,y:undersideHeight},{scale:1,y:0.95}], stone);
+            group.add(body);
             const upperJaw = new THREE.Group();
             upperJaw.position.set(0, 0.95, -data.depth * 0.5);
-            const top = new THREE.Mesh(new THREE.BoxGeometry(data.width, 0.23, data.depth), turf);
-            top.position.set(0,0.115,data.depth*0.5); upperJaw.add(top); group.add(upperJaw);
+            const top = makeTerrainMesh([{scale:1,y:0},{scale:1,y:0.23}], turf, true);
+            top.position.z = data.depth*0.5; upperJaw.add(top); group.add(upperJaw);
             const mouth = new THREE.Group(); mouth.position.set(0, 0.55, data.depth * 0.51);
             const dark = new THREE.Mesh(new THREE.SphereGeometry(0.42, 12, 8), new THREE.MeshStandardMaterial({color:0x261817}));
             dark.scale.set(1.5,0.42,0.25); mouth.add(dark);
@@ -23533,12 +23567,11 @@ export function initNeonBruiser(): Cleanup {
             };
             // Partially embedded angular stones break up the straight lower edge.
             for (let i = 0; i < 12; i++) {
-                const along = ((i % 3) - 1) * 0.3;
-                const edge = Math.floor(i / 3);
-                const stoneChip = new THREE.Mesh(new THREE.DodecahedronGeometry(0.25 + (i % 3) * 0.04, 0), rockDetail);
+                const angle = i * Math.PI * 2 / 12;
+                const [x,z] = outline(angle, 0.96);
+                const stoneChip = new THREE.Mesh(new THREE.DodecahedronGeometry(0.18 + (i % 3) * 0.04, 0), rockDetail);
                 stoneChip.scale.set(1.3, 0.8, 1.1);
-                stoneChip.position.set(edge < 2 ? (edge ? 1 : -1) * data.width * 0.48 : along * data.width,
-                    0.15 + (i % 2) * 0.12, edge < 2 ? along * data.depth : (edge === 3 ? 1 : -1) * data.depth * 0.48);
+                stoneChip.position.set(x, 0.12 + (i % 2) * 0.12, z);
                 group.add(stoneChip);
             }
             for (let i = 0; i < 9; i++) {
@@ -23546,14 +23579,23 @@ export function initNeonBruiser(): Cleanup {
                 const z = ((i * 0.414 % 1) - 0.5) * data.depth * 0.8;
                 const length = 0.25 + (i % 3) * 0.13;
                 const point = new THREE.Mesh(new THREE.ConeGeometry(0.14 + (i % 2) * 0.06, length, 5), rockDetail);
-                point.position.set(x, -length / 2 + 0.03, z); point.rotation.z = Math.PI + (i % 3 - 1) * 0.12; group.add(point);
-                if (i % (sandy ? 3 : 2) === 0) addTuft(group, x + 0.12, 0, z, true, sandy ? 0.28 : 0.4);
+                point.position.set(x, undersideHeight(x,z) - length / 2 + 0.03, z); point.rotation.z = Math.PI + (i % 3 - 1) * 0.12; group.add(point);
+                if (i % (sandy ? 3 : 2) === 0) addTuft(group, x + 0.12, undersideHeight(x,z), z, true, sandy ? 0.28 : 0.4);
+            }
+            // Low moss cushions sit against the mound between the hanging growth.
+            for (let i = 0; i < (sandy ? 3 : 8); i++) {
+                const x = ((i * 0.618 + 0.12) % 1 - 0.5) * data.width * 0.7;
+                const z = ((i * 0.414 + 0.31) % 1 - 0.5) * data.depth * 0.7;
+                const moss = new THREE.Mesh(new THREE.DodecahedronGeometry(0.15 + (i % 3)*0.035, 0), vegetation);
+                moss.scale.set(1.5, 0.38, 1.2);
+                moss.position.set(x, undersideHeight(x,z) - 0.025, z);
+                group.add(moss);
             }
             for (let i = 0; i < (sandy ? 3 : 6); i++) {
                 const vine = new THREE.Group();
                 const x = ((i * 0.618 + 0.18) % 1 - 0.5) * data.width * 0.9;
                 const z = ((i * 0.414 + 0.2) % 1 - 0.5) * data.depth * 0.9;
-                vine.position.set(x, 0, z);
+                vine.position.set(x, undersideHeight(x,z), z);
                 const length = 0.65 + (i % 3) * 0.18;
                 const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.016, length, 5), vineMaterial);
                 stem.position.y = -length / 2; vine.add(stem);

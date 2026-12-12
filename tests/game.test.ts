@@ -240,6 +240,14 @@ describe('Survivalism Game Tests', () => {
       }
     });
 
+    it('keeps the ground at the corners outside the round burrow', () => {
+      api.startNewWorld();
+      const hole = api.mimicBurrows[0];
+      const x = hole.x + hole.width * 0.47, z = hole.z + hole.depth * 0.47;
+      expect(api.getTerrainHeight(x, z)).toBeCloseTo(api.getTerrainHeight(x, z, false, false, undefined, true));
+      expect(api.getTerrainHeight(hole.x, hole.z)).toBeCloseTo(hole.y - 1.18);
+    });
+
     it('adapts underside growth to sand and swings vines only while moving', () => {
       api.startNewWorld();
       const mimics = api.animals.filter((a: any) => a.type === 'chunk_mimic');
