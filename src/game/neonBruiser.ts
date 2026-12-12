@@ -1,5 +1,6 @@
 // @ts-nocheck
 import * as ThreeLib from 'three';
+import { advanceCactusAttack, advanceCactusPoison } from './cactusSnake';
 
 type Cleanup = () => void;
 
@@ -1590,6 +1591,8 @@ export function initNeonBruiser(): Cleanup {
         }
 
         // Zombie Variables
+        let cactusSnakes = [];
+        let cactusPoisons = [];
         let zombies = []; // Host-side zombie state and meshes
         let clientZombies = new Map(); // Client-side mapped visual meshes
         let lastZombieSyncTime = 0;
@@ -5345,6 +5348,104 @@ export function initNeonBruiser(): Cleanup {
         }
 
         // Spawn trees and houses procedurally
+        function createCactusSnake(cactus, green) {
+            const base = new THREE.Vector3(cactus.position.x, cactus.position.y + 2, cactus.position.z);
+            const neck = new THREE.Group();
+            const segments = [];
+            for (let i = 0; i < 12; i++) {
+                const segment = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.15, 1, 6), green);
+                segment.visible = false;
+                neck.add(segment);
+                segments.push(segment);
+            }
+            scene.add(neck);
+            const head = new THREE.Group();
+            const closed = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 0.5, 6), green);
+            closed.position.y = 0.25;
+            head.add(closed);
+            const mouth = new THREE.Group();
+            const inside = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 6), new THREE.MeshStandardMaterial({color: 0x48131c}));
+            mouth.add(inside);
+            const petals = [];
+            for (let i = 0; i < 5; i++) {
+                const pivot = new THREE.Group();
+                pivot.rotation.z = i * Math.PI * 2 / 5;
+                const petal = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.42, 4), green);
+                petal.position.set(0, 0.23, 0);
+                pivot.add(petal);
+                const flesh = new THREE.Mesh(new THREE.ConeGeometry(0.085, 0.3, 4), new THREE.MeshStandardMaterial({color: 0x9a3845}));
+                flesh.position.set(0, 0.22, 0.045);
+                pivot.add(flesh);
+                mouth.add(pivot);
+                petals.push(pivot);
+            }
+            mouth.visible = false;
+            head.add(mouth);
+            head.position.copy(base);
+            scene.add(head);
+            cactusSnakes.push({base, head, closed, mouth, petals, segments, health: 80, extension: 0, cooldown: 0, dead: false, deathTime: 0});
+        }
+
+        function hurtCactusSnake(snake, damage) {
+            if (snake.dead) return;
+            snake.health = Math.max(0, snake.health - damage);
+            AudioSynth.playHit();
+            if (!snake.health) { snake.dead = true; snake.deathTime = 0; }
+        }
+
+        function updateCactusSnakes(delta) {
+            if (!gameActive) return;
+            // Each bite owns its own clock, so overlapping poison effects stack.
+            for (let i = cactusPoisons.length - 1; i >= 0; i--) {
+                const poison = cactusPoisons[i];
+                const ticks = advanceCactusPoison(poison, delta);
+                if (ticks && myHealth > 0) {
+                    myHealth = Math.max(0, myHealth - ticks);
+                    updateHud();
+                    sendNetworkMessage({ type: 'health-sync', health: myHealth });
+                }
+                if (poison.ticks === 10 || myHealth <= 0) cactusPoisons.splice(i, 1);
+            }
+            for (const snake of cactusSnakes) {
+                const target = camera.position.clone();
+                const distance = snake.base.distanceTo(target);
+                if (snake.dead) {
+                    snake.deathTime += delta;
+                    const fall = Math.min(1, snake.deathTime * 1.5);
+                    snake.head.position.y = Math.max(getTerrainHeight(snake.head.position.x, snake.head.position.z) + 0.15, snake.head.position.y - delta * 4);
+                    snake.head.rotation.z = fall * Math.PI / 2;
+                    snake.segments.forEach((segment, i) => {
+                        if (segment.visible) {
+                            segment.position.y = Math.max(getTerrainHeight(segment.position.x, segment.position.z) + 0.12, segment.position.y - delta * (1.5 + i * 0.15));
+                            segment.rotation.z += delta * (1 - fall) * (i % 2 ? 2 : -2);
+                        }
+                    });
+                    continue;
+                }
+                const { active, bite } = advanceCactusAttack(snake, distance, delta, myHealth > 0);
+                const direction = target.sub(snake.base).normalize();
+                snake.head.position.copy(snake.base).addScaledVector(direction, snake.extension);
+                const open = active || snake.extension > 0.15;
+                snake.closed.visible = !open;
+                snake.mouth.visible = open;
+                if (open) {
+                    snake.head.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), direction);
+                    snake.petals.forEach((p, i) => { p.rotation.x = 0.9; p.rotation.z = i * Math.PI * 2 / 5; });
+                } else snake.head.quaternion.identity();
+                snake.segments.forEach((segment, i) => {
+                    segment.visible = snake.extension > 0.02;
+                    const length = snake.extension / snake.segments.length;
+                    segment.position.copy(snake.base).addScaledVector(direction, length * (i + 0.5));
+                    segment.scale.y = length;
+                    segment.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), direction);
+                });
+                if (bite) {
+                    takeDamage(20, 0, 0, 'Bitten by a cactus snake!');
+                    cactusPoisons.push({elapsed: 0, ticks: 0});
+                }
+            }
+        }
+
         function spawnEnvironment() {
             // 1. Spawning FOREST (around x: -80, z: 80)
             const treeTrunkGeo = pineTrunkGeo;
@@ -5624,6 +5725,8 @@ export function initNeonBruiser(): Cleanup {
                 });
             });
 
+            cactusSnakes = [];
+            cactusPoisons = [];
             // 7. Spawn Cacti in Desert (center x: 350, z: -350)
             const cactusGreenMat = new THREE.MeshStandardMaterial({ color: 0x2e6f40, roughness: 0.9 });
             const cactusGeo = new THREE.CylinderGeometry(0.15, 0.15, 2.5, 6);
@@ -5641,8 +5744,9 @@ export function initNeonBruiser(): Cleanup {
                 cactusGroup.position.set(cx, cy, cz);
                 
                 // Main trunk
-                const trunk = new THREE.Mesh(cactusGeo, cactusGreenMat);
-                trunk.position.y = 1.25;
+                const hidesSnake = i < 4; // Four randomly positioned cacti conceal snakes.
+                const trunk = new THREE.Mesh(hidesSnake ? new THREE.CylinderGeometry(0.15, 0.15, 2, 6) : cactusGeo, cactusGreenMat);
+                trunk.position.y = hidesSnake ? 1 : 1.25;
                 trunk.castShadow = true;
                 cactusGroup.add(trunk);
                 
@@ -5669,6 +5773,7 @@ export function initNeonBruiser(): Cleanup {
                 }
                 
                 scene.add(cactusGroup);
+                if (hidesSnake) createCactusSnake(cactusGroup, cactusGreenMat);
             }
 
             // 8. Spawn Cherry Trees (center x: -150, z: -350)
@@ -9091,6 +9196,16 @@ export function initNeonBruiser(): Cleanup {
             camera.getWorldDirection(lookDir);
             const lookDirXZ = new THREE.Vector2(lookDir.x, lookDir.z).normalize();
 
+            for (const snake of cactusSnakes) {
+                if (snake.dead) continue;
+                const dx = snake.head.position.x - myX, dz = snake.head.position.z - myZ;
+                const dist = Math.hypot(dx, dz);
+                if (dist <= range && Math.abs(snake.head.position.y - camera.position.y) < 2.5 && (dist < 1.6 || lookDirXZ.dot(new THREE.Vector2(dx, dz).normalize()) > 0.45)) {
+                    hurtCactusSnake(snake, damage);
+                    return true;
+                }
+            }
+
             // Direct tentacle hit check while grabbed by Crystal Leviathan
             if (crystalLeviathans && crystalLeviathans.length > 0) {
                 for (let i = crystalLeviathans.length - 1; i >= 0; i--) {
@@ -9579,7 +9694,7 @@ export function initNeonBruiser(): Cleanup {
                     }
                 }
             });
-            const reducedDamage = damage === 0 ? 0 : Math.max(1, Math.round(damage * (1 - reduction)));
+            const reducedDamage = reason === 'Bitten by a cactus snake!' ? 20 : (damage === 0 ? 0 : Math.max(1, Math.round(damage * (1 - reduction))));
             myHealth = Math.max(0, myHealth - reducedDamage);
             updateHud();
 
@@ -11763,6 +11878,7 @@ export function initNeonBruiser(): Cleanup {
 
             // Update Crystal Leviathans
             updateCrystalLeviathans(delta);
+            updateCactusSnakes(delta);
 
             // Host updates zombies and bees
             if (isHost && gameActive) {
@@ -13536,6 +13652,14 @@ export function initNeonBruiser(): Cleanup {
                 // Check terrain collision
                 const terrainY = getTerrainHeight(arrow.pos.x, arrow.pos.z);
                 if (arrow.pos.y < terrainY) {
+                    scene.remove(arrow.mesh);
+                    localArrows.splice(i, 1);
+                    continue;
+                }
+
+                const snakeHit = cactusSnakes.find(snake => !snake.dead && arrow.pos.distanceTo(snake.head.position) < 0.65);
+                if (snakeHit) {
+                    hurtCactusSnake(snakeHit, 15);
                     scene.remove(arrow.mesh);
                     localArrows.splice(i, 1);
                     continue;
