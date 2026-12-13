@@ -1,6 +1,7 @@
 // @ts-nocheck
 import * as ThreeLib from 'three';
 import { advanceCactusAttack, advanceCactusPoison } from './cactusSnake';
+import { animateSkeletonBones, SKELETON_BONE_LIFETIME } from './skeletonBones';
 
 type Cleanup = () => void;
 
@@ -11465,7 +11466,9 @@ export function initNeonBruiser(): Cleanup {
                             return;
                         }
                         
-                        if (zd.isDead) {
+                        if (zd.isDead && mesh.zombieType === 'skeleton') {
+                            animateSkeletonBones(mesh, zd.deathTime || 0, zd.boneSeed ?? 0);
+                        } else if (zd.isDead) {
                             const slumpProgress = Math.min(1.0, zd.deathTime / 0.8);
                             mesh.rotation.x = slumpProgress * (-Math.PI / 2);
                             mesh.position.y = zd.y + 0.15 * (1 - slumpProgress);
@@ -22178,6 +22181,15 @@ export function initNeonBruiser(): Cleanup {
                 if (z.isDead) {
                     if (z.deathTime === undefined) z.deathTime = 0;
                     z.deathTime += delta;
+                    if (z.type === 'skeleton') {
+                        if (z.boneSeed === undefined) z.boneSeed = Math.random();
+                        animateSkeletonBones(z.mesh, z.deathTime, z.boneSeed);
+                        if (z.deathTime >= SKELETON_BONE_LIFETIME) {
+                            scene.remove(z.mesh);
+                            zombies.splice(i, 1);
+                        }
+                        continue;
+                    }
                     
                     const slumpProgress = Math.min(1.0, z.deathTime / 0.8);
                     z.mesh.rotation.x = slumpProgress * (-Math.PI / 2);
@@ -22558,6 +22570,7 @@ export function initNeonBruiser(): Cleanup {
                     isBurning: z.burnTime > 0,
                     isDead: z.isDead || false,
                     deathTime: z.deathTime || 0,
+                    boneSeed: z.boneSeed,
                     type: z.type || 'zombie',
                     mushroomColor: z.mushroomColor || 0xd93838,
                     isHissing: z.isHissing || false,
