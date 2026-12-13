@@ -71,6 +71,18 @@ export const gameShellHtml = `<div id="canvas-container"></div>
         </div>
     </div>
 
+    <!-- Delete World Confirmation -->
+    <div id="delete-world-confirmation" class="overlay interactive" style="display: none; position: fixed; z-index: 2000; background: rgba(5, 5, 10, 0.85);" role="dialog" aria-modal="true" aria-labelledby="delete-world-title" aria-describedby="delete-world-question">
+        <div class="glass-panel" style="max-width: 420px; width: 90%; padding: 35px; border: 1px solid rgba(255, 80, 100, 0.6); text-align: center;">
+            <h2 id="delete-world-title" style="font-family: 'Orbitron', sans-serif; color: #ff647c; margin: 0 0 20px;">Delete World</h2>
+            <p id="delete-world-question" style="color: #fff; line-height: 1.5; overflow-wrap: anywhere;">Are you sure you want to delete <strong id="delete-world-name"></strong>?</p>
+            <div style="display: flex; gap: 15px; margin-top: 25px;">
+                <button id="delete-world-no" class="btn btn-secondary" style="flex: 1;">No</button>
+                <button id="delete-world-yes" class="btn btn-cyan" style="flex: 1;">Yes</button>
+            </div>
+        </div>
+    </div>
+
     <!-- New Game Settings Screen -->
     <div id="new-game-settings-screen" class="overlay interactive" style="display: none; background: radial-gradient(circle, #0e111e 0%, #05060f 100%); z-index: 180;">
         <div class="glass-panel" style="max-width: 550px; padding: 35px; text-align: left;">
