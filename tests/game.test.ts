@@ -178,6 +178,21 @@ describe('Survivalism Game Tests', () => {
     animationCallbacks = [];
   });
 
+  it('removes a regular zombie after its corpse lifetime', () => {
+    api.startNewWorld();
+    api.isHost = true;
+    api.gameActive = true;
+    const mesh = new THREE.Group();
+    for (let i = 0; i < 6; i++) mesh.add(new THREE.Object3D());
+    const zombie = { id: 'corpse', type: 'zombie', mesh, isDead: true, deathTime: 0, inCave: false };
+    api.zombies.push(zombie);
+    api.updateZombies(4);
+    expect(api.zombies).toContain(zombie);
+    expect(mesh.scale.x).toBe(1);
+    api.updateZombies(1);
+    expect(api.zombies).not.toContain(zombie);
+  });
+
   it('requires a separate confirmation and deletes only the selected world', () => {
     api.saveWorldsList([
       { id: 'first', worldName: 'First World', mpCode: 'FIRST' },
