@@ -5383,7 +5383,7 @@ export function initNeonBruiser(): Cleanup {
             head.add(mouth);
             head.position.copy(base);
             scene.add(head);
-            cactusSnakes.push({base, head, closed, mouth, petals, segments, health: 80, extension: 0, cooldown: 0, dead: false, deathTime: 0});
+            cactusSnakes.push({base, head, closed, mouth, petals, segments, direction: new THREE.Vector3(0, 1, 0), health: 80, extension: 0, cooldown: 0, mouthOpen: 0, dead: false, deathTime: 0});
         }
 
         function hurtCactusSnake(snake, damage) {
@@ -5423,14 +5423,15 @@ export function initNeonBruiser(): Cleanup {
                     continue;
                 }
                 const { active, bite } = advanceCactusAttack(snake, distance, delta, myHealth > 0);
-                const direction = target.sub(snake.base).normalize();
+                if (active) snake.direction.copy(target.sub(snake.base).normalize());
+                const direction = snake.direction;
                 snake.head.position.copy(snake.base).addScaledVector(direction, snake.extension);
-                const open = active || snake.extension > 0.15;
+                const open = snake.mouthOpen > 0;
                 snake.closed.visible = !open;
                 snake.mouth.visible = open;
-                if (open) {
+                if (open || snake.extension > 0.02) {
                     snake.head.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), direction);
-                    snake.petals.forEach((p, i) => { p.rotation.x = 0.9; p.rotation.z = i * Math.PI * 2 / 5; });
+                    snake.petals.forEach((p, i) => { p.rotation.x = 0.9 * snake.mouthOpen; p.rotation.z = i * Math.PI * 2 / 5; });
                 } else snake.head.quaternion.identity();
                 snake.segments.forEach((segment, i) => {
                     segment.visible = snake.extension > 0.02;

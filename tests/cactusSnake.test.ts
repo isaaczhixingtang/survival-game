@@ -22,7 +22,7 @@ describe('cactus snake poison', () => {
 
 describe('cactus snake ambush', () => {
   it('extends within range, bites on cooldown, and retracts outside range', () => {
-    const snake = { extension: 0, cooldown: 0 };
+    const snake = { extension: 0, cooldown: 0, mouthOpen: 0 };
     expect(advanceCactusAttack(snake, 16, 1, true)).toEqual({ active: false, bite: false });
     expect(advanceCactusAttack(snake, 15, 1, true)).toEqual({ active: true, bite: true });
     expect(snake.extension).toBeCloseTo(14.4);
@@ -31,4 +31,23 @@ describe('cactus snake ambush', () => {
     expect(advanceCactusAttack(snake, 16, 1, true)).toEqual({ active: false, bite: false });
     expect(snake.extension).toBe(0);
   });
+
+  it('closes completely before retracting and can resume an attack while closing', () => {
+    const snake = { extension: 0, cooldown: 0, mouthOpen: 0 };
+    advanceCactusAttack(snake, 10, 1, true);
+    const extended = snake.extension;
+    advanceCactusAttack(snake, 16, 0.1, true);
+    expect(snake.mouthOpen).toBeCloseTo(0.6);
+    expect(snake.extension).toBe(extended);
+    advanceCactusAttack(snake, 10, 0.05, true);
+    expect(snake.mouthOpen).toBeCloseTo(0.8);
+    advanceCactusAttack(snake, 16, 0.1, true);
+    expect(snake.extension).toBe(extended);
+    advanceCactusAttack(snake, 16, 0.1, true);
+    expect(snake.mouthOpen).toBe(0);
+    expect(snake.extension).toBeLessThan(extended);
+    advanceCactusAttack(snake, 16, 1, true);
+    expect(snake.extension).toBe(0);
+  });
+
 });

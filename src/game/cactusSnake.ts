@@ -8,14 +8,18 @@ export function advanceCactusPoison(poison: CactusPoison, delta: number): number
   return due;
 }
 
-export type CactusAttack = { extension: number; cooldown: number };
+export type CactusAttack = { extension: number; cooldown: number; mouthOpen: number };
 
 /** Advance the ambush and return whether the head has reached a bite target. */
 export function advanceCactusAttack(state: CactusAttack, distance: number, delta: number, targetAlive: boolean) {
   const active = targetAlive && distance <= 15;
   state.cooldown = Math.max(0, state.cooldown - delta);
   const desired = active ? Math.max(0, distance - 0.6) : 0;
-  state.extension += (desired - state.extension) * Math.min(1, delta * (active ? 3 : 4));
+  // Finish closing before moving back. A newly acquired target can interrupt closing.
+  state.mouthOpen = Math.max(0, Math.min(1, state.mouthOpen + (active ? 1 : -1) * Math.max(0, delta) * 4));
+  if (active || state.mouthOpen === 0) {
+    state.extension += (desired - state.extension) * Math.min(1, Math.max(0, delta) * (active ? 3 : 4));
+  }
   if (!active && state.extension < 0.02) state.extension = 0;
   const bite = active && state.extension >= desired - 0.35 && state.cooldown <= 0;
   if (bite) state.cooldown = 3;
