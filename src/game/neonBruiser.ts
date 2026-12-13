@@ -10283,6 +10283,33 @@ export function initNeonBruiser(): Cleanup {
              requestPointerLock();
          }
  
+         let pendingWorldDeletion = null;
+         const deleteConfirmation = document.getElementById('delete-world-confirmation');
+         const deleteNo = document.getElementById('delete-world-no');
+         const deleteYes = document.getElementById('delete-world-yes');
+
+         function closeDeleteConfirmation() {
+             pendingWorldDeletion = null;
+             deleteConfirmation.style.display = 'none';
+         }
+
+         deleteNo.addEventListener('click', closeDeleteConfirmation);
+         deleteYes.addEventListener('click', (event) => {
+             // A second click from the gesture that opened the dialog is never consent.
+             if (event.detail > 1 || pendingWorldDeletion === null) return;
+             const saveId = pendingWorldDeletion;
+             closeDeleteConfirmation();
+             deleteWorld(saveId);
+         });
+
+         function confirmWorldDeletion(save) {
+             if (pendingWorldDeletion !== null) return;
+             pendingWorldDeletion = save.id;
+             document.getElementById('delete-world-name').textContent = save.worldName || 'Unnamed World';
+             deleteConfirmation.style.display = 'flex';
+             deleteNo.focus();
+         }
+
          function deleteWorld(saveId) {
              let saves = getSavedWorlds();
              saves = saves.filter(s => s.id !== saveId);
@@ -10420,9 +10447,7 @@ export function initNeonBruiser(): Cleanup {
                   deleteBtn.className = 'btn-save-delete';
                   deleteBtn.innerText = 'Delete';
                   deleteBtn.addEventListener('click', () => {
-                      if (confirm(`Are you sure you want to delete "${save.worldName || 'Unnamed World'}"?`)) {
-                          deleteWorld(save.id);
-                      }
+                      confirmWorldDeletion(save);
                   });
                   
                   const optionsBtn = document.createElement('button');

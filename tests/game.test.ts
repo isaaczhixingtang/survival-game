@@ -178,6 +178,32 @@ describe('Survivalism Game Tests', () => {
     animationCallbacks = [];
   });
 
+  it('requires a separate confirmation and deletes only the selected world', () => {
+    api.saveWorldsList([
+      { id: 'first', worldName: 'First World', mpCode: 'FIRST' },
+      { id: 'second', worldName: 'Second World', mpCode: 'SECOND' },
+    ]);
+    document.getElementById('btn-open-lobby')!.click();
+    const deleteButton = document.querySelector<HTMLButtonElement>('.btn-save-delete')!;
+    const dialog = document.getElementById('delete-world-confirmation')!;
+    const yes = document.getElementById('delete-world-yes')!;
+    deleteButton.click();
+    deleteButton.click();
+    expect(dialog.style.display).toBe('flex');
+    expect(document.getElementById('delete-world-name')!.textContent).toBe('First World');
+    yes.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 2 }));
+    expect(api.getSavedWorlds()).toHaveLength(2);
+    document.getElementById('delete-world-no')!.click();
+    expect(dialog.style.display).toBe('none');
+    expect(api.getSavedWorlds()).toHaveLength(2);
+    deleteButton.click();
+    yes.click();
+    yes.click();
+    expect(dialog.style.display).toBe('none');
+    expect(api.getSavedWorlds().map((save: any) => save.id)).toEqual(['second']);
+    expect(document.querySelectorAll('.save-item')).toHaveLength(1);
+  });
+
   // ----------------------------------------------------
   // Feature Group 1: Initialization & World Creation
   // ----------------------------------------------------
