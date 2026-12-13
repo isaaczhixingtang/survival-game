@@ -42,8 +42,10 @@ export function initNeonBruiser(): Cleanup {
     function saveWorldsList(saves: any[]) {
         try {
             localStorage.setItem('survivalism_saves', JSON.stringify(saves));
+            return true;
         } catch (e) {
             console.error("Failed to save worlds to localStorage:", e);
+            return false;
         }
     }
 
@@ -796,6 +798,10 @@ export function initNeonBruiser(): Cleanup {
                 const ingameSettings = document.getElementById('in-game-settings-screen');
                 if (ingameSettings) ingameSettings.style.display = 'flex';
                 
+                const renameButton = document.getElementById('btn-ingame-rename-world');
+                renameButton.disabled = !isHost;
+                renameButton.title = isHost ? 'Rename this world' : 'Only the host can rename the world';
+
                 // Sync UI controls with current settings
                 updateCheatsUIState();
                 updatePhysicsUIState();
@@ -10283,6 +10289,71 @@ export function initNeonBruiser(): Cleanup {
              requestPointerLock();
          }
  
+         const renameDialog = document.getElementById('rename-world-dialog');
+         const renameInput = document.getElementById('rename-world-input');
+         const renameError = document.getElementById('rename-world-error');
+         let renameTarget = null;
+         let renameOpener = null;
+
+         function closeRenameDialog() {
+             renameDialog.style.display = 'none';
+             renameTarget = null;
+             renameOpener?.focus();
+         }
+
+         function openRenameDialog(id, name, active) {
+             renameTarget = { id, active };
+             renameOpener = document.activeElement;
+             renameInput.value = name;
+             renameError.textContent = '';
+             renameDialog.style.display = 'flex';
+             renameInput.focus();
+             renameInput.select();
+         }
+
+         document.getElementById('btn-ingame-rename-world').addEventListener('click', () => {
+             if (isHost) openRenameDialog(activeWorldId, currentWorldName, true);
+         });
+         document.getElementById('rename-world-cancel').addEventListener('click', closeRenameDialog);
+         renameDialog.addEventListener('keydown', event => {
+             if (event.key === 'Escape') {
+                 event.preventDefault();
+                 event.stopPropagation();
+             }
+         });
+         renameDialog.addEventListener('keyup', event => {
+             if (event.key === 'Escape') {
+                 event.preventDefault();
+                 event.stopPropagation();
+                 closeRenameDialog();
+             }
+         });
+         document.getElementById('rename-world-form').addEventListener('submit', event => {
+             event.preventDefault();
+             if (!renameTarget) return;
+             const name = renameInput.value.trim();
+             if (!name) {
+                 renameError.textContent = 'Enter a world name.';
+                 renameInput.focus();
+                 return;
+             }
+             const saves = getSavedWorlds();
+             const save = saves.find(world => world.id === renameTarget.id);
+             if (save) {
+                 save.worldName = name;
+                 if (!saveWorldsList(saves)) {
+                     renameError.textContent = 'Could not save the world name. Please try again.';
+                     return;
+                 }
+             } else if (!renameTarget.active) {
+                 renameError.textContent = 'This world is no longer available.';
+                 return;
+             }
+             if (renameTarget.active && activeWorldId === renameTarget.id) currentWorldName = name;
+             closeRenameDialog();
+             renderSavesList();
+         });
+
          let pendingWorldDeletion = null;
          const deleteConfirmation = document.getElementById('delete-world-confirmation');
          const deleteNo = document.getElementById('delete-world-no');
@@ -10443,6 +10514,12 @@ export function initNeonBruiser(): Cleanup {
                       loadWorld(save.id);
                   });
                   
+                  const renameBtn = document.createElement('button');
+                  renameBtn.className = 'btn-save-rename';
+                  renameBtn.innerText = 'Rename';
+                  renameBtn.setAttribute('aria-label', `Rename ${save.worldName || 'Unnamed World'}`);
+                  renameBtn.addEventListener('click', () => openRenameDialog(save.id, save.worldName || 'Unnamed World', false));
+
                   const deleteBtn = document.createElement('button');
                   deleteBtn.className = 'btn-save-delete';
                   deleteBtn.innerText = 'Delete';
@@ -10460,6 +10537,7 @@ export function initNeonBruiser(): Cleanup {
                   });
                   
                   buttons.appendChild(playBtn);
+                  buttons.appendChild(renameBtn);
                   buttons.appendChild(deleteBtn);
                   buttons.appendChild(optionsBtn);
                   
