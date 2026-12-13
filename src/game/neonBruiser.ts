@@ -1,4 +1,5 @@
 // @ts-nocheck
+import { animateZombieRagdoll, ZOMBIE_CORPSE_LIFETIME } from './zombieRagdoll';
 import * as ThreeLib from 'three';
 import { advanceCactusAttack, advanceCactusPoison } from './cactusSnake';
 import { animateSkeletonBones, SKELETON_BONE_LIFETIME } from './skeletonBones';
@@ -11466,7 +11467,9 @@ export function initNeonBruiser(): Cleanup {
                             return;
                         }
                         
-                        if (zd.isDead && mesh.zombieType === 'skeleton') {
+                        if (zd.isDead && mesh.zombieType === 'zombie') {
+                            animateZombieRagdoll(mesh, zd.deathTime || 0);
+                        } else if (zd.isDead && mesh.zombieType === 'skeleton') {
                             animateSkeletonBones(mesh, zd.deathTime || 0, zd.boneSeed ?? 0);
                         } else if (zd.isDead) {
                             const slumpProgress = Math.min(1.0, zd.deathTime / 0.8);
@@ -22191,6 +22194,15 @@ export function initNeonBruiser(): Cleanup {
                         continue;
                     }
                     
+                    if (z.type === 'zombie' || !z.type) {
+                        z.mesh.position.y = getTerrainHeight(z.mesh.position.x, z.mesh.position.z, z.inCave);
+                        animateZombieRagdoll(z.mesh, z.deathTime);
+                        if (z.deathTime >= ZOMBIE_CORPSE_LIFETIME) {
+                            scene.remove(z.mesh);
+                            zombies.splice(i, 1);
+                        }
+                        continue;
+                    }
                     const slumpProgress = Math.min(1.0, z.deathTime / 0.8);
                     z.mesh.rotation.x = slumpProgress * (-Math.PI / 2);
                     z.mesh.position.y = getTerrainHeight(z.mesh.position.x, z.mesh.position.z, z.inCave) + 0.15 * (1 - slumpProgress);
