@@ -975,7 +975,12 @@ export function initNeonBruiser(): Cleanup {
         }
 
         function startNewWorld() {
-            activeWorldId = 'world_' + Date.now();
+            const existingIds = new Set(getSavedWorlds().map(save => save.id));
+            const baseId = 'world_' + Date.now();
+            activeWorldId = baseId;
+            for (let suffix = 1; existingIds.has(activeWorldId); suffix++) {
+                activeWorldId = `${baseId}_${suffix}`;
+            }
             
             const nameInput = document.getElementById('setting-world-name') as HTMLInputElement | null;
             currentWorldName = nameInput ? nameInput.value.trim() || 'New World' : 'New World';
@@ -10812,6 +10817,7 @@ export function initNeonBruiser(): Cleanup {
             inventoryItems = new Array(27).fill(null);
             inventoryCounts = new Array(27).fill(0);
             inventoryDurability = new Array(27).fill(null);
+            armorItems = { helmet: null, chestplate: null, leggings: null, gauntlets: null, boots: null };
             selectedHotbarIndex = 0;
             clearPlacedObjects();
             updateHotbarUI();

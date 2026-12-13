@@ -182,6 +182,28 @@ describe('Survivalism Game Tests', () => {
   // Feature Group 1: Initialization & World Creation
   // ----------------------------------------------------
   describe('Game Initialization & Starting World', () => {
+    it('keeps new worlds independent when created in the same millisecond', () => {
+      const now = vi.spyOn(Date, 'now').mockReturnValue(123456789);
+      try {
+        api.startNewWorld();
+        const first = api.getSavedWorlds()[0];
+        first.armorItems = { helmet: 'iron_helmet', chestplate: null, leggings: null, gauntlets: null, boots: null };
+        first.minedStoneCoords = ['1.0,2.0'];
+        api.saveWorldsList([first]);
+        api.loadWorld(first.id);
+        api.startNewWorld();
+        const saves = api.getSavedWorlds();
+        expect(saves).toHaveLength(2);
+        expect(saves[1].id).not.toBe(first.id);
+        expect(saves[1].armorItems.helmet).toBeNull();
+        expect(saves[1].minedStoneCoords).toEqual([]);
+        api.loadWorld(first.id);
+        api.saveWorld(false);
+        expect(api.getSavedWorlds().find((world: any) => world.id === first.id).armorItems.helmet).toBe('iron_helmet');
+      } finally {
+        now.mockRestore();
+      }
+    });
     it('should initialize with correct default state', () => {
       expect(api).toBeDefined();
       expect(api.myHealth).toBe(100);
