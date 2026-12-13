@@ -204,6 +204,50 @@ describe('Survivalism Game Tests', () => {
     expect(document.querySelectorAll('.save-item')).toHaveLength(1);
   });
 
+  it('renames a selected saved world without changing its other data', () => {
+    const original = { id: 'first', worldName: 'First', mpCode: 'FIRST', inventoryCounts: [7], placedObjects: [{ type: 'chest', x: 4 }], date: 'yesterday' };
+    const other = { id: 'second', worldName: 'Second', mpCode: 'SECOND' };
+    api.saveWorldsList([original, other]);
+    document.getElementById('btn-open-lobby')!.click();
+    document.querySelector<HTMLButtonElement>('.btn-save-rename')!.click();
+    const input = document.getElementById('rename-world-input') as HTMLInputElement;
+    input.value = '   ';
+    document.getElementById('rename-world-form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    expect(document.getElementById('rename-world-error')!.textContent).toBe('Enter a world name.');
+    expect(api.getSavedWorlds()).toEqual([original, other]);
+    input.value = '  New Name  ';
+    document.getElementById('rename-world-form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    expect(api.getSavedWorlds()).toEqual([{ ...original, worldName: 'New Name' }, other]);
+    expect(document.querySelector('.save-name')!.textContent).toBe('New Name');
+    api.loadWorld('first');
+    expect(api.currentWorldName).toBe('New Name');
+  });
+
+  it('persists an in-game rename through a later save and reload', () => {
+    api.startNewWorld();
+    const before = api.getSavedWorlds()[0];
+    document.getElementById('btn-pause-settings')!.click();
+    document.getElementById('btn-ingame-rename-world')!.click();
+    (document.getElementById('rename-world-input') as HTMLInputElement).value = 'Home Base';
+    document.getElementById('rename-world-form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    expect(api.currentWorldName).toBe('Home Base');
+    expect(api.getSavedWorlds()[0]).toEqual({ ...before, worldName: 'Home Base' });
+    api.saveWorld(false);
+    api.loadWorld(before.id);
+    expect(api.currentWorldName).toBe('Home Base');
+    expect(api.getSavedWorlds()[0].id).toBe(before.id);
+    expect(api.getSavedWorlds()[0].mpCode).toBe(before.mpCode);
+  });
+
+  it('cancels a rename without changing the world', () => {
+    api.saveWorldsList([{ id: 'first', worldName: 'First', mpCode: 'FIRST' }]);
+    document.getElementById('btn-open-lobby')!.click();
+    document.querySelector<HTMLButtonElement>('.btn-save-rename')!.click();
+    (document.getElementById('rename-world-input') as HTMLInputElement).value = 'Discarded';
+    document.getElementById('rename-world-cancel')!.click();
+    expect(api.getSavedWorlds()[0].worldName).toBe('First');
+  });
+
   // ----------------------------------------------------
   // Feature Group 1: Initialization & World Creation
   // ----------------------------------------------------

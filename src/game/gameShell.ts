@@ -71,6 +71,20 @@ export const gameShellHtml = `<div id="canvas-container"></div>
         </div>
     </div>
 
+    <!-- Rename World -->
+    <div id="rename-world-dialog" class="overlay interactive" style="display: none; position: fixed; z-index: 2000; background: rgba(5, 5, 10, 0.85);" role="dialog" aria-modal="true" aria-labelledby="rename-world-title">
+        <form id="rename-world-form" class="glass-panel" style="max-width: 420px; width: 90%; padding: 35px; border: 1px solid rgba(0, 240, 255, 0.5); text-align: left;">
+            <h2 id="rename-world-title" style="font-family: 'Orbitron', sans-serif; color: var(--cyan); margin: 0 0 20px;">Rename World</h2>
+            <label for="rename-world-input" style="display: block; margin-bottom: 8px;">World Name</label>
+            <input id="rename-world-input" class="text-input" type="text" maxlength="50" required style="width: 100%; box-sizing: border-box; padding: 12px; background: rgba(5,5,10,0.6); border: 1px solid rgba(0,240,255,0.3); border-radius: 8px; color: white;">
+            <p id="rename-world-error" role="alert" style="color: #ff647c; min-height: 1.2em; margin: 8px 0 0;"></p>
+            <div style="display: flex; gap: 15px; margin-top: 20px;">
+                <button id="rename-world-cancel" type="button" class="btn btn-secondary" style="flex: 1;">Cancel</button>
+                <button type="submit" class="btn btn-cyan" style="flex: 1;">Save</button>
+            </div>
+        </form>
+    </div>
+
     <!-- Delete World Confirmation -->
     <div id="delete-world-confirmation" class="overlay interactive" style="display: none; position: fixed; z-index: 2000; background: rgba(5, 5, 10, 0.85);" role="dialog" aria-modal="true" aria-labelledby="delete-world-title" aria-describedby="delete-world-question">
         <div class="glass-panel" style="max-width: 420px; width: 90%; padding: 35px; border: 1px solid rgba(255, 80, 100, 0.6); text-align: center;">
@@ -473,6 +487,10 @@ export const gameShellHtml = `<div id="canvas-container"></div>
             <h2 style="font-family: 'Orbitron', sans-serif; font-size: 1.8rem; color: #ffa500; text-shadow: 0 0 10px rgba(255, 165, 0, 0.6); margin-bottom: 25px; text-transform: uppercase; text-align: center;">Settings</h2>
             
             <div style="display: flex; flex-direction: column; gap: 20px;">
+                <div style="display: flex; flex-direction: column; gap: 8px;">
+                    <span style="font-family: 'Orbitron', sans-serif; font-size: 0.85rem; color: var(--white);">World Name</span>
+                    <button id="btn-ingame-rename-world" class="btn btn-secondary" style="width: 100%; padding: 10px;">Rename World</button>
+                </div>
                 <!-- Cheats Enable/Disable Toggle -->
                 <div style="display: flex; flex-direction: column;">
                     <label style="display: block; font-family: 'Orbitron', sans-serif; font-size: 0.85rem; color: var(--white); margin-bottom: 8px; letter-spacing: 0.5px;">Cheats (/tp, /night)</label>

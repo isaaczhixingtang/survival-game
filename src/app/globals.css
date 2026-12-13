@@ -938,8 +938,9 @@
             border-radius: 10px;
             padding: 15px;
             display: flex;
-            justify-content: space-between;
-            align-items: center;
+            flex-direction: column;
+            align-items: stretch;
+            gap: 12px;
             transition: all 0.2s ease;
         }
 
@@ -956,6 +957,7 @@
         }
 
         .save-name {
+            overflow-wrap: anywhere;
             font-family: 'Orbitron', sans-serif;
             font-size: 1.05rem;
             font-weight: 700;
@@ -969,6 +971,7 @@
 
         .save-buttons {
             display: flex;
+            flex-wrap: wrap;
             gap: 10px;
         }
 
@@ -991,6 +994,20 @@
             color: #000;
             box-shadow: 0 0 10px var(--cyan);
         }
+
+        .btn-save-rename {
+            background: rgba(0, 240, 255, 0.05);
+            border: 1px solid rgba(0, 240, 255, 0.4);
+            color: var(--cyan);
+            padding: 6px 12px;
+            border-radius: 6px;
+            font-family: 'Orbitron', sans-serif;
+            font-size: 0.8rem;
+            cursor: pointer;
+            text-transform: uppercase;
+        }
+
+        .btn-save-rename:hover { background: rgba(0, 240, 255, 0.2); }
 
         .btn-save-delete {
             background: rgba(255, 0, 127, 0.1);
