@@ -58,6 +58,8 @@ In multiplayer, the game uses PeerJS for peer-to-peer data channels. The room ID
 
 ## Controls
 
+- Approach a ladder while facing it and press forward or backward to grab it. Forward climbs up, backward climbs down, and releasing both holds position. Strafe or turn away to let go. Press `V` to toggle first- and third-person views.
+
 | Control | Action |
 | --- | --- |
 | Mouse | Look around after pointer lock is active |
