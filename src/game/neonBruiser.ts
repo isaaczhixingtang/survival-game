@@ -1,6 +1,7 @@
 // @ts-nocheck
 import { animateZombieRagdoll, ZOMBIE_CORPSE_LIFETIME } from './zombieRagdoll';
 import * as ThreeLib from 'three';
+import { fallOutcome, recoveryPose } from './fallRecovery';
 import { advanceCactusAttack, advanceCactusPoison } from './cactusSnake';
 import { animateSkeletonBones, SKELETON_BONE_LIFETIME } from './skeletonBones';
 
@@ -831,6 +832,7 @@ export function initNeonBruiser(): Cleanup {
 
         // Respawn Player Helper
         function respawnPlayer(atBed) {
+            clearFallRecovery();
             myHealth = 100;
             hunger = 100;
             myBurnTime = 0;
@@ -983,6 +985,7 @@ export function initNeonBruiser(): Cleanup {
         }
 
         function startNewWorld() {
+            clearFallRecovery();
             const existingIds = new Set(getSavedWorlds().map(save => save.id));
             const baseId = 'world_' + Date.now();
             activeWorldId = baseId;
@@ -1818,6 +1821,23 @@ export function initNeonBruiser(): Cleanup {
         let minedCoralCoords = new Set();
         let minedDesertHoles = new Set();
         let highestYSinceGrounded = 0;
+        let recoveryTime = null;
+        const eyelids = document.createElement('div');
+        eyelids.id = 'fall-recovery-eyelids';
+        Object.assign(eyelids.style, { position: 'fixed', inset: '0', zIndex: '1400', pointerEvents: 'none', display: 'none', background: 'black' });
+        document.body.appendChild(eyelids);
+        function clearFallRecovery() {
+            recoveryTime = null;
+            eyelids.style.display = 'none';
+        }
+        function beginFallRecovery() {
+            recoveryTime = 0;
+            velocity.set(0, 0, 0);
+            knockbackVel.set(0, 0, 0);
+            Object.keys(moveForces).forEach(key => { moveForces[key] = false; });
+            eyelids.style.display = 'block';
+            eyelids.style.clipPath = 'none';
+        }
         let ridingBoat = false;
         let activeBoat = null;
         let ridingHorse = false;
@@ -2625,7 +2645,7 @@ export function initNeonBruiser(): Cleanup {
                     }
                 }
 
-                if (!isLocked || !gameActive || myHealth <= 0 || mapOpen) return;
+                if (!isLocked || !gameActive || myHealth <= 0 || mapOpen || recoveryTime !== null) return;
                 const sensitivity = 0.0022;
                 camera.rotation.y -= event.movementX * sensitivity;
                 camera.rotation.x -= event.movementY * sensitivity;
@@ -7519,6 +7539,7 @@ export function initNeonBruiser(): Cleanup {
 
         // Input Keyboard Listeners
         function onKeyDown(event) {
+            if (recoveryTime !== null) return;
             // Ignore game keys if typing in an input/textarea field
             if (document.activeElement && (document.activeElement.tagName === 'INPUT' || document.activeElement.tagName === 'TEXTAREA')) {
                 return;
@@ -7773,7 +7794,7 @@ export function initNeonBruiser(): Cleanup {
 
         // Mouse click triggers active weapon when locked
         const onWindowMouseDown = (e) => {
-            if (isEating) return;
+            if (isEating || recoveryTime !== null) return;
             if (gameActive && myHealth > 0 && isLocked && !mapOpen && !chatOpen && !inventoryOpen) {
                 const aimedBench = getCraftingBenchAimTarget();
                 if (aimedBench) {
@@ -9920,6 +9941,7 @@ export function initNeonBruiser(): Cleanup {
 
 
         function declareLoser(reason) {
+            clearFallRecovery();
             dropInventory();
             AudioSynth.playLose();
 
@@ -12133,6 +12155,12 @@ export function initNeonBruiser(): Cleanup {
             // Apply visual offsets to camera and zombies before rendering
             camera.position.add(camHitRecoil);
             camera.rotation.x += camHitTilt;
+            if (recoveryTime !== null) {
+                const pose = recoveryPose(recoveryTime);
+                camera.position.y += pose.height - 1.6;
+                camera.rotation.x = pose.pitch;
+                eyelids.style.clipPath = pose.opening <= 0 ? 'none' : `polygon(evenodd, 0% 0%, 100% 0%, 100% 100%, 0% 100%, 0% 0%, 0% ${50 - pose.opening * 50}%, 0% ${50 + pose.opening * 50}%, 100% ${50 + pose.opening * 50}%, 100% ${50 - pose.opening * 50}%, 0% ${50 - pose.opening * 50}%)`;
+            }
 
             // Update player model position & rotation (feet is 1.6m below head camera position)
             if (playerMeshGroup) {
@@ -13093,8 +13121,32 @@ export function initNeonBruiser(): Cleanup {
             }
         }
 
+        function handleFallLanding(distance, damageEligible) {
+            const outcome = fallOutcome(distance, physicsMode);
+            if (outcome === 'die') {
+                declareLoser("Fell from a high place");
+                return;
+            }
+            if (distance >= 3 && damageEligible) {
+                const damage = Math.round((distance - 3) * 15);
+                if (damage > 0) takeDamage(damage, 0, 0, "Fell from a high place");
+            }
+            if (outcome === 'recover' && myHealth > 0) beginFallRecovery();
+        }
+
         // Physics WASD movement updates
         function updatePlayerPhysics(delta) {
+            if (recoveryTime !== null) {
+                velocity.set(0, 0, 0);
+                knockbackVel.set(0, 0, 0);
+                recoveryTime += delta;
+                const pose = recoveryPose(recoveryTime);
+                if (pose.done) {
+                    clearFallRecovery();
+                    camera.rotation.x = 0;
+                }
+                return;
+            }
             const inQuantum = (camera.position.x > 1400);
             // Lock position if in turret, bush, riding a quantum cube, riding a horse, or riding a boat
             if (inTurret || inBush || (typeof ridingCube !== 'undefined' && ridingCube) || ridingHorse || ridingBoat) {
@@ -13671,14 +13723,7 @@ export function initNeonBruiser(): Cleanup {
             if (groundedThisFrame) {
                 if (!isGrounded) {
                     const fallDistance = highestYSinceGrounded - camera.position.y;
-                    if (fallDistance >= 3.0) {
-                        if (!isPlayerInWater && !nearLadder && currentGameMode !== 'freedom' && physicsMode !== 'moon' && physicsMode !== 'bouncy' && !ridingBoat && !inTurret && !inBush) {
-                            const damage = Math.round((fallDistance - 3.0) * 15);
-                            if (damage > 0) {
-                                takeDamage(damage, 0, 0, "Fell from a high place");
-                            }
-                        }
-                    }
+                    handleFallLanding(fallDistance, !isPlayerInWater && !nearLadder && currentGameMode !== 'freedom' && physicsMode !== 'moon' && physicsMode !== 'bouncy' && !ridingBoat && !inTurret && !inBush);
                 }
                 highestYSinceGrounded = camera.position.y;
             } else {
@@ -26471,6 +26516,7 @@ export function initNeonBruiser(): Cleanup {
 
         saveWorld(false);
         gameActive = false;
+        clearFallRecovery();
         exitPointerLock();
         
         if (pauseMenu) pauseMenu.style.display = 'none';
@@ -26554,6 +26600,9 @@ export function initNeonBruiser(): Cleanup {
 
             // Internal functions
             takeDamage,
+            handleFallLanding,
+            updatePlayerPhysics,
+            get recoveryTime() { return recoveryTime; },
             respawnPlayer,
             startNewWorld,
             autoSaveAndExit,
@@ -26638,6 +26687,7 @@ export function initNeonBruiser(): Cleanup {
         delete window.onChestSlotClick;
         delete window.closeChestUI;
         const anyWindow = window as any;
+        eyelids.remove();
         delete anyWindow.__gameTestAPI;
     };
 }
