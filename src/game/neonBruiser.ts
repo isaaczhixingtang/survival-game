@@ -4,6 +4,7 @@ import * as ThreeLib from 'three';
 import { fallOutcome, recoveryPose } from './fallRecovery';
 import { advanceCactusAttack, advanceCactusPoison } from './cactusSnake';
 import { animateSkeletonBones, SKELETON_BONE_LIFETIME } from './skeletonBones';
+import { ladderClimbInput, shouldReleaseLadder } from './ladderClimbing';
 
 type Cleanup = () => void;
 
@@ -1789,7 +1790,7 @@ export function initNeonBruiser(): Cleanup {
         let lastPunchTime = 0, lastKickTime = 0, lastBowTime = 0;
 
         // First Person Meshes
-        let firstPersonHands, rightHand, leftHand, kickerLeg, bowGroup, woodenAxeGroup, woodenSwordGroup, woodenPickaxeGroup, woodenShovelGroup, foodGroup;
+        let firstPersonHands, rightHand, leftHand, forearmR, forearmL, kickerLeg, bowGroup, woodenAxeGroup, woodenSwordGroup, woodenPickaxeGroup, woodenShovelGroup, foodGroup;
         let localPunching = false, localKicking = false, localDrawingBow = false;
         let localPunchTimer = 0, localKickTimer = 0, localBowTimer = 0;
 
@@ -1802,6 +1803,7 @@ export function initNeonBruiser(): Cleanup {
         let lastQuantumDamageTime = 0;
 
         // Survivalism State & Third Person camera views
+        let ladderGrip = null, ladderReleaseTimer = 0, ladderPhase = 0, ladderDirection = 0;
         let cameraView = 'first'; // 'first', 'third_back', 'third_front'
         let cheatsEnabled = false;
         let currentWeather = 'clear'; // 'clear', 'rain', 'thunder'
@@ -7060,7 +7062,7 @@ export function initNeonBruiser(): Cleanup {
             const cuffMat = new THREE.MeshBasicMaterial({ color: 0x00f0ff, toneMapped: false });
 
             // Right Fist
-            const forearmR = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, 0.6), sleeveMat);
+            forearmR = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, 0.6), sleeveMat);
             forearmR.position.set(0.35, -0.3, -0.4);
             firstPersonHands.add(forearmR);
 
@@ -7148,7 +7150,7 @@ export function initNeonBruiser(): Cleanup {
             firstPersonHands.add(rightHand);
 
             // Left Fist
-            const forearmL = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, 0.6), sleeveMat);
+            forearmL = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, 0.6), sleeveMat);
             forearmL.position.set(-0.35, -0.3, -0.4);
             firstPersonHands.add(forearmL);
 
@@ -7611,6 +7613,9 @@ export function initNeonBruiser(): Cleanup {
             }
  
             switch (event.code) {
+                case 'KeyV':
+                    if (!event.repeat) cameraView = cameraView === 'first' ? 'third_back' : 'first';
+                    break;
                 case 'KeyW':
                 case 'ArrowUp':
                     moveForces.forward = true;
@@ -12177,7 +12182,13 @@ export function initNeonBruiser(): Cleanup {
                 
                 // Animate arms & legs if moving
                 const isMoving = moveForces.forward || moveForces.backward || moveForces.left || moveForces.right;
-                if (isMoving) {
+                if (ladderGrip) {
+                    const swing = Math.sin(ladderPhase) * 0.4;
+                    playerLArm.rotation.x = 2.3 + swing;
+                    playerRArm.rotation.x = 2.3 - swing;
+                    playerLLeg.rotation.x = -0.35 - swing;
+                    playerRLeg.rotation.x = -0.35 + swing;
+                } else if (isMoving) {
                     const walkSpeed = 10;
                     const legAngle = Math.sin(time * walkSpeed) * 0.5;
                     if (playerLArm) playerLArm.rotation.x = -legAngle;
@@ -12192,7 +12203,12 @@ export function initNeonBruiser(): Cleanup {
                 }
             }
 
-            if (playerMeshGroup) playerMeshGroup.visible = false;
+            if (playerMeshGroup) playerMeshGroup.visible = cameraView !== 'first';
+            firstPersonHands.visible = cameraView === 'first';
+            if (cameraView !== 'first') {
+                const back = new THREE.Vector3(0, 0.65, 3.5).applyAxisAngle(new THREE.Vector3(0, 1, 0), originalCamRotY);
+                camera.position.add(back);
+            }
 
             for (let [mesh, r] of zombieRecoilMap) {
                 r.pos.lerp(new THREE.Vector3(), 0.15);
@@ -13137,6 +13153,7 @@ export function initNeonBruiser(): Cleanup {
         // Physics WASD movement updates
         function updatePlayerPhysics(delta) {
             if (recoveryTime !== null) {
+                ladderGrip = null;
                 velocity.set(0, 0, 0);
                 knockbackVel.set(0, 0, 0);
                 recoveryTime += delta;
@@ -13150,6 +13167,7 @@ export function initNeonBruiser(): Cleanup {
             const inQuantum = (camera.position.x > 1400);
             // Lock position if in turret, bush, riding a quantum cube, riding a horse, or riding a boat
             if (inTurret || inBush || (typeof ridingCube !== 'undefined' && ridingCube) || ridingHorse || ridingBoat) {
+                ladderGrip = null;
                 if (inBush) {
                     const bush = bushes.find(b => b.id === activeBushId);
                     if (bush) {
@@ -13247,51 +13265,41 @@ export function initNeonBruiser(): Cleanup {
             knockbackVel.x -= knockbackVel.x * 4.5 * delta;
             knockbackVel.z -= knockbackVel.z * 4.5 * delta;
 
-            // Ladder detection
-            let nearLadder = false;
-            placedObjects.forEach(obj => {
-                if (obj.type === 'ladder') {
-                    const dx = camera.position.x - obj.pos.x;
-                    const dz = camera.position.z - obj.pos.z;
-                    const distXZ = Math.sqrt(dx * dx + dz * dz);
-                    const py = camera.position.y - 1.6;
-                    const oy = obj.pos.y;
-                    if (distXZ < 0.8 && py >= oy - 0.2 && py <= oy + 1.2) {
-                        nearLadder = true;
-                    }
+            // Find a ladder at the player's feet. A grip persists across stacked pieces.
+            const feetY = camera.position.y - 1.6;
+            const ladders = placedObjects.filter(obj => obj.type === 'ladder').map(obj => ({
+                x: obj.pos.x, z: obj.pos.z, bottom: obj.pos.y, top: obj.pos.y + 1
+            }));
+            ladders.push(
+                { x: 526.6, z: 930, bottom: strongholdBaseY, top: strongholdBaseY + 4 },
+                { x: 513.4, z: 930, bottom: strongholdBaseY + 4, top: strongholdBaseY + 8 },
+                { x: 520, z: 923.4, bottom: strongholdBaseY + 8, top: strongholdBaseY + 12 }
+            );
+            const candidate = ladders.find(l => Math.hypot(camera.position.x - l.x, camera.position.z - l.z) < 0.8 && feetY >= l.bottom - 0.2 && feetY <= l.top + 0.2);
+            ladderReleaseTimer = Math.max(0, ladderReleaseTimer - delta);
+            const facingX = -Math.sin(camera.rotation.y), facingZ = -Math.cos(camera.rotation.y);
+            if (ladderGrip) {
+                const stillThere = ladders.some(l => Math.hypot(l.x - ladderGrip.x, l.z - ladderGrip.z) < 0.15 && feetY >= l.bottom - 0.25 && feetY <= l.top + 0.25);
+                if (shouldReleaseLadder(stillThere, moveForces.left || moveForces.right, facingX * ladderGrip.faceX + facingZ * ladderGrip.faceZ)) {
+                    ladderGrip = null;
+                    ladderReleaseTimer = 0.8;
+                    velocity.y = Math.min(velocity.y, 0);
+                    updateWeaponUI();
                 }
-            });
-
-            // Stronghold ladders check
-            if (camera.position.x >= 508 && camera.position.x <= 532 && camera.position.z >= 918 && camera.position.z <= 942) {
-                const px = camera.position.x;
-                const pz = camera.position.z;
-                const py = camera.position.y - 1.6;
-                
-                // Check L1 ladder (attached to East Wall, x = 526.6, z = 930)
-                const distL1 = Math.sqrt(Math.pow(px - 526.6, 2) + Math.pow(pz - 930, 2));
-                if (distL1 < 0.8 && py >= strongholdBaseY - 0.2 && py <= strongholdBaseY + 4.2) {
-                    nearLadder = true;
-                }
-                // Check L2 ladder (attached to West Wall, x = 513.4, z = 930)
-                const distL2 = Math.sqrt(Math.pow(px - 513.4, 2) + Math.pow(pz - 930, 2));
-                if (distL2 < 0.8 && py >= strongholdBaseY + 3.8 && py <= strongholdBaseY + 8.2) {
-                    nearLadder = true;
-                }
-                // Check L3 ladder (attached to North Wall, x = 520, z = 923.4)
-                const distL3 = Math.sqrt(Math.pow(px - 520, 2) + Math.pow(pz - 923.4, 2));
-                if (distL3 < 0.8 && py >= strongholdBaseY + 7.8 && py <= strongholdBaseY + 12.2) {
-                    nearLadder = true;
+            } else if (candidate && ladderReleaseTimer === 0 && (moveForces.forward || moveForces.backward)) {
+                const dx = candidate.x - camera.position.x, dz = candidate.z - camera.position.z;
+                const distance = Math.hypot(dx, dz);
+                if (distance > 0.05 && (dx * facingX + dz * facingZ) / distance > 0.45) {
+                    ladderGrip = { x: candidate.x, z: candidate.z, faceX: dx / distance, faceZ: dz / distance };
+                    velocity.x = velocity.z = velocity.y = 0;
                 }
             }
-
-            // Gravity & buoyant floating & ladder climbing
+            const nearLadder = !!ladderGrip;
+            ladderDirection = nearLadder ? ladderClimbInput(moveForces.forward, moveForces.backward) : 0;
             if (nearLadder) {
-                if (moveForces.jump) {
-                    velocity.y = 3.5; // Climb up
-                } else {
-                    velocity.y = Math.max(-1.5, velocity.y * 0.4); // Slide down slowly
-                }
+                velocity.y = ladderDirection * 2.2;
+                ladderPhase += ladderDirection * delta * 7;
+                velocity.x = velocity.z = 0;
                 isGrounded = true;
             } else if (isPlayerInWater) {
                 // Gravity is weaker in water (buoyant effect)
@@ -13318,15 +13326,17 @@ export function initNeonBruiser(): Cleanup {
 
             // WASD movement works anytime game is active (not locked to mouse pointer lock)
             const speed = 40.0;
-            if (moveForces.forward || moveForces.backward) velocity.z -= direction.z * speed * delta;
-            if (moveForces.left || moveForces.right) velocity.x -= direction.x * speed * delta;
+            if (!nearLadder && (moveForces.forward || moveForces.backward)) velocity.z -= direction.z * speed * delta;
+            if (!nearLadder && (moveForces.left || moveForces.right)) velocity.x -= direction.x * speed * delta;
 
             // Calculate total velocities
             const totalVX = velocity.x + knockbackVel.x;
             const totalVZ = velocity.z + knockbackVel.z;
 
-            moveRight(-totalVX * delta);
-            moveForward(-totalVZ * delta);
+            if (!nearLadder) {
+                moveRight(-totalVX * delta);
+                moveForward(-totalVZ * delta);
+            }
 
             // Constraint for deep desert holes (cannot get out if depth >= 3 digs unless towered)
             const distToDesert = Math.sqrt(Math.pow(camera.position.x - 350, 2) + Math.pow(camera.position.z + 350, 2));
@@ -14328,6 +14338,27 @@ export function initNeonBruiser(): Cleanup {
             firstPersonHands.position.y = Math.sin(t * 2.5) * 0.01;
             firstPersonHands.position.x = Math.cos(t * 1.25) * 0.005;
 
+            if (ladderGrip) {
+                const swing = Math.sin(ladderPhase) * 0.19;
+                rightHand.visible = leftHand.visible = true;
+                bowGroup.visible = false;
+                [woodenAxeGroup, woodenSwordGroup, woodenPickaxeGroup, woodenShovelGroup, foodGroup].forEach(item => { if (item) item.visible = false; });
+                rightHand.position.set(0.27, -0.04 + swing, -0.65);
+                leftHand.position.set(-0.27, -0.04 - swing, -0.65);
+                rightHand.rotation.set(-0.25, 0, 0);
+                leftHand.rotation.set(-0.25, 0, 0);
+                forearmR.position.set(0.3, -0.23 + swing * 0.5, -0.38);
+                forearmL.position.set(-0.3, -0.23 - swing * 0.5, -0.38);
+                forearmR.rotation.x = 0.5 + swing;
+                forearmL.rotation.x = 0.5 - swing;
+                return;
+            }
+            leftHand.position.set(-0.35, -0.3, -0.7);
+            leftHand.rotation.set(0, 0, 0);
+            rightHand.rotation.set(0, 0, 0);
+            forearmR.position.set(0.35, -0.3, -0.4);
+            forearmL.position.set(-0.35, -0.3, -0.4);
+            forearmR.rotation.x = forearmL.rotation.x = 0;
             // Eating Food Animation
             if (isEating) {
                 const currentItem = hotbarItems[selectedHotbarIndex];
