@@ -1749,6 +1749,7 @@ export function initNeonBruiser(): Cleanup {
         let strongholdBaseY = 0;
         let activeFurnace = null;
         let furnaceUIOpen = false;
+        let furnaceInteraction = null;
         let activeChest = null;
         let chestUIOpen = false;
         let lastMiningHoldTime = 0;
@@ -7544,6 +7545,7 @@ export function initNeonBruiser(): Cleanup {
 
         // Input Keyboard Listeners
         function onKeyDown(event) {
+            if (furnaceInteraction) { if (event.code === 'KeyE') { stopFurnaceInteraction(); saveWorld(false); } return; }
             if (benchCraft) { if (event.code === 'KeyE') cancelBenchCraft(); return; }
             if (recoveryTime !== null) return;
             // Ignore game keys if typing in an input/textarea field
@@ -12095,7 +12097,7 @@ export function initNeonBruiser(): Cleanup {
             }
 
             if (gameActive && myHealth > 0) {
-                if (!benchCraft) updatePlayerPhysics(delta);
+                if (!benchCraft && !furnaceInteraction) updatePlayerPhysics(delta);
                 updateFirstPersonAnimations(delta);
                 updateBenchCraft(delta);
                 if (frameCounter % 2 === 0) {
@@ -12215,7 +12217,7 @@ export function initNeonBruiser(): Cleanup {
 
             if (playerMeshGroup) playerMeshGroup.visible = cameraView !== 'first';
             firstPersonHands.visible = cameraView === 'first';
-            if (cameraView !== 'first' && !benchCraft) {
+            if (cameraView !== 'first' && !benchCraft && !furnaceInteraction) {
                 const back = new THREE.Vector3(0, 0.65, 3.5).applyAxisAngle(new THREE.Vector3(0, 1, 0), originalCamRotY);
                 camera.position.add(back);
             }
@@ -12227,6 +12229,7 @@ export function initNeonBruiser(): Cleanup {
                 mesh.rotation.x = r.rotX;
             }
 
+            if (furnaceInteraction) { firstPersonHands.visible = true; if (playerMeshGroup) playerMeshGroup.visible = false; renderFurnaceInteraction(); }
             if (benchCraft) { firstPersonHands.visible = true; if (playerMeshGroup) playerMeshGroup.visible = false; renderBenchCraft(); }
             renderer.render(scene, camera);
 
@@ -25489,7 +25492,7 @@ export function initNeonBruiser(): Cleanup {
         }
 
         function isFuel(type) {
-            return ['coal', 'charcoal', 'log', 'planks', 'sticks', 'door', 'ladder', 'wooden_stairs', 'wooden_pickaxe', 'wooden_axe', 'wooden_sword', 'wooden_shovel', 'coral'].includes(type);
+            return type === 'coal';
         }
 
         function getFuelBurnTime(type) {
@@ -25506,11 +25509,7 @@ export function initNeonBruiser(): Cleanup {
             return ['log', 'raw_iron', 'raw_copper', 'limestone', 'porkchop', 'beef', 'mutton', 'chicken', 'raw_fish'].includes(type);
         }
 
-        function getSmeltTime(type) {
-            if (type === 'log') return 5;
-            if (type === 'raw_iron' || type === 'raw_copper' || type === 'limestone') return 8;
-            return 5;
-        }
+        function getSmeltTime(type) { return 15; }
 
         function getSmeltOutput(type) {
             if (type === 'log') return 'charcoal';
@@ -25526,116 +25525,111 @@ export function initNeonBruiser(): Cleanup {
 
         function updateFurnaces(delta) {
             placedObjects.forEach(obj => {
-                if (obj.type !== 'furnace') return;
-                
-                if (!obj.furnaceState) {
-                    obj.furnaceState = {
-                        inputItem: null,
-                        fuelItem: null,
-                        outputItem: null,
-                        fuelBurnTimeLeft: 0,
-                        fuelMaxBurnTime: 0,
-                        smeltProgress: 0,
-                        pendingLimestoneOutput: null
-                    };
-                }
-                
+                if (obj.type !== 'furnace' || !obj.furnaceState) return;
                 const state = obj.furnaceState;
-                
-                if (state.fuelBurnTimeLeft > 0) {
-                    state.fuelBurnTimeLeft -= delta;
-                    if (state.fuelBurnTimeLeft < 0) state.fuelBurnTimeLeft = 0;
-                }
-                
-                if (state.inputItem && state.inputItem.type === 'limestone') {
-                    if (!state.pendingLimestoneOutput) {
-                        const r = Math.random();
-                        if (r < 0.34) {
-                            state.pendingLimestoneOutput = 'flint';
-                        } else if (r < 0.34 + 0.21) {
-                            state.pendingLimestoneOutput = 'raw_iron';
-                        } else {
-                            state.pendingLimestoneOutput = 'nothing'; // slag
-                        }
-                    }
-                } else {
-                    state.pendingLimestoneOutput = null;
-                }
-                
-                const canSmelt = state.inputItem && state.inputItem.count > 0 && isSmeltable(state.inputItem.type);
-                let outputCompatible = true;
-                if (canSmelt && state.outputItem) {
-                    let expectedOutput = getSmeltOutput(state.inputItem.type);
-                    if (state.inputItem.type === 'limestone') {
-                        expectedOutput = state.pendingLimestoneOutput;
-                    }
-                    if (expectedOutput && expectedOutput !== 'nothing' && (state.outputItem.type !== expectedOutput || state.outputItem.count >= 64)) {
-                        outputCompatible = false;
-                    }
-                }
-                
-                if (state.fuelBurnTimeLeft <= 0 && canSmelt && outputCompatible && state.fuelItem && state.fuelItem.count > 0) {
-                    const burnTime = getFuelBurnTime(state.fuelItem.type);
-                    if (burnTime > 0) {
-                        state.fuelBurnTimeLeft = burnTime;
-                        state.fuelMaxBurnTime = burnTime;
-                        state.fuelItem.count--;
-                        if (state.fuelItem.count <= 0) {
-                            state.fuelItem = null;
-                        }
-                    }
-                }
-                
-                if (state.fuelBurnTimeLeft > 0 && canSmelt && outputCompatible) {
-                    const smeltTime = getSmeltTime(state.inputItem.type);
-                    state.smeltProgress += delta / smeltTime;
-                    
-                    if (state.smeltProgress >= 1.0) {
-                        state.smeltProgress = 0;
-                        const inputType = state.inputItem.type;
-                        let outputType = getSmeltOutput(inputType);
-                        if (inputType === 'limestone') {
-                            outputType = state.pendingLimestoneOutput;
-                            state.pendingLimestoneOutput = null; // reset for next limestone piece
-                        }
-                        
-                        state.inputItem.count--;
-                        if (state.inputItem.count <= 0) {
-                            state.inputItem = null;
-                        }
-                        
-                        if (outputType && outputType !== 'nothing') {
-                            if (!state.outputItem) {
-                                state.outputItem = { type: outputType, count: 1 };
-                            } else {
-                                state.outputItem.count++;
+                const interaction = furnaceInteraction && furnaceInteraction.furnace === obj ? furnaceInteraction : null;
+                if (interaction) {
+                    interaction.elapsed += delta;
+                    if (!gameActive || myHealth <= 0 || !placedObjects.includes(obj)) { stopFurnaceInteraction(); return; }
+                    if (interaction.elapsed >= 3 && state.inputItem) {
+                        let remaining = delta;
+                        while (remaining > 0 && state.inputItem) {
+                            if (state.fuelBurnTimeLeft <= 0) {
+                                if (!state.fuelItem || state.fuelItem.type !== 'coal' || state.fuelItem.count <= 0) {
+                                    const refill = Math.min(2, countItem('coal'));
+                                    if (!refill) {
+                                        addChatMessage('need coal to smelt', 'system');
+                                        stopFurnaceInteraction();
+                                        saveWorld(false);
+                                        break;
+                                    }
+                                    consumeItem('coal', refill);
+                                    state.fuelItem = { type: 'coal', count: refill };
+                                    interaction.refillUntil = interaction.elapsed + 1;
+                                    updateHotbarUI(); updateInventoryUI();
+                                }
+                                if (interaction.refillUntil && interaction.elapsed < interaction.refillUntil) break;
+                                state.fuelItem.count--;
+                                if (!state.fuelItem.count) state.fuelItem = null;
+                                state.fuelBurnTimeLeft = state.fuelMaxBurnTime = 20;
+                            }
+                            const step = Math.min(remaining, state.fuelBurnTimeLeft, (1 - state.smeltProgress) * 15);
+                            state.fuelBurnTimeLeft -= step;
+                            state.smeltProgress += step / 15;
+                            remaining -= step;
+                            if (state.smeltProgress >= 1 - 1e-9) {
+                                const input = state.inputItem.type;
+                                let output = getSmeltOutput(input);
+                                if (input === 'limestone') {
+                                    const r = Math.random(); output = r < 0.34 ? 'flint' : r < 0.55 ? 'raw_iron' : null;
+                                }
+                                state.smeltProgress = 0;
+                                if (--state.inputItem.count <= 0) state.inputItem = null;
+                                if (output) {
+                                    state.outputs = state.outputs || [];
+                                    const stack = state.outputs.find(item => item.type === output);
+                                    if (stack) stack.count++; else state.outputs.push({ type: output, count: 1 });
+                                }
+                                if (!state.inputItem) { interaction.collectAt = interaction.elapsed + 1.5; break; }
                             }
                         }
-                        AudioSynth.playHit(obj.pos);
                     }
-                } else {
-                    if (state.smeltProgress > 0) {
-                        state.smeltProgress = Math.max(0, state.smeltProgress - delta * 0.2);
+                    if (interaction.collectAt && interaction.elapsed >= interaction.collectAt) {
+                        const outputs = state.outputs || [];
+                        for (const item of outputs) {
+                            while (item.count > 0 && addFoodToInventory(item.type)) item.count--;
+                        }
+                        state.outputs = outputs.filter(item => item.count > 0);
+                        if (state.outputs.length) addChatMessage('Inventory full: collect remaining furnace output later.', 'system');
+                        updateHotbarUI(); updateInventoryUI();
+                        stopFurnaceInteraction(); saveWorld(false);
                     }
                 }
-                
-                const indicator = obj.mesh.getObjectByName('burningIndicator');
+                const indicator = obj.mesh && obj.mesh.getObjectByName('burningIndicator');
                 if (indicator) {
-                    if (state.fuelBurnTimeLeft > 0) {
-                        indicator.material.color.setHex(0xff3300); // base red-orange
-                        indicator.material.emissive.setHex(0xff3300);
-                        indicator.children.forEach(c => { c.visible = true; });
-                    } else {
-                        indicator.material.color.setHex(0x111111);
-                        indicator.material.emissive.setHex(0x000000);
-                        indicator.children.forEach(c => { c.visible = false; });
-                    }
+                    const burning = !!interaction && interaction.elapsed >= 3 && state.fuelBurnTimeLeft > 0;
+                    indicator.material.color.setHex(burning ? 0xff3300 : 0x111111);
+                    indicator.material.emissive.setHex(burning ? 0xff3300 : 0x000000);
+                    indicator.children.forEach(c => { c.visible = burning; });
                 }
             });
-            
-            if (furnaceUIOpen && activeFurnace) {
-                updateFurnaceUI();
+            if (furnaceUIOpen && activeFurnace) updateFurnaceUI();
+        }
+
+        function stopFurnaceInteraction() {
+            if (furnaceInteraction && furnaceInteraction.prop) {
+                furnaceInteraction.prop.removeFromParent();
+                furnaceInteraction.prop.geometry.dispose(); furnaceInteraction.prop.material.dispose();
             }
+            furnaceInteraction = null;
+            forearmL.scale.set(1, 1, 1); forearmR.scale.set(1, 1, 1);
+            forearmL.rotation.set(0, 0, 0); forearmR.rotation.set(0, 0, 0);
+            updateWeaponUI();
+        }
+
+        function renderFurnaceInteraction() {
+            const action = furnaceInteraction;
+            if (!action || !action.furnace.mesh) return;
+            const mesh = action.furnace.mesh;
+            mesh.updateMatrixWorld(true);
+            const local = (x, y, z) => mesh.localToWorld(new THREE.Vector3(x, y, z));
+            camera.position.copy(local(0, 1.05, 1.2));
+            camera.lookAt(local(0, 0.48, 0.46)); camera.updateMatrixWorld(true);
+            const t = action.elapsed;
+            const targetY = t < 1 ? 0.25 : t < 2 ? 0.68 : t < 3 ? 0.25 : action.collectAt ? 0.68 : 0.4;
+            const reach = t < 3 || action.collectAt || (action.refillUntil && t < action.refillUntil) ? Math.sin(Math.PI * Math.min(1, t % 1)) : 0;
+            const target = camera.worldToLocal(local(0.08 + (t >= 2 && t < 3 ? Math.sin(t * 25) * 0.06 : 0), targetY, 0.52));
+            rightHand.position.set(0.35, -0.42, -0.55).lerp(target, Math.max(0, reach));
+            leftHand.position.set(-0.35, -0.42, -0.55);
+            rightHand.visible = leftHand.visible = true;
+            action.prop.visible = t < 3 || !!action.collectAt || (action.refillUntil && t < action.refillUntil);
+            action.prop.position.copy(rightHand.position);
+            action.prop.material.color.setHex(t < 1 || (action.refillUntil && t < action.refillUntil) ? 0x222222 : t < 2 ? 0xa77b55 : t < 3 ? 0xaeb6bb : 0xc49b63);
+            action.prop.rotation.z = t >= 2 && t < 3 ? Math.sin(t * 25) * 0.45 : 0;
+            const direction = rightHand.position.clone().sub(new THREE.Vector3(0.35, -0.45, 0));
+            forearmR.position.copy(new THREE.Vector3(0.35, -0.45, 0)).add(rightHand.position).multiplyScalar(0.5);
+            forearmR.scale.z = direction.length() / 0.6;
+            forearmR.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), direction.normalize());
         }
 
         function removeCampfireFireMesh(obj) {
@@ -26426,6 +26420,58 @@ export function initNeonBruiser(): Cleanup {
             updateChestUI();
         }
 
+        const FURNACE_MATERIALS = ['log', 'raw_iron', 'raw_copper', 'limestone', 'porkchop', 'beef', 'mutton', 'chicken', 'raw_fish'];
+        function furnaceAmount(id) {
+            const value = Number(document.getElementById(id).value);
+            return Number.isFinite(value) ? Math.max(1, Math.floor(value)) : 1;
+        }
+        function beginFurnace(type) {
+            const state = activeFurnace && activeFurnace.furnaceState;
+            if (!state || state.inputItem) return;
+            if (!countItem('flint_and_steel')) { document.getElementById('furnace-status').innerText = 'need flint and steel'; addChatMessage('need flint and steel', 'system'); return; }
+            const amount = Math.min(countItem(type), furnaceAmount('furnace-quantity'));
+            const coal = Math.min(countItem('coal'), furnaceAmount('furnace-coal-quantity'));
+            if (!amount) return;
+            if (!coal && !(state.fuelItem && state.fuelItem.type === 'coal') && !(state.fuelBurnTimeLeft > 0)) { document.getElementById('furnace-status').innerText = 'need coal to smelt'; addChatMessage('need coal to smelt', 'system'); return; }
+            consumeItem(type, amount); consumeItem('coal', coal);
+            state.inputItem = { type, count: amount }; state.smeltProgress = 0;
+            if (coal) state.fuelItem = { type: 'coal', count: coal + (state.fuelItem && state.fuelItem.type === 'coal' ? state.fuelItem.count : 0) };
+            startFurnaceInteraction();
+        }
+        function resumeFurnace() {
+            const state = activeFurnace && activeFurnace.furnaceState;
+            if (!state || !state.inputItem) return;
+            if (!countItem('flint_and_steel')) { document.getElementById('furnace-status').innerText = 'need flint and steel'; addChatMessage('need flint and steel', 'system'); return; }
+            const coal = Math.min(countItem('coal'), furnaceAmount('furnace-coal-quantity'));
+            if (!coal && !(state.fuelBurnTimeLeft > 0) && !(state.fuelItem && state.fuelItem.type === 'coal')) { document.getElementById('furnace-status').innerText = 'need coal to smelt'; addChatMessage('need coal to smelt', 'system'); return; }
+            consumeItem('coal', coal);
+            if (coal) state.fuelItem = { type: 'coal', count: coal + (state.fuelItem && state.fuelItem.type === 'coal' ? state.fuelItem.count : 0) };
+            startFurnaceInteraction();
+        }
+        function collectFurnaceOutput() {
+            const state = activeFurnace && activeFurnace.furnaceState;
+            if (!state) return;
+            const outputs = state.outputs || [];
+            if (state.outputItem) { outputs.push(state.outputItem); state.outputItem = null; }
+            for (const item of outputs) while (item.count > 0 && addFoodToInventory(item.type)) item.count--;
+            state.outputs = outputs.filter(item => item.count > 0);
+            document.getElementById('furnace-status').innerText = state.outputs.length ? 'Inventory full: output remains in the furnace.' : 'Output collected.';
+            updateHotbarUI(); updateInventoryUI(); updateFurnaceUI(); saveWorld(false);
+        }
+        function startFurnaceInteraction() {
+            const furnace = activeFurnace;
+            closeFurnaceUI();
+            const prop = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.11, 0.11), new THREE.MeshStandardMaterial({ color: 0x222222 }));
+            camera.add(prop);
+            furnaceInteraction = { furnace, elapsed: 0, collectAt: 0, refillUntil: 0, prop };
+            moveForces.forward = moveForces.backward = moveForces.left = moveForces.right = moveForces.jump = false;
+            updateHotbarUI(); updateInventoryUI(); saveWorld(false);
+        }
+        function drawFurnaceRecipes() {
+            const container = document.getElementById('furnace-recipes');
+            container.innerHTML = FURNACE_MATERIALS.map(type => `<div style="display:flex;align-items:center;justify-content:space-between;background:rgba(255,255,255,.05);padding:8px;border-radius:5px"><span>${ITEM_NAMES[type] || type} (${countItem(type)} available)</span><button class="btn btn-orange" onclick="beginFurnace('${type}')">Smelt</button></div>`).join('');
+        }
+
         function openFurnaceUI(furnace) {
             if (!gameActive || myHealth <= 0 || mapOpen || chatOpen || inventoryOpen) return;
             
@@ -26455,7 +26501,8 @@ export function initNeonBruiser(): Cleanup {
             moveForces.left = false;
             moveForces.right = false;
             
-            drawFurnacePlayerInventory();
+            drawFurnaceRecipes();
+            document.getElementById('furnace-status').innerText = activeFurnace.furnaceState.inputItem ? 'Batch paused. Add coal and resume.' : '';
             updateFurnaceUI();
         }
 
@@ -26639,9 +26686,10 @@ export function initNeonBruiser(): Cleanup {
             
             const outputIconSpan = document.getElementById('furnace-output-icon');
             const outputCountSpan = document.getElementById('furnace-output-count');
-            if (state.outputItem) {
-                outputIconSpan.innerHTML = `<img src="${getItemIconDataURL(state.outputItem.type)}" style="width: 32px; height: 32px; object-fit: contain;" />`;
-                outputCountSpan.innerText = state.outputItem.count > 1 ? state.outputItem.count : '';
+            const shownOutput = state.outputItem || (state.outputs && state.outputs[0]);
+            if (shownOutput) {
+                outputIconSpan.innerHTML = `<img src="${getItemIconDataURL(shownOutput.type)}" style="width: 32px; height: 32px; object-fit: contain;" />`;
+                outputCountSpan.innerText = shownOutput.count > 1 ? shownOutput.count : '';
             } else {
                 outputIconSpan.innerHTML = '';
                 outputCountSpan.innerText = '';
@@ -26671,6 +26719,9 @@ export function initNeonBruiser(): Cleanup {
         selectHotbarSlot,
         craftItem,
         closeFurnaceUI,
+        beginFurnace,
+        resumeFurnace,
+        collectFurnaceOutput,
         onFurnaceSlotClick,
         onFurnaceInventoryClick,
         onChestInventoryClick,
@@ -26760,6 +26811,8 @@ export function initNeonBruiser(): Cleanup {
             get benchCraft() { return benchCraft; },
             set craftingBenchContext(v) { craftingBenchContext = v; },
             craftItem, updateBenchCraft, renderBenchCraft, cancelBenchCraft, toggleInventoryOverlay,
+            openFurnaceUI, beginFurnace, resumeFurnace, updateFurnaces, renderFurnaceInteraction,
+            get furnaceInteraction() { return furnaceInteraction; },
             get respawnPoint() { return respawnPoint; },
             set respawnPoint(v) { respawnPoint = v; },
             get playerInCave() { return playerInCave; },
@@ -26863,6 +26916,9 @@ export function initNeonBruiser(): Cleanup {
         delete window.selectHotbarSlot;
         delete window.craftItem;
         delete window.closeFurnaceUI;
+        delete window.beginFurnace;
+        delete window.resumeFurnace;
+        delete window.collectFurnaceOutput;
         delete window.onFurnaceSlotClick;
         delete window.onFurnaceInventoryClick;
         delete window.onChestInventoryClick;
