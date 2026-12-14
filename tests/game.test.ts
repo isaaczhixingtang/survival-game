@@ -636,7 +636,7 @@ describe('Survivalism Game Tests', () => {
       api.openFurnaceUI(furnace);
       (document.getElementById('furnace-quantity') as HTMLInputElement).value = '99';
       api.beginFurnace('raw_iron');
-      expect(document.getElementById('furnace-status')!.innerText).toBe('need flint and steel');
+      expect(document.getElementById('furnace-status')!.innerText).toBe('need flint and steel or a torch');
       expect(api.countItem('raw_iron')).toBe(2);
       api.inventoryItems[2] = 'flint_and_steel'; api.inventoryCounts[2] = 1;
       api.beginFurnace('raw_iron');
@@ -652,6 +652,35 @@ describe('Survivalism Game Tests', () => {
       expect(furnace.furnaceState.inputItem).toBeNull();
       expect(api.countItem('iron_ingot')).toBe(2);
       expect(api.furnaceInteraction).toBeNull();
+    });
+
+    it('crafts torches and uses one to start and resume a furnace without consuming it', () => {
+      api.startNewWorld();
+      api.inventoryItems.fill(null); api.inventoryCounts.fill(0);
+      api.hotbarItems.fill(null); api.hotbarCounts.fill(0);
+      api.inventoryItems[0] = 'coal'; api.inventoryCounts[0] = 3;
+      api.inventoryItems[1] = 'sticks'; api.inventoryCounts[1] = 1;
+      api.craftItem('torch');
+      expect(api.countItem('torch')).toBe(4);
+      expect(api.countItem('coal')).toBe(2);
+      expect(api.countItem('sticks')).toBe(0);
+      api.inventoryItems[2] = 'raw_iron'; api.inventoryCounts[2] = 2;
+      const furnace = { type: 'furnace', pos: new THREE.Vector3(), mesh: new THREE.Group() } as any;
+      api.placedObjects.push(furnace);
+      api.openFurnaceUI(furnace);
+      (document.getElementById('furnace-quantity') as HTMLInputElement).value = '2';
+      api.beginFurnace('raw_iron');
+      expect(api.furnaceInteraction.ignition).toBe('torch');
+      for (let i = 0; i < 231; i++) api.updateFurnaces(0.1);
+      // One coal remains in inventory, so the automatic refill keeps the batch running.
+      for (let i = 0; i < 150; i++) api.updateFurnaces(0.1);
+      expect(api.countItem('iron_ingot')).toBe(2);
+      expect(api.countItem('torch')).toBe(4);
+      furnace.furnaceState.inputItem = { type: 'raw_iron', count: 1 };
+      api.inventoryItems[0] = 'coal'; api.inventoryCounts[0] = 1;
+      api.openFurnaceUI(furnace); api.resumeFurnace();
+      expect(api.furnaceInteraction.ignition).toBe('torch');
+      expect(api.countItem('torch')).toBe(4);
     });
 
     it('defers bench crafting until completion and preserves ingredients on interruption', () => {

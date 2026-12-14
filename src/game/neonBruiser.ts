@@ -15614,6 +15614,7 @@ export function initNeonBruiser(): Cleanup {
             limestone: '⬜',
             flint: '☄️',
             flint_and_steel: '🔥',
+            torch: '🔦',
             raw_copper: '🪨',
             copper_ingot: '🪙',
             sand: '🏜️',
@@ -15683,6 +15684,7 @@ export function initNeonBruiser(): Cleanup {
             limestone: 'Limestone',
             flint: 'Flint',
             flint_and_steel: 'Flint and Steel',
+            torch: 'Torch',
             raw_copper: 'Raw Copper',
             copper_ingot: 'Copper Ingot',
             sand: 'Sand',
@@ -16437,6 +16439,14 @@ export function initNeonBruiser(): Cleanup {
                 ctx.lineTo(16, 28);
                 ctx.closePath();
                 ctx.fill();
+            }
+            else if (type === 'torch') {
+                ctx.fillStyle = '#875025';
+                ctx.fillRect(27, 25, 10, 29);
+                ctx.fillStyle = '#ff7a00';
+                ctx.fillRect(23, 13, 18, 16);
+                ctx.fillStyle = '#ffe46a';
+                ctx.fillRect(28, 10, 8, 14);
             }
             else if (type === 'flint_and_steel') {
                 // Steel loop
@@ -17220,6 +17230,12 @@ export function initNeonBruiser(): Cleanup {
                 mesh.castShadow = true;
                 group.add(mesh);
             }
+            else if (type === 'torch') {
+                const handle = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.2, 0.035), new THREE.MeshStandardMaterial({ color: 0x875025 }));
+                const flame = new THREE.Mesh(new THREE.BoxGeometry(0.065, 0.08, 0.065), new THREE.MeshStandardMaterial({ color: 0xffa500, emissive: 0xff6600 }));
+                flame.position.y = 0.13;
+                group.add(handle, flame);
+            }
             else if (type === 'flint_and_steel') {
                 const steelMat = new THREE.MeshStandardMaterial({ color: 0xcccccc, metalness: 0.8, roughness: 0.2 });
                 const flintMat = new THREE.MeshStandardMaterial({ color: 0x333333, roughness: 0.9 });
@@ -17613,6 +17629,12 @@ export function initNeonBruiser(): Cleanup {
         }
 
         const RECIPES = [
+            {
+                id: 'torch',
+                name: 'Torch (x4)',
+                inputs: [{ type: 'coal', count: 1 }, { type: 'sticks', count: 1 }],
+                outputs: [{ type: 'torch', count: 4 }]
+            },
             {
                 id: 'campfire_coal',
                 name: 'Campfire (with Coal)',
@@ -25624,7 +25646,9 @@ export function initNeonBruiser(): Cleanup {
             rightHand.visible = leftHand.visible = true;
             action.prop.visible = t < 3 || !!action.collectAt || (action.refillUntil && t < action.refillUntil);
             action.prop.position.copy(rightHand.position);
-            action.prop.material.color.setHex(t < 1 || (action.refillUntil && t < action.refillUntil) ? 0x222222 : t < 2 ? 0xa77b55 : t < 3 ? 0xaeb6bb : 0xc49b63);
+            const lightingWithTorch = t >= 2 && t < 3 && action.ignition === 'torch';
+            action.prop.scale.set(lightingWithTorch ? 0.4 : 1, lightingWithTorch ? 2 : 1, lightingWithTorch ? 0.4 : 1);
+            action.prop.material.color.setHex(t < 1 || (action.refillUntil && t < action.refillUntil) ? 0x222222 : t < 2 ? 0xa77b55 : lightingWithTorch ? 0xffa500 : t < 3 ? 0xaeb6bb : 0xc49b63);
             action.prop.rotation.z = t >= 2 && t < 3 ? Math.sin(t * 25) * 0.45 : 0;
             const direction = rightHand.position.clone().sub(new THREE.Vector3(0.35, -0.45, 0));
             forearmR.position.copy(new THREE.Vector3(0.35, -0.45, 0)).add(rightHand.position).multiplyScalar(0.5);
@@ -26428,7 +26452,7 @@ export function initNeonBruiser(): Cleanup {
         function beginFurnace(type) {
             const state = activeFurnace && activeFurnace.furnaceState;
             if (!state || state.inputItem) return;
-            if (!countItem('flint_and_steel')) { document.getElementById('furnace-status').innerText = 'need flint and steel'; addChatMessage('need flint and steel', 'system'); return; }
+            if (!countItem('flint_and_steel') && !countItem('torch')) { document.getElementById('furnace-status').innerText = 'need flint and steel or a torch'; addChatMessage('need flint and steel or a torch', 'system'); return; }
             const amount = Math.min(countItem(type), furnaceAmount('furnace-quantity'));
             const coal = Math.min(countItem('coal'), furnaceAmount('furnace-coal-quantity'));
             if (!amount) return;
@@ -26441,7 +26465,7 @@ export function initNeonBruiser(): Cleanup {
         function resumeFurnace() {
             const state = activeFurnace && activeFurnace.furnaceState;
             if (!state || !state.inputItem) return;
-            if (!countItem('flint_and_steel')) { document.getElementById('furnace-status').innerText = 'need flint and steel'; addChatMessage('need flint and steel', 'system'); return; }
+            if (!countItem('flint_and_steel') && !countItem('torch')) { document.getElementById('furnace-status').innerText = 'need flint and steel or a torch'; addChatMessage('need flint and steel or a torch', 'system'); return; }
             const coal = Math.min(countItem('coal'), furnaceAmount('furnace-coal-quantity'));
             if (!coal && !(state.fuelBurnTimeLeft > 0) && !(state.fuelItem && state.fuelItem.type === 'coal')) { document.getElementById('furnace-status').innerText = 'need coal to smelt'; addChatMessage('need coal to smelt', 'system'); return; }
             consumeItem('coal', coal);
@@ -26463,7 +26487,7 @@ export function initNeonBruiser(): Cleanup {
             closeFurnaceUI();
             const prop = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.11, 0.11), new THREE.MeshStandardMaterial({ color: 0x222222 }));
             camera.add(prop);
-            furnaceInteraction = { furnace, elapsed: 0, collectAt: 0, refillUntil: 0, prop };
+            furnaceInteraction = { furnace, elapsed: 0, collectAt: 0, refillUntil: 0, prop, ignition: countItem('flint_and_steel') ? 'flint_and_steel' : 'torch' };
             moveForces.forward = moveForces.backward = moveForces.left = moveForces.right = moveForces.jump = false;
             updateHotbarUI(); updateInventoryUI(); saveWorld(false);
         }
