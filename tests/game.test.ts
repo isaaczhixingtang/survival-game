@@ -178,6 +178,47 @@ describe('Survivalism Game Tests', () => {
     animationCallbacks = [];
   });
 
+  it('applies fall damage before recovery and restores movement after standing', () => {
+    api.startNewWorld();
+    api.myHealth = 100;
+    api.handleFallLanding(8, true);
+    expect(api.myHealth).toBe(25);
+    expect(api.recoveryTime).toBe(0);
+    const initialPosition = api.camera.position.clone();
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyW' }));
+    api.updatePlayerPhysics(2);
+    expect(api.camera.position.equals(initialPosition)).toBe(true);
+    api.updatePlayerPhysics(6);
+    expect(api.recoveryTime).toBeNull();
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyW' }));
+    api.updatePlayerPhysics(0.1);
+    expect(Math.hypot(api.camera.position.x - initialPosition.x, api.camera.position.z - initialPosition.z)).toBeGreaterThan(0);
+    window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyW' }));
+  });
+
+  it('honors damage exemptions independently of recovery and fatal falls', () => {
+    api.startNewWorld();
+    api.handleFallLanding(20, false);
+    expect(api.myHealth).toBe(100);
+    expect(api.recoveryTime).toBe(0);
+    api.respawnPlayer(false);
+    api.handleFallLanding(20.01, false);
+    expect(api.myHealth).toBe(0);
+    expect(document.getElementById('death-screen')!.style.display).toBe('flex');
+  });
+
+  it('does not start recovery when fall damage kills, and bouncy mode is exempt', () => {
+    api.startNewWorld();
+    api.handleFallLanding(10, true);
+    expect(api.myHealth).toBe(0);
+    expect(api.recoveryTime).toBeNull();
+    api.respawnPlayer(false);
+    api.physicsMode = 'bouncy';
+    api.handleFallLanding(21, false);
+    expect(api.myHealth).toBe(100);
+    expect(api.recoveryTime).toBeNull();
+  });
+
   it('removes a regular zombie after its corpse lifetime', () => {
     api.startNewWorld();
     api.isHost = true;
