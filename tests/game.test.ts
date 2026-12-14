@@ -178,6 +178,31 @@ describe('Survivalism Game Tests', () => {
     animationCallbacks = [];
   });
 
+  it('renders camera-mounted hands in the scene while gripping a ladder', () => {
+    api.startNewWorld();
+    const camera = api.camera;
+    expect(camera.parent).toBeInstanceOf(THREE.Scene);
+    const hands = camera.children[0];
+    expect(hands).toBeDefined();
+    const feet = camera.position.y - 1.6;
+    api.placedObjects.push({ type: 'ladder', pos: new THREE.Vector3(camera.position.x, feet, camera.position.z - 0.6) });
+    camera.rotation.y = 0;
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyW' }));
+    api.updatePlayerPhysics(0.01);
+    api.updateFirstPersonAnimations(0.01);
+    const rightHand = hands.children[1];
+    const leftHand = hands.children[3];
+    expect(rightHand.visible && leftHand.visible).toBe(true);
+    expect(rightHand.position.y).toBeGreaterThan(-0.25);
+    expect(rightHand.material.depthTest).toBe(false);
+    window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyW' }));
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyA' }));
+    api.updatePlayerPhysics(0.01);
+    api.updateFirstPersonAnimations(0.01);
+    expect(rightHand.material.depthTest).toBe(true);
+    window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyA' }));
+  });
+
   it('applies fall damage before recovery and restores movement after standing', () => {
     api.startNewWorld();
     api.myHealth = 100;
