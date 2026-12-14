@@ -625,6 +625,37 @@ describe('Survivalism Game Tests', () => {
       expect(api.countItem('planks')).toBe(0);
     });
 
+    it('defers bench crafting until completion and preserves ingredients on interruption', () => {
+      api.startNewWorld();
+      api.inventoryItems.fill(null); api.inventoryCounts.fill(0);
+      api.hotbarItems.fill(null); api.hotbarCounts.fill(0);
+      api.inventoryItems[0] = 'log'; api.inventoryCounts[0] = 1;
+      const bench = { type: 'crafting_bench', pos: new THREE.Vector3(), mesh: new THREE.Group() };
+      api.placedObjects.push(bench);
+      api.craftingBenchContext = bench;
+      api.toggleInventoryOverlay();
+      api.craftItem('planks');
+      expect(api.benchCraft).not.toBeNull();
+      expect(api.countItem('log')).toBe(1);
+      expect(api.countItem('planks')).toBe(0);
+      api.renderBenchCraft();
+      const leftHand = api.camera.children[0].children[3];
+      const initialHandPosition = leftHand.position.clone();
+      for (let i = 0; i < 10; i++) api.updateBenchCraft(0.1);
+      api.renderBenchCraft();
+      expect(leftHand.position.distanceTo(initialHandPosition)).toBeGreaterThan(0.05);
+      api.cancelBenchCraft();
+      expect(api.countItem('log')).toBe(1);
+      expect(api.countItem('planks')).toBe(0);
+      api.craftingBenchContext = bench;
+      api.toggleInventoryOverlay();
+      api.craftItem('planks');
+      for (let i = 0; i < 49; i++) api.updateBenchCraft(0.1);
+      expect(api.benchCraft).toBeNull();
+      expect(api.countItem('log')).toBe(0);
+      expect(api.countItem('planks')).toBe(4);
+    });
+
     it('should craft planks from logs and consume input materials', () => {
       api.startNewWorld();
 
