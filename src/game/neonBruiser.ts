@@ -5,6 +5,7 @@ import { fallOutcome, recoveryPose } from './fallRecovery';
 import { advanceCactusAttack, advanceCactusPoison } from './cactusSnake';
 import { animateSkeletonBones, SKELETON_BONE_LIFETIME } from './skeletonBones';
 import { ladderClimbInput, shouldReleaseLadder } from './ladderClimbing';
+import { benchCraftLayout } from './benchCraftLayout';
 
 type Cleanup = () => void;
 
@@ -17946,11 +17947,17 @@ export function initNeonBruiser(): Cleanup {
         function startBenchCraft(recipe, bench) {
             if (!placedObjects.includes(bench) || !bench.mesh) return;
             const props = new THREE.Group();
-            const ingredient = recipe.inputs[0].type;
-            const materialColor = /stone|flint|iron/.test(ingredient) ? 0x8b9191 : /coal|charcoal/.test(ingredient) ? 0x333333 : /copper/.test(ingredient) ? 0xb87333 : 0xb98750;
-            const material = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.07, 0.13),
-                new THREE.MeshStandardMaterial({ color: materialColor, roughness: 0.85 }));
-            props.add(material);
+            const layout = benchCraftLayout(recipe.id);
+            const pieces = layout.map(piece => {
+                const isStick = piece.material === 'stick';
+                const mesh = new THREE.Mesh(
+                    new THREE.BoxGeometry(isStick ? 0.025 : 0.12, 0.025, isStick ? 0.12 : 0.12),
+                    new THREE.MeshStandardMaterial({ color: isStick ? 0x75441f : 0xc79a60, roughness: 0.85 })
+                );
+                mesh.visible = false;
+                props.add(mesh);
+                return { ...piece, mesh };
+            });
             const hammer = new THREE.Group();
             const handle = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.25, 0.035), new THREE.MeshStandardMaterial({ color: 0x88532e }));
             handle.position.y = 0.1;
@@ -17959,7 +17966,7 @@ export function initNeonBruiser(): Cleanup {
             hammer.add(handle, head);
             props.add(hammer);
             bench.mesh.add(props);
-            benchCraft = { recipe, bench, props, material, hammer, elapsed: 0, locked: false };
+            benchCraft = { recipe, bench, props, pieces, hammer, elapsed: 0, locked: false, placementDuration: pieces.length * 0.9 };
             moveForces.forward = moveForces.backward = moveForces.left = moveForces.right = moveForces.jump = false;
             [bowGroup, woodenAxeGroup, woodenSwordGroup, woodenPickaxeGroup, woodenShovelGroup, foodGroup].forEach(item => { if (item) item.visible = false; });
         }
@@ -17984,7 +17991,7 @@ export function initNeonBruiser(): Cleanup {
             if (isLocked) state.locked = true;
             else if (state.locked) { cancelBenchCraft(); return; }
             state.elapsed += Math.min(delta, 0.1);
-            if (state.elapsed >= 4.8) {
+            if (state.elapsed >= state.placementDuration + 3.9) {
                 const recipe = state.recipe;
                 cancelBenchCraft();
                 finishCraft(recipe);
@@ -17993,7 +18000,7 @@ export function initNeonBruiser(): Cleanup {
 
         function renderBenchCraft() {
             if (!benchCraft) return;
-            const { bench, material, hammer, elapsed } = benchCraft;
+            const { bench, pieces, hammer, elapsed, placementDuration } = benchCraft;
             bench.mesh.updateMatrixWorld(true);
             const local = (x, y, z) => bench.mesh.localToWorld(new THREE.Vector3(x, y, z));
             const side = bench.mesh.worldToLocal(camera.position.clone()).z >= 0 ? 1 : -1;
@@ -18001,26 +18008,37 @@ export function initNeonBruiser(): Cleanup {
             camera.lookAt(local(-0.12, 0.9, 0));
             camera.updateMatrixWorld(true);
             const mix = THREE.MathUtils.lerp;
-            const reach = Math.min(1, elapsed / 1.15);
-            const retract = Math.max(0, Math.min(1, (elapsed - 1.3) / 0.45));
-            const leftTarget = local(-0.35, 1.01, side * 0.05);
-            const left = camera.worldToLocal(leftTarget.clone());
             const leftRest = new THREE.Vector3(-0.35, -0.42, -0.55);
-            leftHand.position.copy(leftRest).lerp(left, reach * (1 - retract));
-            material.position.copy(bench.mesh.worldToLocal(camera.localToWorld(leftHand.position.clone())));
-            if (elapsed >= 1.2) material.position.set(-0.35, 0.95, 0);
-            const hammerReach = Math.max(0, Math.min(1, (elapsed - 1.65) / 0.55));
+            const pieceIndex = Math.min(pieces.length - 1, Math.floor(elapsed / 0.9));
+            const pieceTime = elapsed - pieceIndex * 0.9;
+            const placing = elapsed < placementDuration;
+            const activePiece = pieces[pieceIndex];
+            const gridPosition = piece => new THREE.Vector3(-0.35 + (piece.column - 1) * 0.15 * side, 0.93, (piece.row - 1) * 0.15 * side);
+            const destination = gridPosition(activePiece);
+            const leftTarget = local(destination.x, 1.01, destination.z);
+            const left = camera.worldToLocal(leftTarget);
+            // Reach, set down the piece, and withdraw before collecting the next one.
+            const reach = placing ? Math.min(1, pieceTime / 0.38) * (1 - Math.max(0, Math.min(1, (pieceTime - 0.57) / 0.33))) : 0;
+            leftHand.position.copy(leftRest).lerp(left, reach);
+            pieces.forEach((piece, index) => {
+                const placed = elapsed >= (index * 0.9 + 0.48);
+                piece.mesh.visible = placed || (placing && index === pieceIndex);
+                if (placed) piece.mesh.position.copy(gridPosition(piece));
+                else if (index === pieceIndex) piece.mesh.position.copy(bench.mesh.worldToLocal(camera.localToWorld(leftHand.position.clone())));
+            });
+            const hammerTime = Math.max(0, elapsed - placementDuration);
+            const hammerReach = Math.max(0, Math.min(1, (hammerTime - 0.1) / 0.55));
             const toolTarget = local(0.2, 1.18, 0.05);
             const gridTarget = local(-0.28, 1.12, 0);
-            const strikePhase = Math.max(0, elapsed - 2.5);
-            const strike = elapsed > 2.5 ? (0.5 + 0.5 * Math.cos(strikePhase * Math.PI * 3)) : 0;
-            const rightTarget = toolTarget.lerp(gridTarget, Math.max(0, Math.min(1, (elapsed - 2.2) / 0.35)));
+            const strikePhase = Math.max(0, hammerTime - 1.0);
+            const strike = hammerTime > 1.0 ? (0.5 + 0.5 * Math.cos(strikePhase * Math.PI * 3)) : 0;
+            const rightTarget = toolTarget.lerp(gridTarget, Math.max(0, Math.min(1, (hammerTime - 0.65) / 0.35)));
             const right = camera.worldToLocal(rightTarget);
             right.y += strike * 0.17;
             rightHand.position.set(0.35, -0.42, -0.55).lerp(right, hammerReach);
             const hammerInHand = bench.mesh.worldToLocal(camera.localToWorld(rightHand.position.clone()));
-            hammer.position.set(0.2, 1.19, 0.05).lerp(hammerInHand, Math.max(0, Math.min(1, (elapsed - 2.1) / 0.2)));
-            hammer.rotation.z = elapsed > 2.2 ? mix(-0.8, 0.25, strike) : -1.2;
+            hammer.position.set(0.2, 1.19, 0.05).lerp(hammerInHand, Math.max(0, Math.min(1, (hammerTime - 0.55) / 0.2)));
+            hammer.rotation.z = hammerTime > 0.65 ? mix(-0.8, 0.25, strike) : -1.2;
             rightHand.visible = leftHand.visible = true;
             const alignArm = (arm, hand, shoulder) => {
                 const direction = hand.position.clone().sub(shoulder);
