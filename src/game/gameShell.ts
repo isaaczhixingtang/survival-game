@@ -401,7 +401,7 @@ export const gameShellHtml = `<div id="canvas-container"></div>
                 <!-- Input Slot -->
                 <div style="display: flex; flex-direction: column; align-items: center; gap: 5px;">
                     <span style="font-size: 0.75rem; color: #8a90a0; font-family: 'Orbitron', sans-serif;">Input</span>
-                    <div id="furnace-input-slot" class="inventory-slot" onclick="onFurnaceSlotClick('input')" style="width: 64px; height: 64px; border: 2px dashed rgba(255, 165, 0, 0.4); border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 1.8rem; cursor: pointer; background: rgba(0,0,0,0.3); position: relative;">
+                    <div id="furnace-input-slot" class="inventory-slot"  style="width: 64px; height: 64px; border: 2px dashed rgba(255, 165, 0, 0.4); border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 1.8rem; cursor: pointer; background: rgba(0,0,0,0.3); position: relative;">
                         <span id="furnace-input-icon"></span>
                         <span id="furnace-input-count" style="position: absolute; bottom: 4px; right: 6px; font-size: 0.75rem; font-weight: bold; color: white;"></span>
                     </div>
@@ -410,7 +410,7 @@ export const gameShellHtml = `<div id="canvas-container"></div>
                 <!-- Smelt/Progress Column -->
                 <div style="display: flex; flex-direction: column; align-items: center; gap: 8px;">
                     <!-- Fuel Slot -->
-                    <div id="furnace-fuel-slot" class="inventory-slot" onclick="onFurnaceSlotClick('fuel')" style="width: 56px; height: 56px; border: 2px dashed rgba(255, 165, 0, 0.4); border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 1.5rem; cursor: pointer; background: rgba(0,0,0,0.3); position: relative;">
+                    <div id="furnace-fuel-slot" class="inventory-slot"  style="width: 56px; height: 56px; border: 2px dashed rgba(255, 165, 0, 0.4); border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 1.5rem; cursor: pointer; background: rgba(0,0,0,0.3); position: relative;">
                         <span id="furnace-fuel-icon"></span>
                         <span id="furnace-fuel-count" style="position: absolute; bottom: 4px; right: 6px; font-size: 0.7rem; font-weight: bold; color: white;"></span>
                     </div>
@@ -432,12 +432,15 @@ export const gameShellHtml = `<div id="canvas-container"></div>
                 </div>
             </div>
 
-            <!-- Player inventory grid inside the furnace for clicking items to deposit -->
-            <div style="display: flex; flex-direction: column; gap: 10px;">
-                <span style="font-size: 0.8rem; color: #ffffff; text-align: left; font-family: 'Orbitron', sans-serif;">Click items in your inventory to load them:</span>
-                <div id="furnace-player-inventory" class="inventory-grid-container" style="max-height: 200px; overflow-y: auto; display: grid; grid-template-columns: repeat(9, 1fr); gap: 5px;"></div>
+            <div style="display:flex; gap:16px; align-items:center; flex-wrap:wrap; color:white;">
+                <label>Material quantity <input id="furnace-quantity" type="number" min="1" value="1" style="width:70px"></label>
+                <label>Coal to load <input id="furnace-coal-quantity" type="number" min="1" value="1" style="width:70px"></label>
+                <button class="btn btn-orange" onclick="resumeFurnace()">Add coal / Resume</button>
+                <button class="btn btn-orange" onclick="collectFurnaceOutput()">Collect output</button>
             </div>
-
+            <div id="furnace-status" style="color:#ffbb55; min-height:1.2em;"></div>
+            <div id="furnace-recipes" style="max-height:220px; overflow-y:auto; display:flex; flex-direction:column; gap:6px;"></div>
+            <div id="furnace-player-inventory" style="display:none"></div>
             <button id="btn-close-furnace" class="btn btn-orange" style="margin-top: 10px; width: 100%;" onclick="closeFurnaceUI()">Close Furnace [E]</button>
         </div>
     </div>

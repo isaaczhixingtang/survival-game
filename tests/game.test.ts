@@ -625,6 +625,35 @@ describe('Survivalism Game Tests', () => {
       expect(api.countItem('planks')).toBe(0);
     });
 
+    it('smelts a batch sequentially, preserves progress on fuel exhaustion and resumes', () => {
+      api.startNewWorld();
+      api.inventoryItems.fill(null); api.inventoryCounts.fill(0);
+      api.hotbarItems.fill(null); api.hotbarCounts.fill(0);
+      api.inventoryItems[0] = 'raw_iron'; api.inventoryCounts[0] = 2;
+      api.inventoryItems[1] = 'coal'; api.inventoryCounts[1] = 1;
+      const furnace = { type: 'furnace', pos: new THREE.Vector3(), mesh: new THREE.Group() } as any;
+      api.placedObjects.push(furnace);
+      api.openFurnaceUI(furnace);
+      (document.getElementById('furnace-quantity') as HTMLInputElement).value = '99';
+      api.beginFurnace('raw_iron');
+      expect(document.getElementById('furnace-status')!.innerText).toBe('need flint and steel');
+      expect(api.countItem('raw_iron')).toBe(2);
+      api.inventoryItems[2] = 'flint_and_steel'; api.inventoryCounts[2] = 1;
+      api.beginFurnace('raw_iron');
+      expect(furnace.furnaceState.inputItem.count).toBe(2);
+      for (let i = 0; i < 231; i++) api.updateFurnaces(0.1);
+      expect(api.furnaceInteraction).toBeNull();
+      expect(furnace.furnaceState.inputItem.count).toBe(1);
+      expect(furnace.furnaceState.smeltProgress).toBeCloseTo(1 / 3, 1);
+      expect(furnace.furnaceState.outputs[0]).toEqual({type: 'iron_ingot', count: 1});
+      api.inventoryItems[1] = 'coal'; api.inventoryCounts[1] = 1;
+      api.openFurnaceUI(furnace); api.resumeFurnace();
+      for (let i = 0; i < 160; i++) api.updateFurnaces(0.1);
+      expect(furnace.furnaceState.inputItem).toBeNull();
+      expect(api.countItem('iron_ingot')).toBe(2);
+      expect(api.furnaceInteraction).toBeNull();
+    });
+
     it('defers bench crafting until completion and preserves ingredients on interruption', () => {
       api.startNewWorld();
       api.inventoryItems.fill(null); api.inventoryCounts.fill(0);
