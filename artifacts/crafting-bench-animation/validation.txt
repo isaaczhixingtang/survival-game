@@ -1,0 +1,53 @@
+Type check: npx tsc --noEmit — passed
+
+Full test suite (npm test):
+ Test Files  6 passed (6)
+      Tests  72 passed (72)
+   Start at  19:51:53
+   Duration  30.59s (transform 702ms, setup 0ms, import 994ms, tests 29.07s, environment 4.17s)
+
+
+Targeted game tests after hand movement assertion:
+ Test Files  1 passed (1)
+      Tests  59 passed (59)
+   Start at  19:52:08
+   Duration  27.37s (transform 566ms, setup 0ms, import 683ms, tests 25.60s, environment 780ms)
+
+
+Production build (npm run build):
+
+> neon-bruiser@1.0.0 build
+> next build
+
+ ⚠ Warning: Next.js inferred your workspace root, but it may not be correct.
+ We detected multiple lockfiles and selected the directory of /Users/isaac/Documents/GitHub/survival-game/package-lock.json as the root directory.
+ To silence this warning, set `outputFileTracingRoot` in your Next.js config, or consider removing one of the lockfiles if it's not needed.
+   See https://nextjs.org/docs/app/api-reference/config/next-config-js/output#caveats for more information.
+ Detected additional lockfiles: 
+   * /Users/isaac/Documents/GitHub/survival-game/.worktrees/bro-crafting-bench-animation/package-lock.json
+
+   ▲ Next.js 15.5.19
+
+   Creating an optimized production build ...
+ ✓ Compiled successfully in 2.9s
+   Linting and checking validity of types ...
+   Collecting page data ...
+   Generating static pages (0/4) ...
+   Generating static pages (1/4) 
+   Generating static pages (2/4) 
+   Generating static pages (3/4) 
+ ✓ Generating static pages (4/4)
+   Finalizing page optimization ...
+   Collecting build traces ...
+
+Route (app)                                 Size  First Load JS
+┌ ○ /                                    1.28 kB         104 kB
+└ ○ /_not-found                            991 B         104 kB
++ First Load JS shared by all             103 kB
+  ├ chunks/255-255a946863469172.js       46.2 kB
+  ├ chunks/4bd1b696-c023c6e3521b1417.js  54.2 kB
+  └ other shared chunks (total)          2.07 kB
+
+
+○  (Static)  prerendered as static content
+

@@ -2647,7 +2647,7 @@ export function initNeonBruiser(): Cleanup {
                     }
                 }
 
-                if (!isLocked || !gameActive || myHealth <= 0 || mapOpen || recoveryTime !== null) return;
+                if (!isLocked || !gameActive || myHealth <= 0 || mapOpen || recoveryTime !== null || benchCraft) return;
                 const sensitivity = 0.0022;
                 camera.rotation.y -= event.movementX * sensitivity;
                 camera.rotation.x -= event.movementY * sensitivity;
@@ -7543,6 +7543,7 @@ export function initNeonBruiser(): Cleanup {
 
         // Input Keyboard Listeners
         function onKeyDown(event) {
+            if (benchCraft) { if (event.code === 'KeyE') cancelBenchCraft(); return; }
             if (recoveryTime !== null) return;
             // Ignore game keys if typing in an input/textarea field
             if (document.activeElement && (document.activeElement.tagName === 'INPUT' || document.activeElement.tagName === 'TEXTAREA')) {
@@ -7727,6 +7728,7 @@ export function initNeonBruiser(): Cleanup {
                 return;
             }
             if (event.key === 'Escape' || event.code === 'Escape') {
+                if (benchCraft) { cancelBenchCraft(); return; }
                 if (ignoreNextEscKeyUp) {
                     ignoreNextEscKeyUp = false;
                     return;
@@ -7801,11 +7803,13 @@ export function initNeonBruiser(): Cleanup {
 
         // Mouse click triggers active weapon when locked
         const onWindowMouseDown = (e) => {
+            if (benchCraft) return;
             if (isEating || recoveryTime !== null) return;
             if (gameActive && myHealth > 0 && isLocked && !mapOpen && !chatOpen && !inventoryOpen) {
                 const aimedBench = getCraftingBenchAimTarget();
                 if (aimedBench) {
                     e.preventDefault();
+                    craftingBenchContext = aimedBench;
                     toggleInventoryOverlay();
                     return;
                 }
@@ -9708,6 +9712,7 @@ export function initNeonBruiser(): Cleanup {
         // Apply Damage Locally
         function takeDamage(damage, kx, kz, reason = "Killed by Opponent!") {
             if (myHealth <= 0) return;
+            if (damage > 0) cancelBenchCraft();
 
             const isIsaacT = (myAppearance.name || '').toLowerCase().includes('isaact');
             const nonMobReasons = [
@@ -12089,8 +12094,9 @@ export function initNeonBruiser(): Cleanup {
             }
 
             if (gameActive && myHealth > 0) {
-                updatePlayerPhysics(delta);
+                if (!benchCraft) updatePlayerPhysics(delta);
                 updateFirstPersonAnimations(delta);
+                updateBenchCraft(delta);
                 if (frameCounter % 2 === 0) {
                     updatePlacementPreview(); // Update block placement outline preview
                 }
@@ -12158,6 +12164,7 @@ export function initNeonBruiser(): Cleanup {
             const originalCamPos = camera.position.clone();
             const originalCamRotX = camera.rotation.x;
             const originalCamRotY = camera.rotation.y;
+            const originalCamRotZ = camera.rotation.z;
 
             // Apply visual offsets to camera and zombies before rendering
             camera.position.add(camHitRecoil);
@@ -12207,7 +12214,7 @@ export function initNeonBruiser(): Cleanup {
 
             if (playerMeshGroup) playerMeshGroup.visible = cameraView !== 'first';
             firstPersonHands.visible = cameraView === 'first';
-            if (cameraView !== 'first') {
+            if (cameraView !== 'first' && !benchCraft) {
                 const back = new THREE.Vector3(0, 0.65, 3.5).applyAxisAngle(new THREE.Vector3(0, 1, 0), originalCamRotY);
                 camera.position.add(back);
             }
@@ -12219,11 +12226,12 @@ export function initNeonBruiser(): Cleanup {
                 mesh.rotation.x = r.rotX;
             }
 
+            if (benchCraft) { firstPersonHands.visible = true; if (playerMeshGroup) playerMeshGroup.visible = false; renderBenchCraft(); }
             renderer.render(scene, camera);
 
             // Restore camera position & rotation immediately after rendering to keep physics clean
             camera.position.copy(originalCamPos);
-            camera.rotation.set(originalCamRotX, originalCamRotY, camera.rotation.z);
+            camera.rotation.set(originalCamRotX, originalCamRotY, originalCamRotZ);
 
             for (let [mesh, r] of zombieRecoilMap) {
                 mesh.position.sub(r.pos);
@@ -15155,6 +15163,7 @@ export function initNeonBruiser(): Cleanup {
         }
 
         function toggleInventoryOverlay() {
+            if (benchCraft) { cancelBenchCraft(); return; }
             if (!gameActive || myHealth <= 0 || mapOpen || chatOpen) return;
             
             inventoryOpen = !inventoryOpen;
@@ -15169,6 +15178,7 @@ export function initNeonBruiser(): Cleanup {
                 moveForces.right = false;
                 updateInventoryUI();
             } else {
+                craftingBenchContext = null;
                 overlay.style.display = 'none';
                 if (heldItem) {
                     returnHeldItemToInventory();
@@ -17883,6 +17893,9 @@ export function initNeonBruiser(): Cleanup {
             }
         ];
 
+        let craftingBenchContext = null;
+        let benchCraft = null;
+
         function craftItem(recipeId) {
             const recipe = RECIPES.find(r => r.id === recipeId);
             if (!recipe) return;
@@ -17899,6 +17912,17 @@ export function initNeonBruiser(): Cleanup {
                 return;
             }
             
+            if (inventoryOpen && craftingBenchContext) {
+                const bench = craftingBenchContext;
+                toggleInventoryOverlay();
+                startBenchCraft(recipe, bench);
+                return;
+            }
+            finishCraft(recipe);
+        }
+
+        function finishCraft(recipe) {
+            if (!recipe.inputs.every(input => countItem(input.type) >= input.count)) return;
             recipe.inputs.forEach(input => {
                 consumeItem(input.type, input.count);
             });
@@ -17917,6 +17941,95 @@ export function initNeonBruiser(): Cleanup {
                 AudioSynth.playHit();
             }
             addChatMessage(`Successfully crafted ${recipe.name}!`, "system");
+        }
+
+        function startBenchCraft(recipe, bench) {
+            if (!placedObjects.includes(bench) || !bench.mesh) return;
+            const props = new THREE.Group();
+            const ingredient = recipe.inputs[0].type;
+            const materialColor = /stone|flint|iron/.test(ingredient) ? 0x8b9191 : /coal|charcoal/.test(ingredient) ? 0x333333 : /copper/.test(ingredient) ? 0xb87333 : 0xb98750;
+            const material = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.07, 0.13),
+                new THREE.MeshStandardMaterial({ color: materialColor, roughness: 0.85 }));
+            props.add(material);
+            const hammer = new THREE.Group();
+            const handle = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.25, 0.035), new THREE.MeshStandardMaterial({ color: 0x88532e }));
+            handle.position.y = 0.1;
+            const head = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.075, 0.07), new THREE.MeshStandardMaterial({ color: 0x8c9699, metalness: 0.7, roughness: 0.35 }));
+            head.position.y = 0.23;
+            hammer.add(handle, head);
+            props.add(hammer);
+            bench.mesh.add(props);
+            benchCraft = { recipe, bench, props, material, hammer, elapsed: 0, locked: false };
+            moveForces.forward = moveForces.backward = moveForces.left = moveForces.right = moveForces.jump = false;
+            [bowGroup, woodenAxeGroup, woodenSwordGroup, woodenPickaxeGroup, woodenShovelGroup, foodGroup].forEach(item => { if (item) item.visible = false; });
+        }
+
+        function cancelBenchCraft() {
+            if (!benchCraft) return;
+            const { props } = benchCraft;
+            props.removeFromParent();
+            props.traverse(obj => { if (obj.geometry) obj.geometry.dispose(); if (obj.material) obj.material.dispose(); });
+            benchCraft = null;
+            forearmL.scale.set(1, 1, 1); forearmR.scale.set(1, 1, 1);
+            forearmL.rotation.set(0, 0, 0); forearmR.rotation.set(0, 0, 0);
+            updateWeaponUI();
+        }
+
+        function updateBenchCraft(delta) {
+            if (!benchCraft) return;
+            const state = benchCraft;
+            if (!gameActive || myHealth <= 0 || recoveryTime !== null || !placedObjects.includes(state.bench) || mapOpen || chatOpen || inventoryOpen) {
+                cancelBenchCraft(); return;
+            }
+            if (isLocked) state.locked = true;
+            else if (state.locked) { cancelBenchCraft(); return; }
+            state.elapsed += Math.min(delta, 0.1);
+            if (state.elapsed >= 4.8) {
+                const recipe = state.recipe;
+                cancelBenchCraft();
+                finishCraft(recipe);
+            }
+        }
+
+        function renderBenchCraft() {
+            if (!benchCraft) return;
+            const { bench, material, hammer, elapsed } = benchCraft;
+            bench.mesh.updateMatrixWorld(true);
+            const local = (x, y, z) => bench.mesh.localToWorld(new THREE.Vector3(x, y, z));
+            const side = bench.mesh.worldToLocal(camera.position.clone()).z >= 0 ? 1 : -1;
+            camera.position.copy(local(0, 1.75, side * 1.05));
+            camera.lookAt(local(-0.12, 0.9, 0));
+            camera.updateMatrixWorld(true);
+            const mix = THREE.MathUtils.lerp;
+            const reach = Math.min(1, elapsed / 1.15);
+            const retract = Math.max(0, Math.min(1, (elapsed - 1.3) / 0.45));
+            const leftTarget = local(-0.35, 1.01, side * 0.05);
+            const left = camera.worldToLocal(leftTarget.clone());
+            const leftRest = new THREE.Vector3(-0.35, -0.42, -0.55);
+            leftHand.position.copy(leftRest).lerp(left, reach * (1 - retract));
+            material.position.copy(bench.mesh.worldToLocal(camera.localToWorld(leftHand.position.clone())));
+            if (elapsed >= 1.2) material.position.set(-0.35, 0.95, 0);
+            const hammerReach = Math.max(0, Math.min(1, (elapsed - 1.65) / 0.55));
+            const toolTarget = local(0.2, 1.18, 0.05);
+            const gridTarget = local(-0.28, 1.12, 0);
+            const strikePhase = Math.max(0, elapsed - 2.5);
+            const strike = elapsed > 2.5 ? (0.5 + 0.5 * Math.cos(strikePhase * Math.PI * 3)) : 0;
+            const rightTarget = toolTarget.lerp(gridTarget, Math.max(0, Math.min(1, (elapsed - 2.2) / 0.35)));
+            const right = camera.worldToLocal(rightTarget);
+            right.y += strike * 0.17;
+            rightHand.position.set(0.35, -0.42, -0.55).lerp(right, hammerReach);
+            const hammerInHand = bench.mesh.worldToLocal(camera.localToWorld(rightHand.position.clone()));
+            hammer.position.set(0.2, 1.19, 0.05).lerp(hammerInHand, Math.max(0, Math.min(1, (elapsed - 2.1) / 0.2)));
+            hammer.rotation.z = elapsed > 2.2 ? mix(-0.8, 0.25, strike) : -1.2;
+            rightHand.visible = leftHand.visible = true;
+            const alignArm = (arm, hand, shoulder) => {
+                const direction = hand.position.clone().sub(shoulder);
+                arm.position.copy(shoulder).add(hand.position).multiplyScalar(0.5);
+                arm.scale.z = direction.length() / 0.6;
+                arm.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), direction.normalize());
+            };
+            alignArm(forearmL, leftHand, new THREE.Vector3(-0.35, -0.45, 0));
+            alignArm(forearmR, rightHand, new THREE.Vector3(0.35, -0.45, 0));
         }
 
         function isRecipeUnlocked(recipe) {
@@ -26548,6 +26661,7 @@ export function initNeonBruiser(): Cleanup {
     });
 
     function autoSaveAndExit(force = false) {
+        cancelBenchCraft();
         if (!gameActive) return;
         
         const pauseMenu = document.getElementById('pause-menu');
@@ -26625,6 +26739,9 @@ export function initNeonBruiser(): Cleanup {
             get villagers() { return villagers; },
             get animals() { return animals; },
             get placedObjects() { return placedObjects; },
+            get benchCraft() { return benchCraft; },
+            set craftingBenchContext(v) { craftingBenchContext = v; },
+            craftItem, updateBenchCraft, renderBenchCraft, cancelBenchCraft, toggleInventoryOverlay,
             get respawnPoint() { return respawnPoint; },
             set respawnPoint(v) { respawnPoint = v; },
             get playerInCave() { return playerInCave; },
@@ -26684,6 +26801,7 @@ export function initNeonBruiser(): Cleanup {
     initPeer();
 
     return () => {
+        cancelBenchCraft();
         isInstanceDestroyed = true;
         if (animationFrameId !== null) {
             cancelAnimationFrame(animationFrameId);
