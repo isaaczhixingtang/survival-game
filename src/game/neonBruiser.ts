@@ -2677,6 +2677,8 @@ export function initNeonBruiser(): Cleanup {
             // Camera (Yaw Y first, Pitch X second)
             camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.1, 5000);
             camera.rotation.order = 'YXZ';
+            // Camera-mounted hands must be descendants of the rendered scene.
+            scene.add(camera);
             
             // Set spawn coordinates inside Open Plains
             const spawnZ = isHost ? 28 : 12;
@@ -14338,6 +14340,18 @@ export function initNeonBruiser(): Cleanup {
             firstPersonHands.position.y = Math.sin(t * 2.5) * 0.01;
             firstPersonHands.position.x = Math.cos(t * 1.25) * 0.005;
 
+            // Keep gripping hands in front of nearby rungs and walls, but restore
+            // normal depth testing for the rest of the first-person animations.
+            [rightHand, leftHand, forearmR, forearmL].forEach(part => {
+                part.renderOrder = ladderGrip ? 1000 : 0;
+                part.material.depthTest = !ladderGrip;
+                part.material.depthWrite = !ladderGrip;
+            });
+            [rightHand.children[0], leftHand.children[0]].forEach(cuff => {
+                cuff.renderOrder = ladderGrip ? 1001 : 0;
+                cuff.material.depthTest = !ladderGrip;
+                cuff.material.depthWrite = !ladderGrip;
+            });
             if (ladderGrip) {
                 const swing = Math.sin(ladderPhase) * 0.19;
                 rightHand.visible = leftHand.visible = true;
@@ -26633,6 +26647,7 @@ export function initNeonBruiser(): Cleanup {
             takeDamage,
             handleFallLanding,
             updatePlayerPhysics,
+            updateFirstPersonAnimations,
             get recoveryTime() { return recoveryTime; },
             respawnPlayer,
             startNewWorld,
