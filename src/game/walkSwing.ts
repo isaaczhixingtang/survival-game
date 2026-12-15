@@ -10,7 +10,12 @@ export function advanceWalkSwing(state: WalkSwingState, delta: number, moving: b
     };
 }
 
-export function walkSwingOffset(state: WalkSwingState) {
-    const stride = Math.sin(state.phase) * state.strength;
-    return { y: stride * 0.075, z: stride * 0.12 };
+/** A backward stride passes behind the camera; the forward stride stays in reach. */
+export function walkSwingOffset(state: WalkSwingState, side: 1 | -1 = 1) {
+    if (state.strength === 0) return { y: 0, z: 0 };
+    const stride = Math.sin(state.phase) * side * state.strength;
+    return {
+        y: stride >= 0 ? -stride * 0.18 : -stride * 0.08,
+        z: stride >= 0 ? stride * 0.9 : stride * 0.24,
+    };
 }

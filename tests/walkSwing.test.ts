@@ -13,6 +13,14 @@ describe('walking hand swing', () => {
         expect(walkSwingOffset(state)).toEqual({ y: 0, z: 0 });
     });
 
+    it('takes each hand behind the camera on alternating strides', () => {
+        const rightBack = walkSwingOffset({ phase: Math.PI / 2, strength: 1 }, 1);
+        const leftForward = walkSwingOffset({ phase: Math.PI / 2, strength: 1 }, -1);
+        expect(-0.7 + rightBack.z).toBeGreaterThan(0);
+        expect(-0.7 + leftForward.z).toBeLessThan(-0.7);
+        expect(walkSwingOffset({ phase: 3 * Math.PI / 2, strength: 1 }, -1).z).toBeCloseTo(rightBack.z);
+    });
+
     it('blends consistently at different frame rates', () => {
         const run = (dt: number, frames: number) => {
             let state = { phase: 0, strength: 0 };
