@@ -1,0 +1,17 @@
+
+> neon-bruiser@1.0.0 test
+> vitest run tests/game.test.ts tests/mountainTumble.test.ts -t mountain|Mountain|resting contact|scales injury|bounces on|water cushions
+
+
+ RUN  v4.1.10 /Users/isaac/Documents/GitHub/survival-game/.worktrees/bro-mountain-fall-ragdoll
+
+Not implemented: Window's focus() method
+Not implemented: Window's focus() method
+Not implemented: Window's focus() method
+Not implemented: Window's focus() method
+
+ Test Files  2 passed (2)
+      Tests  9 passed | 63 skipped (72)
+   Start at  21:05:04
+   Duration  3.28s (transform 615ms, setup 0ms, import 739ms, tests 1.45s, environment 2.03s)
+
