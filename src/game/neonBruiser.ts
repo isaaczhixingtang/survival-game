@@ -14373,6 +14373,7 @@ export function initNeonBruiser(): Cleanup {
                 cuff.material.depthTest = !ladderGrip;
                 cuff.material.depthWrite = !ladderGrip;
             });
+            forearmR.scale.z = forearmL.scale.z = 1;
             if (ladderGrip) {
                 const swing = Math.sin(ladderPhase) * 0.19;
                 rightHand.visible = leftHand.visible = true;
@@ -14455,18 +14456,23 @@ export function initNeonBruiser(): Cleanup {
             // The held item is a child of the right hand, so it follows the stride.
             // Action poses retain control of the right arm while the left keeps walking.
             if (!benchCraft && !furnaceInteraction) {
-                const swing = walkSwingOffset(walkSwing);
-                leftHand.position.y -= swing.y;
-                leftHand.position.z -= swing.z;
-                forearmL.position.y -= swing.y * 0.5;
-                forearmL.position.z -= swing.z * 0.5;
-                forearmL.rotation.x = -swing.y * 1.5;
+                const poseWalkingArm = (hand, forearm, side) => {
+                    const swing = walkSwingOffset(walkSwing, side);
+                    hand.position.y += swing.y;
+                    hand.position.z += swing.z;
+                    // Keep the sleeve connected between the shoulder and the moving hand.
+                    const dy = hand.position.y + 0.3;
+                    const dz = hand.position.z + 0.1;
+                    forearm.position.y = -0.3 + dy * 0.5;
+                    forearm.position.z = -0.1 + dz * 0.5;
+                    forearm.scale.z = Math.hypot(dy, dz) / 0.6;
+                    forearm.rotation.x = Math.atan2(dy, -dz);
+                };
+                poseWalkingArm(leftHand, forearmL, -1);
                 if (!isEating && !localPunching && !localDrawingBow) {
-                    rightHand.position.y += swing.y;
-                    rightHand.position.z += swing.z;
-                    forearmR.position.y += swing.y * 0.5;
-                    forearmR.position.z += swing.z * 0.5;
-                    forearmR.rotation.x = swing.y * 1.5;
+                    poseWalkingArm(rightHand, forearmR, 1);
+                } else {
+                    forearmR.scale.z = 1;
                 }
             }
 
