@@ -6,6 +6,7 @@ import { advanceCactusAttack, advanceCactusPoison } from './cactusSnake';
 import { animateSkeletonBones, SKELETON_BONE_LIFETIME } from './skeletonBones';
 import { ladderClimbInput, shouldReleaseLadder } from './ladderClimbing';
 import { benchCraftLayout } from './benchCraftLayout';
+import { advanceWalkSwing, walkSwingOffset } from './walkSwing';
 
 type Cleanup = () => void;
 
@@ -12097,7 +12098,10 @@ export function initNeonBruiser(): Cleanup {
             }
 
             if (gameActive && myHealth > 0) {
+                const walkStartX = camera.position.x, walkStartZ = camera.position.z;
                 if (!benchCraft && !furnaceInteraction) updatePlayerPhysics(delta);
+                const steering = (moveForces.forward !== moveForces.backward) || (moveForces.left !== moveForces.right);
+                walkedThisFrame = !!(steering && isGrounded && !ladderGrip && !inTurret && !inBush && !ridingCube && !ridingHorse && !ridingBoat && !benchCraft && !furnaceInteraction && recoveryTime === null && Math.hypot(camera.position.x - walkStartX, camera.position.z - walkStartZ) > delta * 0.1);
                 updateFirstPersonAnimations(delta);
                 updateBenchCraft(delta);
                 if (frameCounter % 2 === 0) {
@@ -14346,11 +14350,16 @@ export function initNeonBruiser(): Cleanup {
             }
         }
 
+        let walkSwing = { phase: 0, strength: 0 };
+        let walkedThisFrame = false;
+
         // Local FP hands and weapons animations
         function updateFirstPersonAnimations(delta) {
             const t = clock.getElapsedTime();
             firstPersonHands.position.y = Math.sin(t * 2.5) * 0.01;
             firstPersonHands.position.x = Math.cos(t * 1.25) * 0.005;
+
+            walkSwing = advanceWalkSwing(walkSwing, delta, walkedThisFrame && !ladderGrip);
 
             // Keep gripping hands in front of nearby rungs and walls, but restore
             // normal depth testing for the rest of the first-person animations.
@@ -14441,6 +14450,24 @@ export function initNeonBruiser(): Cleanup {
                 }
             } else {
                 rightHand.position.set(0.35, -0.3, -0.7);
+            }
+
+            // The held item is a child of the right hand, so it follows the stride.
+            // Action poses retain control of the right arm while the left keeps walking.
+            if (!benchCraft && !furnaceInteraction) {
+                const swing = walkSwingOffset(walkSwing);
+                leftHand.position.y -= swing.y;
+                leftHand.position.z -= swing.z;
+                forearmL.position.y -= swing.y * 0.5;
+                forearmL.position.z -= swing.z * 0.5;
+                forearmL.rotation.x = -swing.y * 1.5;
+                if (!isEating && !localPunching && !localDrawingBow) {
+                    rightHand.position.y += swing.y;
+                    rightHand.position.z += swing.z;
+                    forearmR.position.y += swing.y * 0.5;
+                    forearmR.position.z += swing.z * 0.5;
+                    forearmR.rotation.x = swing.y * 1.5;
+                }
             }
 
             // Kick Leg Animation
