@@ -14460,13 +14460,12 @@ export function initNeonBruiser(): Cleanup {
                     const swing = walkSwingOffset(walkSwing, side);
                     hand.position.y += swing.y;
                     hand.position.z += swing.z;
-                    // Keep the sleeve connected between the shoulder and the moving hand.
-                    const dy = hand.position.y + 0.3;
-                    const dz = hand.position.z + 0.1;
-                    forearm.position.y = -0.3 + dy * 0.5;
-                    forearm.position.z = -0.1 + dz * 0.5;
-                    forearm.scale.z = Math.hypot(dy, dz) / 0.6;
-                    forearm.rotation.x = Math.atan2(dy, -dz);
+                    hand.rotation.x = swing.rotationX;
+                    // Rotate the whole arm around its shoulder without extending it.
+                    forearm.position.y = -0.3 + swing.y * 0.5;
+                    forearm.position.z = -0.4 + swing.z * 0.5;
+                    forearm.scale.z = 1;
+                    forearm.rotation.x = swing.rotationX;
                 };
                 poseWalkingArm(leftHand, forearmL, -1);
                 if (!isEating && !localPunching && !localDrawingBow) {
