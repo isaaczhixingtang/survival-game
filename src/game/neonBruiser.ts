@@ -8356,7 +8356,7 @@ export function initNeonBruiser(): Cleanup {
                 metalness = 0.8;
                 roughness = 0.2;
             } else if (itemType.startsWith('iron_')) {
-                color = 0xa34f40;
+                color = 0xf0f0f0;
                 metalness = 0.8;
                 roughness = 0.2;
             }
@@ -16383,7 +16383,7 @@ export function initNeonBruiser(): Cleanup {
                 ctx.fill();
             }
             else if (type === 'iron_ingot') {
-                ctx.fillStyle = '#a34f40'; // rust reddish-brown
+                ctx.fillStyle = '#f0f0f0';
                 ctx.beginPath();
                 ctx.moveTo(16, 38);
                 ctx.lineTo(36, 22);
@@ -16469,7 +16469,7 @@ export function initNeonBruiser(): Cleanup {
             else if (type.endsWith('_sword')) {
                 let bladeColor = '#5c4033';
                 if (type.startsWith('stone_')) bladeColor = '#888888';
-                else if (type.startsWith('iron_')) bladeColor = '#a34f40';
+                else if (type.startsWith('iron_')) bladeColor = '#f0f0f0';
                 else if (type.startsWith('copper_')) bladeColor = '#e88d72';
                 ctx.strokeStyle = '#8b5a2b';
                 ctx.lineWidth = 4;
@@ -16495,7 +16495,7 @@ export function initNeonBruiser(): Cleanup {
             else if (type.endsWith('_pickaxe')) {
                 let headColor = '#5c4033';
                 if (type.startsWith('stone_')) headColor = '#888888';
-                else if (type.startsWith('iron_')) headColor = '#a34f40';
+                else if (type.startsWith('iron_')) headColor = '#f0f0f0';
                 else if (type.startsWith('copper_')) headColor = '#e88d72';
                 ctx.strokeStyle = '#8b5a2b';
                 ctx.lineWidth = 4;
@@ -16512,7 +16512,7 @@ export function initNeonBruiser(): Cleanup {
             else if (type.endsWith('_axe')) {
                 let headColor = '#5c4033';
                 if (type.startsWith('stone_')) headColor = '#888888';
-                else if (type.startsWith('iron_')) headColor = '#a34f40';
+                else if (type.startsWith('iron_')) headColor = '#f0f0f0';
                 else if (type.startsWith('copper_')) headColor = '#e88d72';
                 ctx.strokeStyle = '#8b5a2b';
                 ctx.lineWidth = 5;
@@ -16532,7 +16532,7 @@ export function initNeonBruiser(): Cleanup {
             else if (type.endsWith('_helmet')) {
                 let color = '#8b5a2b';
                 if (type.startsWith('turtle_')) color = '#2e8b57';
-                else if (type.startsWith('iron_')) color = '#a34f40';
+                else if (type.startsWith('iron_')) color = '#f0f0f0';
                 ctx.fillStyle = color;
                 ctx.beginPath();
                 ctx.arc(32, 34, 18, Math.PI, 0);
@@ -16542,7 +16542,7 @@ export function initNeonBruiser(): Cleanup {
             else if (type.endsWith('_chestplate')) {
                 let color = '#8b5a2b';
                 if (type.startsWith('turtle_')) color = '#2e8b57';
-                else if (type.startsWith('iron_')) color = '#a34f40';
+                else if (type.startsWith('iron_')) color = '#f0f0f0';
                 ctx.fillStyle = color;
                 ctx.fillRect(16, 18, 32, 28);
                 ctx.fillRect(10, 18, 44, 8);
@@ -16550,7 +16550,7 @@ export function initNeonBruiser(): Cleanup {
             else if (type.endsWith('_leggings')) {
                 let color = '#8b5a2b';
                 if (type.startsWith('turtle_')) color = '#2e8b57';
-                else if (type.startsWith('iron_')) color = '#a34f40';
+                else if (type.startsWith('iron_')) color = '#f0f0f0';
                 ctx.fillStyle = color;
                 ctx.fillRect(16, 20, 32, 24);
                 ctx.clearRect(28, 32, 8, 12);
@@ -16558,7 +16558,7 @@ export function initNeonBruiser(): Cleanup {
             else if (type.endsWith('_boots')) {
                 let color = '#8b5a2b';
                 if (type.startsWith('turtle_')) color = '#2e8b57';
-                else if (type.startsWith('iron_')) color = '#a34f40';
+                else if (type.startsWith('iron_')) color = '#f0f0f0';
                 ctx.fillStyle = color;
                 ctx.fillRect(14, 28, 12, 20);
                 ctx.fillRect(38, 28, 12, 20);
@@ -16598,7 +16598,7 @@ export function initNeonBruiser(): Cleanup {
 
                 let headColor = '#5c4033';
                 if (type.startsWith('stone_')) headColor = '#888888';
-                else if (type.startsWith('iron_')) headColor = '#a34f40';
+                else if (type.startsWith('iron_')) headColor = '#f0f0f0';
                 else if (type.startsWith('copper_')) headColor = '#e88d72';
 
                 ctx.fillStyle = headColor;
@@ -17195,7 +17195,7 @@ export function initNeonBruiser(): Cleanup {
                 group.add(mesh);
             }
             else if (type === 'iron_ingot') {
-                const ironMat = new THREE.MeshStandardMaterial({ color: 0xa34f40, metalness: 0.8, roughness: 0.2 });
+                const ironMat = new THREE.MeshStandardMaterial({ color: 0xf0f0f0, metalness: 0.8, roughness: 0.2 });
                 const mesh = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.04, 0.06), ironMat);
                 mesh.castShadow = true;
                 group.add(mesh);
@@ -17253,7 +17253,7 @@ export function initNeonBruiser(): Cleanup {
                 let bladeColor = 0x5c4033;
                 let metalness = 0.1, roughness = 0.9;
                 if (type.startsWith('stone_')) bladeColor = 0x888888;
-                else if (type.startsWith('iron_')) { bladeColor = 0xa34f40; metalness = 0.8; roughness = 0.2; }
+                else if (type.startsWith('iron_')) { bladeColor = 0xf0f0f0; metalness = 0.8; roughness = 0.2; }
                 else if (type.startsWith('copper_')) { bladeColor = 0xe88d72; metalness = 0.8; roughness = 0.2; }
                 const bladeMat = new THREE.MeshStandardMaterial({ color: bladeColor, roughness: roughness, metalness: metalness });
                 
@@ -17278,7 +17278,7 @@ export function initNeonBruiser(): Cleanup {
                 let headColor = 0x5c4033;
                 let metalness = 0.1, roughness = 0.9;
                 if (type.startsWith('stone_')) headColor = 0x888888;
-                else if (type.startsWith('iron_')) { headColor = 0xa34f40; metalness = 0.8; roughness = 0.2; }
+                else if (type.startsWith('iron_')) { headColor = 0xf0f0f0; metalness = 0.8; roughness = 0.2; }
                 else if (type.startsWith('copper_')) { headColor = 0xe88d72; metalness = 0.8; roughness = 0.2; }
                 const headMat = new THREE.MeshStandardMaterial({ color: headColor, roughness: roughness, metalness: metalness });
                 
@@ -17297,7 +17297,7 @@ export function initNeonBruiser(): Cleanup {
                 let headColor = 0x5c4033;
                 let metalness = 0.1, roughness = 0.9;
                 if (type.startsWith('stone_')) headColor = 0x888888;
-                else if (type.startsWith('iron_')) { headColor = 0xa34f40; metalness = 0.8; roughness = 0.2; }
+                else if (type.startsWith('iron_')) { headColor = 0xf0f0f0; metalness = 0.8; roughness = 0.2; }
                 else if (type.startsWith('copper_')) { headColor = 0xe88d72; metalness = 0.8; roughness = 0.2; }
                 const headMat = new THREE.MeshStandardMaterial({ color: headColor, roughness: roughness, metalness: metalness });
 
@@ -17315,7 +17315,7 @@ export function initNeonBruiser(): Cleanup {
                 let color = 0x8b5a2b;
                 let metalness = 0.1, roughness = 0.9;
                 if (type.startsWith('turtle_')) color = 0x2e8b57;
-                else if (type.startsWith('iron_')) { color = 0xa34f40; metalness = 0.8; roughness = 0.2; }
+                else if (type.startsWith('iron_')) { color = 0xf0f0f0; metalness = 0.8; roughness = 0.2; }
                 const mat = new THREE.MeshStandardMaterial({ color: color, metalness: metalness, roughness: roughness });
                 const mesh = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.08, 8), mat);
                 mesh.castShadow = true;
@@ -17325,7 +17325,7 @@ export function initNeonBruiser(): Cleanup {
                 let color = 0x8b5a2b;
                 let metalness = 0.1, roughness = 0.9;
                 if (type.startsWith('turtle_')) color = 0x2e8b57;
-                else if (type.startsWith('iron_')) { color = 0xa34f40; metalness = 0.8; roughness = 0.2; }
+                else if (type.startsWith('iron_')) { color = 0xf0f0f0; metalness = 0.8; roughness = 0.2; }
                 const mat = new THREE.MeshStandardMaterial({ color: color, metalness: metalness, roughness: roughness });
                 const mesh = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.14, 0.08), mat);
                 mesh.castShadow = true;
@@ -17335,7 +17335,7 @@ export function initNeonBruiser(): Cleanup {
                 let color = 0x8b5a2b;
                 let metalness = 0.1, roughness = 0.9;
                 if (type.startsWith('turtle_')) color = 0x2e8b57;
-                else if (type.startsWith('iron_')) { color = 0xa34f40; metalness = 0.8; roughness = 0.2; }
+                else if (type.startsWith('iron_')) { color = 0xf0f0f0; metalness = 0.8; roughness = 0.2; }
                 const mat = new THREE.MeshStandardMaterial({ color: color, metalness: metalness, roughness: roughness });
                 const mesh = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.12, 0.08), mat);
                 mesh.castShadow = true;
@@ -17345,7 +17345,7 @@ export function initNeonBruiser(): Cleanup {
                 let color = 0x8b5a2b;
                 let metalness = 0.1, roughness = 0.9;
                 if (type.startsWith('turtle_')) color = 0x2e8b57;
-                else if (type.startsWith('iron_')) { color = 0xa34f40; metalness = 0.8; roughness = 0.2; }
+                else if (type.startsWith('iron_')) { color = 0xf0f0f0; metalness = 0.8; roughness = 0.2; }
                 const mat = new THREE.MeshStandardMaterial({ color: color, metalness: metalness, roughness: roughness });
                 const b1 = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 0.06), mat); b1.position.set(-0.04, 0, 0); b1.castShadow = true; group.add(b1);
                 const b2 = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 0.06), mat); b2.position.set(0.04, 0, 0); b2.castShadow = true; group.add(b2);
@@ -17355,7 +17355,7 @@ export function initNeonBruiser(): Cleanup {
                 let headColor = 0x5c4033;
                 let metalness = 0.1, roughness = 0.9;
                 if (type.startsWith('stone_')) headColor = 0x888888;
-                else if (type.startsWith('iron_')) { headColor = 0xa34f40; metalness = 0.8; roughness = 0.2; }
+                else if (type.startsWith('iron_')) { headColor = 0xf0f0f0; metalness = 0.8; roughness = 0.2; }
                 else if (type.startsWith('copper_')) { headColor = 0xe88d72; metalness = 0.8; roughness = 0.2; }
                 const headMat = new THREE.MeshStandardMaterial({ color: headColor, roughness: roughness, metalness: metalness });
                 
@@ -25215,9 +25215,18 @@ export function initNeonBruiser(): Cleanup {
             const group = new THREE.Group();
             const bodyMat = new THREE.MeshStandardMaterial({ color: 0x555555, roughness: 0.9 });
             
-            const base = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.9, 0.9), bodyMat);
-            base.position.y = 0.45;
-            group.add(base);
+            // A back wall and masonry around two open chambers, extending into the block.
+            const wall = (w, h, d, x, y, z) => {
+                const part = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), bodyMat);
+                part.position.set(x, y, z); group.add(part);
+            };
+            wall(0.9, 0.9, 0.14, 0, 0.45, -0.38);
+            wall(0.2, 0.9, 0.76, -0.35, 0.45, 0.07);
+            wall(0.2, 0.9, 0.76, 0.35, 0.45, 0.07);
+            wall(0.5, 0.16, 0.76, 0, 0.08, 0.07);
+            wall(0.5, 0.15, 0.76, 0, 0.445, 0.07);
+            wall(0.5, 0.16, 0.76, 0, 0.82, 0.07);
+            const contents = new THREE.Group(); contents.name = 'furnaceContents'; group.add(contents);
 
             // Cobblestone 3D tiles details on top, left, right, back
             const tileMatLight = new THREE.MeshStandardMaterial({ color: 0x777777, roughness: 0.9 });
@@ -25255,61 +25264,55 @@ export function initNeonBruiser(): Cleanup {
                 group.add(mesh);
             });
 
-            // Front plate (z = 0.45)
-            const frontPlate = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.9, 0.03), bodyMat);
-            frontPlate.position.set(0, 0.45, 0.455);
-            group.add(frontPlate);
-
-            // Front details (cobblestone border elements on front plate)
-            const frontDetails = [
-                { geom: [0.2, 0.1, 0.01], pos: [-0.3, 0.8, 0.47], mat: tileMatLight },
-                { geom: [0.2, 0.1, 0.01], pos: [0.3, 0.8, 0.47], mat: tileMatDark },
-                { geom: [0.1, 0.3, 0.01], pos: [-0.4, 0.45, 0.47], mat: tileMatDark },
-                { geom: [0.1, 0.3, 0.01], pos: [0.4, 0.45, 0.47], mat: tileMatLight },
-                { geom: [0.2, 0.1, 0.01], pos: [-0.3, 0.1, 0.47], mat: tileMatLight },
-                { geom: [0.2, 0.1, 0.01], pos: [0.3, 0.1, 0.47], mat: tileMatDark }
-            ];
-
-            frontDetails.forEach(tile => {
-                const mesh = new THREE.Mesh(new THREE.BoxGeometry(...tile.geom), tile.mat);
-                mesh.position.set(...tile.pos);
-                group.add(mesh);
-            });
-
-            // Top mouth slot (dark unlit arch opening)
-            const mouthMat = new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 1.0 });
-            const mouth = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.16, 0.02), mouthMat);
-            mouth.position.set(0, 0.62, 0.47);
-            group.add(mouth);
-
-            // Bottom burner slot recess (dark backdrop)
-            const burnerBack = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.26, 0.02), mouthMat);
-            burnerBack.position.set(0, 0.26, 0.47);
-            group.add(burnerBack);
-
-            // Fire indicator (burningIndicator)
-            const fireIndicatorMat = new THREE.MeshStandardMaterial({ color: 0x111111, emissive: 0x000000, roughness: 0.5 });
-            const indicator = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.22, 0.015), fireIndicatorMat);
-            indicator.position.set(0, 0.26, 0.475);
-            indicator.name = 'burningIndicator';
-
-            // Orange flame layer (hidden initially)
-            const orangeMat = new THREE.MeshStandardMaterial({ color: 0xffaa00, emissive: 0xffaa00, roughness: 0.5 });
-            const orangeFlame = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.14, 0.005), orangeMat);
-            orangeFlame.position.set(0, -0.01, 0.005);
-            orangeFlame.visible = false;
-            indicator.add(orangeFlame);
-
-            // Yellow flame layer (hidden initially)
-            const yellowMat = new THREE.MeshStandardMaterial({ color: 0xffff00, emissive: 0xffff00, roughness: 0.5 });
-            const yellowFlame = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.08, 0.005), yellowMat);
-            yellowFlame.position.set(0, -0.03, 0.01);
-            yellowFlame.visible = false;
-            indicator.add(yellowFlame);
-
-            group.add(indicator);
-            
             return group;
+        }
+
+        function syncFurnaceContents(obj, burning) {
+            const contents = obj.mesh && obj.mesh.getObjectByName('furnaceContents');
+            if (!contents) return;
+            const state = obj.furnaceState || {};
+            const stacks = [state.inputItem, ...(state.outputs || []), state.outputItem].filter(Boolean);
+            const coalCount = (state.fuelItem && state.fuelItem.type === 'coal' ? state.fuelItem.count : 0) + (state.fuelBurnTimeLeft > 0 ? 1 : 0);
+            const key = JSON.stringify([stacks, coalCount, burning]);
+            if (contents.userData.key === key) return;
+            contents.userData.key = key;
+            while (contents.children.length) {
+                const child = contents.children[0]; contents.remove(child);
+                child.traverse(node => {
+                    if (node.geometry) node.geometry.dispose();
+                    if (node.material) (Array.isArray(node.material) ? node.material : [node.material]).forEach(mat => mat.dispose());
+                });
+            }
+            const addPieces = (items, bottom, height) => {
+                const total = items.reduce((n, item) => n + Math.max(0, Math.floor(item.count || 0)), 0);
+                if (!total) return;
+                const columns = Math.ceil(Math.sqrt(total * 1.5));
+                const rows = Math.ceil(total / columns);
+                const size = Math.min(0.11, 0.45 / columns, 0.60 / rows, height * 0.7);
+                let index = 0;
+                items.forEach(item => {
+                    for (let n = 0; n < item.count; n++, index++) {
+                        const piece = createDroppedFoodMesh(item.type);
+                        const box = new THREE.Box3().setFromObject(piece);
+                        const dimensions = new THREE.Vector3(); box.getSize(dimensions);
+                        const maxDimension = Math.max(dimensions.x, dimensions.y, dimensions.z) || 1;
+                        piece.scale.multiplyScalar(size / maxDimension);
+                        piece.position.set((index % columns - (columns - 1) / 2) * size, bottom + size / 2, 0.34 - (Math.floor(index / columns) + 0.5) * size);
+                        piece.name = 'furnacePiece'; piece.userData.itemType = item.type;
+                        contents.add(piece);
+                    }
+                });
+            };
+            addPieces(stacks, 0.52, 0.22);
+            addPieces(coalCount ? [{ type: 'coal', count: coalCount }] : [], 0.16, 0.21);
+            if (burning) {
+                const flameMat = new THREE.MeshBasicMaterial({ color: 0xff8c00, transparent: true, opacity: 0.8, side: THREE.DoubleSide, depthWrite: false });
+                for (let i = 0; i < 3; i++) {
+                    const flame = new THREE.Mesh(new THREE.ConeGeometry(0.035, 0.12 + i * 0.015, 5), flameMat.clone());
+                    flame.position.set((i - 1) * 0.09, 0.27, 0.23); flame.name = 'furnaceFlame'; contents.add(flame);
+                }
+                flameMat.dispose();
+            }
         }
 
         function getCampfireAimTarget() {
@@ -25607,13 +25610,8 @@ export function initNeonBruiser(): Cleanup {
                         stopFurnaceInteraction(); saveWorld(false);
                     }
                 }
-                const indicator = obj.mesh && obj.mesh.getObjectByName('burningIndicator');
-                if (indicator) {
-                    const burning = !!interaction && interaction.elapsed >= 3 && state.fuelBurnTimeLeft > 0;
-                    indicator.material.color.setHex(burning ? 0xff3300 : 0x111111);
-                    indicator.material.emissive.setHex(burning ? 0xff3300 : 0x000000);
-                    indicator.children.forEach(c => { c.visible = burning; });
-                }
+                const burning = !!interaction && interaction.elapsed >= 3 && state.fuelBurnTimeLeft > 0;
+                syncFurnaceContents(obj, burning);
             });
             if (furnaceUIOpen && activeFurnace) updateFurnaceUI();
         }
@@ -26835,7 +26833,7 @@ export function initNeonBruiser(): Cleanup {
             get benchCraft() { return benchCraft; },
             set craftingBenchContext(v) { craftingBenchContext = v; },
             craftItem, updateBenchCraft, renderBenchCraft, cancelBenchCraft, toggleInventoryOverlay,
-            openFurnaceUI, beginFurnace, resumeFurnace, updateFurnaces, renderFurnaceInteraction,
+            openFurnaceUI, beginFurnace, resumeFurnace, updateFurnaces, renderFurnaceInteraction, createFurnaceMesh,
             get furnaceInteraction() { return furnaceInteraction; },
             get respawnPoint() { return respawnPoint; },
             set respawnPoint(v) { respawnPoint = v; },

@@ -631,7 +631,7 @@ describe('Survivalism Game Tests', () => {
       api.hotbarItems.fill(null); api.hotbarCounts.fill(0);
       api.inventoryItems[0] = 'raw_iron'; api.inventoryCounts[0] = 2;
       api.inventoryItems[1] = 'coal'; api.inventoryCounts[1] = 1;
-      const furnace = { type: 'furnace', pos: new THREE.Vector3(), mesh: new THREE.Group() } as any;
+      const furnace = { type: 'furnace', pos: new THREE.Vector3(), mesh: api.createFurnaceMesh() } as any;
       api.placedObjects.push(furnace);
       api.openFurnaceUI(furnace);
       (document.getElementById('furnace-quantity') as HTMLInputElement).value = '99';
@@ -641,7 +641,11 @@ describe('Survivalism Game Tests', () => {
       api.inventoryItems[2] = 'flint_and_steel'; api.inventoryCounts[2] = 1;
       api.beginFurnace('raw_iron');
       expect(furnace.furnaceState.inputItem.count).toBe(2);
-      for (let i = 0; i < 231; i++) api.updateFurnaces(0.1);
+      for (let i = 0; i < 40; i++) api.updateFurnaces(0.1);
+      expect(furnace.mesh.getObjectByName('furnaceFlame')).toBeDefined();
+      expect(furnace.mesh.getObjectByName('furnaceContents').children.filter((child: any) => child.userData.itemType === 'coal')).toHaveLength(1);
+      for (let i = 0; i < 191; i++) api.updateFurnaces(0.1);
+      expect(furnace.mesh.getObjectByName('furnaceFlame')).toBeUndefined();
       expect(api.furnaceInteraction).toBeNull();
       expect(furnace.furnaceState.inputItem.count).toBe(1);
       expect(furnace.furnaceState.smeltProgress).toBeCloseTo(1 / 3, 1);
@@ -652,6 +656,26 @@ describe('Survivalism Game Tests', () => {
       expect(furnace.furnaceState.inputItem).toBeNull();
       expect(api.countItem('iron_ingot')).toBe(2);
       expect(api.furnaceInteraction).toBeNull();
+    });
+
+    it('shows each furnace input, output and coal piece as the batch changes', () => {
+      api.startNewWorld();
+      const furnace = { type: 'furnace', pos: new THREE.Vector3(), mesh: api.createFurnaceMesh(), furnaceState: {
+        inputItem: { type: 'raw_iron', count: 3 }, outputs: [{ type: 'iron_ingot', count: 2 }],
+        fuelItem: { type: 'coal', count: 2 }, fuelBurnTimeLeft: 0, smeltProgress: 0
+      }};
+      api.placedObjects.push(furnace);
+      const contents = furnace.mesh.getObjectByName('furnaceContents');
+      const pieces = (type: string) => contents.children.filter((child: any) => child.userData.itemType === type).length;
+      api.updateFurnaces(0);
+      expect([pieces('raw_iron'), pieces('iron_ingot'), pieces('coal')]).toEqual([3, 2, 2]);
+      furnace.furnaceState.inputItem.count = 2;
+      furnace.furnaceState.outputs[0].count = 3;
+      furnace.furnaceState.fuelItem.count = 1;
+      furnace.furnaceState.fuelBurnTimeLeft = 10;
+      api.updateFurnaces(0);
+      expect([pieces('raw_iron'), pieces('iron_ingot'), pieces('coal')]).toEqual([2, 3, 2]);
+      expect(contents.getObjectByName('furnaceFlame')).toBeUndefined();
     });
 
     it('crafts torches and uses one to start and resume a furnace without consuming it', () => {
