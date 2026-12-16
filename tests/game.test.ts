@@ -233,6 +233,53 @@ describe('Survivalism Game Tests', () => {
     expect(api.mountainTumble).not.toBeNull();
   });
 
+  it('flops the first-person arms during a tumble and restores them after respawn', () => {
+    api.startNewWorld();
+    api.camera.position.set(300, api.getTerrainHeight(300, 350, false) + 1.6, 350);
+    api.handleFallLanding(3, true);
+    api.updateFirstPersonAnimations(1 / 60);
+    const hands = api.camera.children[0];
+    const rightHand = hands.children[1];
+    const before = rightHand.position.clone();
+    expect(Math.abs(rightHand.rotation.z)).toBeGreaterThan(0.1);
+    api.updatePlayerPhysics(0.1);
+    api.updateFirstPersonAnimations(1 / 60);
+    expect(rightHand.position.equals(before)).toBe(false);
+    api.respawnPlayer(false);
+    api.updateFirstPersonAnimations(1 / 60);
+    expect(rightHand.rotation.z).toBe(0);
+  });
+
+  it('routes a mountain landing into tumbling instead of the old immediate blackout', () => {
+    api.startNewWorld();
+    api.camera.position.set(300, api.getTerrainHeight(300, 350, false) + 1.6, 350);
+    api.handleFallLanding(8, true);
+    expect(api.recoveryTime).toBeNull();
+    expect(api.mountainTumble).not.toBeNull();
+    expect(api.myHealth).toBe(100);
+    for (let i = 0; i < 120; i++) api.updatePlayerPhysics(1 / 60);
+    expect(api.recoveryTime).toBeNull();
+    expect(api.mountainTumble).not.toBeNull();
+  });
+
+  it('never blacks out above the base from the summit or any side of the mountain', () => {
+    api.startNewWorld();
+    for (const [x, z] of [[250, 350], [300, 350], [200, 350], [250, 300], [250, 400]]) {
+      api.respawnPlayer(false);
+      api.myHealth = 10000; // Exercise the whole route independently of lethal impact damage.
+      const ground = api.getTerrainHeight(x, z, false);
+      api.camera.position.set(x, ground + 4.6, z);
+      api.highestYSinceGrounded = ground + 7;
+      api.isGrounded = false; api.velocity.set(0, -4, 0);
+      let frames = 0;
+      while (api.recoveryTime === null && frames++ < 12000) api.updatePlayerPhysics(1 / 60);
+      expect(api.recoveryTime).not.toBeNull();
+      expect(Math.hypot(api.camera.position.x - 250, api.camera.position.z - 350)).toBeGreaterThanOrEqual(165);
+      expect(api.camera.position.y - 1.6).toBeLessThanOrEqual(3);
+      expect(api.mountainTumble).toBeNull();
+    }
+  });
+
   it('mountain falls tumble through repeated impacts and recover only after settling', () => {
     api.startNewWorld();
     const x = 320, z = 350;

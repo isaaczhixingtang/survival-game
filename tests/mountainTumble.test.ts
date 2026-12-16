@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createMountainTumble, shouldStartMountainTumble, stepMountainTumble, tumbleImpactDamage } from '../src/game/mountainTumble';
+import { createMountainTumble, shouldStartMountainTumble, stepMountainTumble, tumbleImpactDamage, isAtMountainBase } from '../src/game/mountainTumble';
 
 describe('mountain tumble', () => {
   it('requires two blocks, the mountain footprint and survival eligibility', () => {
@@ -8,6 +8,35 @@ describe('mountain tumble', () => {
     expect(shouldStartMountainTumble(40, 0, 0, true)).toBe(false);
     expect(shouldStartMountainTumble(40, 250, 350, false)).toBe(false);
   });
+  it('never settles on a flat ledge halfway up and keeps rolling off it', () => {
+    const state = createMountainTumble({ x: 300, y: 40.45, z: 350 }, { x: 0, y: 0, z: 0 }, true);
+    for (let i = 0; i < 360; i++) {
+      expect(stepMountainTumble(state, 1 / 120, () => 40, () => {})).toBe(false);
+    }
+    expect(state.position.x).toBeGreaterThan(304);
+    expect(state.roll).toBeGreaterThan(1);
+    expect(state.quietTime).toBe(0);
+  });
+
+  it('crosses successive terraces and bumps and only settles on low ground at the base', () => {
+    const height = (x: number, z: number) => Math.max(0, Math.floor((180 - Math.hypot(x - 250, z - 350)) / 10) * 4);
+    for (const delta of [1 / 30, 1 / 60, 1 / 144]) {
+      const state = createMountainTumble({ x: 300, y: height(300, 350) + 3, z: 350 }, { x: 0, y: -2, z: 0 }, true);
+      let settled = false;
+      let impacts = 0;
+      for (let time = 0; time < 120 && !settled; time += delta) {
+        settled = stepMountainTumble(state, delta, height, () => impacts++);
+        if (!isAtMountainBase(state.position.x, state.position.z, height(state.position.x, state.position.z))) {
+          expect(settled).toBe(false);
+        }
+      }
+      expect(settled).toBe(true);
+      expect(Math.hypot(state.position.x - 250, state.position.z - 350)).toBeGreaterThanOrEqual(170);
+      expect(state.position.y).toBeLessThan(3.5);
+      expect(impacts).toBeGreaterThan(3);
+    }
+  });
+
   it('scales injury with closing force', () => {
     expect(tumbleImpactDamage(2)).toBe(0);
     expect(tumbleImpactDamage(12)).toBeGreaterThan(tumbleImpactDamage(6));
