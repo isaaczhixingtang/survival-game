@@ -13167,6 +13167,15 @@ export function initNeonBruiser(): Cleanup {
         }
 
         function handleFallLanding(distance, damageEligible) {
+            if (shouldStartMountainTumble(distance, camera.position.x, camera.position.z,
+                damageEligible && physicsMode === 'normal' && currentGameMode === 'survival' && !playerInCave)) {
+                // Catch landings on narrow tower tops or shelves that normal collision
+                // resolution reached before the airborne trigger could run.
+                mountainTumble = createMountainTumble({ x: camera.position.x, y: camera.position.y - 1.6 + TUMBLE_RADIUS, z: camera.position.z },
+                    { x: 0, y: -Math.sqrt(2 * 21.56 * distance), z: 0 }, true);
+                Object.keys(moveForces).forEach(key => { moveForces[key] = false; });
+                return;
+            }
             const outcome = fallOutcome(distance, physicsMode);
             if (outcome === 'die') {
                 declareLoser("Fell from a high place");
@@ -13325,7 +13334,7 @@ export function initNeonBruiser(): Cleanup {
                 const worldVelocity = right.multiplyScalar(-velocity.x).addScaledVector(forward, -velocity.z);
                 worldVelocity.add(knockbackVel);
                 worldVelocity.y = velocity.y;
-                mountainTumble = createMountainTumble({ x: camera.position.x, y: camera.position.y - 1.6 + TUMBLE_RADIUS, z: camera.position.z }, worldVelocity);
+                mountainTumble = createMountainTumble({ x: camera.position.x, y: camera.position.y - 1.6 + TUMBLE_RADIUS, z: camera.position.z }, worldVelocity, true);
                 Object.keys(moveForces).forEach(key => { moveForces[key] = false; });
                 updateMountainTumble(delta);
                 return;
@@ -14425,6 +14434,7 @@ export function initNeonBruiser(): Cleanup {
 
         let walkSwing = { phase: 0, strength: 0 };
         let walkedThisFrame = false;
+        let tumbleHandsActive = false;
 
         // Local FP hands and weapons animations
         function updateFirstPersonAnimations(delta) {
@@ -14447,6 +14457,30 @@ export function initNeonBruiser(): Cleanup {
                 cuff.material.depthWrite = !ladderGrip;
             });
             forearmR.scale.z = forearmL.scale.z = 1;
+            forearmR.rotation.set(0, 0, 0);
+            forearmL.rotation.set(0, 0, 0);
+            if (mountainTumble) {
+                tumbleHandsActive = true;
+                rightHand.visible = leftHand.visible = true;
+                [bowGroup, woodenAxeGroup, woodenSwordGroup, woodenPickaxeGroup, woodenShovelGroup, foodGroup].forEach(item => { if (item) item.visible = false; });
+                const phase = mountainTumble.time * 6;
+                const jolt = Math.min(0.2, mountainTumble.pitchKick * 0.025);
+                const flapR = Math.sin(phase) * 0.18;
+                const flapL = Math.sin(phase * 0.83 + 1.7) * 0.18;
+                rightHand.position.set(0.46, -0.2 + flapR + jolt, -0.58);
+                leftHand.position.set(-0.46, -0.2 + flapL + jolt, -0.58);
+                rightHand.rotation.set(flapR * 2, 0.25, -0.45 + flapR);
+                leftHand.rotation.set(flapL * 2, -0.25, 0.45 - flapL);
+                forearmR.position.set(0.4, -0.35 + flapR * 0.5, -0.32);
+                forearmL.position.set(-0.4, -0.35 + flapL * 0.5, -0.32);
+                forearmR.rotation.set(flapR, 0, -0.35);
+                forearmL.rotation.set(flapL, 0, 0.35);
+                return;
+            }
+            if (tumbleHandsActive) {
+                tumbleHandsActive = false;
+                updateWeaponUI();
+            }
             if (ladderGrip) {
                 const swing = Math.sin(ladderPhase) * 0.19;
                 rightHand.visible = leftHand.visible = true;
