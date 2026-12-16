@@ -2,6 +2,7 @@
 import { animateZombieRagdoll, ZOMBIE_CORPSE_LIFETIME } from './zombieRagdoll';
 import * as ThreeLib from 'three';
 import { fallOutcome, recoveryPose } from './fallRecovery';
+import { createMountainTumble, shouldStartMountainTumble, stepMountainTumble, TUMBLE_RADIUS } from './mountainTumble';
 import { advanceCactusAttack, advanceCactusPoison } from './cactusSnake';
 import { animateSkeletonBones, SKELETON_BONE_LIFETIME } from './skeletonBones';
 import { ladderClimbInput, shouldReleaseLadder } from './ladderClimbing';
@@ -1324,6 +1325,10 @@ export function initNeonBruiser(): Cleanup {
                 }
             }
 
+            // The component may unmount while the lazy PeerJS import is pending.
+            // Do not recreate network timers that cleanup has already disposed.
+            if (isInstanceDestroyed) return;
+
             if (!PeerClass || typeof PeerClass !== 'function') {
                 console.warn("PeerJS constructor not found! P2P multiplayer will be disabled.", PeerClass);
                 if (elStatus) elStatus.innerText = "Multiplayer error: PeerJS failed to load.";
@@ -1827,12 +1832,14 @@ export function initNeonBruiser(): Cleanup {
         let minedDesertHoles = new Set();
         let highestYSinceGrounded = 0;
         let recoveryTime = null;
+        let mountainTumble = null;
         const eyelids = document.createElement('div');
         eyelids.id = 'fall-recovery-eyelids';
         Object.assign(eyelids.style, { position: 'fixed', inset: '0', zIndex: '1400', pointerEvents: 'none', display: 'none', background: 'black' });
         document.body.appendChild(eyelids);
         function clearFallRecovery() {
             recoveryTime = null;
+            mountainTumble = null;
             eyelids.style.display = 'none';
         }
         function beginFallRecovery() {
@@ -2650,7 +2657,7 @@ export function initNeonBruiser(): Cleanup {
                     }
                 }
 
-                if (!isLocked || !gameActive || myHealth <= 0 || mapOpen || recoveryTime !== null || benchCraft) return;
+                if (!isLocked || !gameActive || myHealth <= 0 || mapOpen || recoveryTime !== null || mountainTumble || benchCraft) return;
                 const sensitivity = 0.0022;
                 camera.rotation.y -= event.movementX * sensitivity;
                 camera.rotation.x -= event.movementY * sensitivity;
@@ -7548,7 +7555,7 @@ export function initNeonBruiser(): Cleanup {
         function onKeyDown(event) {
             if (furnaceInteraction) { if (event.code === 'KeyE') { stopFurnaceInteraction(); saveWorld(false); } return; }
             if (benchCraft) { if (event.code === 'KeyE') cancelBenchCraft(); return; }
-            if (recoveryTime !== null) return;
+            if (recoveryTime !== null || mountainTumble) return;
             // Ignore game keys if typing in an input/textarea field
             if (document.activeElement && (document.activeElement.tagName === 'INPUT' || document.activeElement.tagName === 'TEXTAREA')) {
                 return;
@@ -7808,7 +7815,7 @@ export function initNeonBruiser(): Cleanup {
         // Mouse click triggers active weapon when locked
         const onWindowMouseDown = (e) => {
             if (benchCraft) return;
-            if (isEating || recoveryTime !== null) return;
+            if (isEating || recoveryTime !== null || mountainTumble) return;
             if (gameActive && myHealth > 0 && isLocked && !mapOpen && !chatOpen && !inventoryOpen) {
                 const aimedBench = getCraftingBenchAimTarget();
                 if (aimedBench) {
@@ -12176,6 +12183,10 @@ export function initNeonBruiser(): Cleanup {
             // Apply visual offsets to camera and zombies before rendering
             camera.position.add(camHitRecoil);
             camera.rotation.x += camHitTilt;
+            if (mountainTumble) {
+                camera.rotation.x += mountainTumble.pitch;
+                camera.rotation.z += mountainTumble.roll;
+            }
             if (recoveryTime !== null) {
                 const pose = recoveryPose(recoveryTime);
                 camera.position.y += pose.height - 1.6;
@@ -13168,8 +13179,53 @@ export function initNeonBruiser(): Cleanup {
             if (outcome === 'recover' && myHealth > 0) beginFallRecovery();
         }
 
+        function tumbleSurfaceHeight(x, z) {
+            let height = getTerrainHeight(x, z, false);
+            for (const obj of placedObjects) {
+                if (obj.inCave || obj.type === 'ladder' || obj.type === 'fire' || (obj.type === 'door' && obj.isOpen)) continue;
+                const dims = getBlockDimensions(obj.type, obj.mesh ? obj.mesh.rotation.y : (obj.initialRotationY || 0));
+                if (Math.abs(x - obj.pos.x) < dims.widthX / 2 + TUMBLE_RADIUS &&
+                    Math.abs(z - obj.pos.z) < dims.widthZ / 2 + TUMBLE_RADIUS) {
+                    height = Math.max(height, obj.pos.y + dims.height);
+                }
+            }
+            return height;
+        }
+
+        function updateMountainTumble(delta) {
+            const state = mountainTumble;
+            const settled = stepMountainTumble(state, delta, tumbleSurfaceHeight, (damage) => {
+                takeDamage(damage, 0, 0, "Fell from a high place");
+            }, WATER_Y);
+            camera.position.set(state.position.x, state.position.y, state.position.z);
+            velocity.set(0, 0, 0);
+            knockbackVel.set(0, 0, 0);
+            isGrounded = false;
+            if (myHealth <= 0) { mountainTumble = null; return; }
+            if (settled) {
+                mountainTumble = null;
+                camera.position.y = Math.max(WATER_Y, tumbleSurfaceHeight(camera.position.x, camera.position.z)) + 1.6;
+                highestYSinceGrounded = camera.position.y;
+                isGrounded = true;
+                beginFallRecovery();
+            }
+        }
+
         // Physics WASD movement updates
         function updatePlayerPhysics(delta) {
+            // Keep mountain collisions stable after a slow render or a resumed tab.
+            if (recoveryTime === null && delta > 1 / 60 && (mountainTumble ||
+                (physicsMode === 'normal' && currentGameMode === 'survival' && !playerInCave &&
+                 Math.hypot(camera.position.x - 250, camera.position.z - 350) < 180))) {
+                let remaining = Math.min(delta, 0.1);
+                while (remaining > 0.000001 && myHealth > 0) {
+                    const step = Math.min(remaining, 1 / 60);
+                    updatePlayerPhysics(step);
+                    remaining -= step;
+                }
+                return;
+            }
+            if (mountainTumble) { updateMountainTumble(delta); return; }
             if (recoveryTime !== null) {
                 ladderGrip = null;
                 velocity.set(0, 0, 0);
@@ -13256,6 +13312,23 @@ export function initNeonBruiser(): Cleanup {
                 }
 
                 isPlayerInWater = inWaterfall || (!inQuantum && !inDesert && (initialPDistToLake < LAKE_RADIUS || initialTerrainY <= WATER_Y) && camera.position.y < WATER_Y + 1.8);
+            }
+
+            const predictedY = camera.position.y + Math.min(0, velocity.y) * delta - 21.56 * delta * delta;
+            if (shouldStartMountainTumble(highestYSinceGrounded - predictedY, camera.position.x, camera.position.z,
+                !isGrounded && velocity.y < 0 && physicsMode === 'normal' && currentGameMode === 'survival' &&
+                !playerInCave && !isPlayerInWater && !ladderGrip)) {
+                const forward = new THREE.Vector3();
+                camera.getWorldDirection(forward);
+                forward.y = 0; forward.normalize();
+                const right = new THREE.Vector3().crossVectors(forward, camera.up).normalize();
+                const worldVelocity = right.multiplyScalar(-velocity.x).addScaledVector(forward, -velocity.z);
+                worldVelocity.add(knockbackVel);
+                worldVelocity.y = velocity.y;
+                mountainTumble = createMountainTumble({ x: camera.position.x, y: camera.position.y - 1.6 + TUMBLE_RADIUS, z: camera.position.z }, worldVelocity);
+                Object.keys(moveForces).forEach(key => { moveForces[key] = false; });
+                updateMountainTumble(delta);
+                return;
             }
 
             // Apply friction decelerations or immediately stop if no movement keys are pressed
@@ -26888,9 +26961,14 @@ export function initNeonBruiser(): Cleanup {
             // Internal functions
             takeDamage,
             handleFallLanding,
+            spawnPlacedObject,
             updatePlayerPhysics,
             updateFirstPersonAnimations,
             get recoveryTime() { return recoveryTime; },
+            get mountainTumble() { return mountainTumble; },
+            get velocity() { return velocity; },
+            get highestYSinceGrounded() { return highestYSinceGrounded; },
+            set highestYSinceGrounded(v) { highestYSinceGrounded = v; },
             respawnPlayer,
             startNewWorld,
             autoSaveAndExit,

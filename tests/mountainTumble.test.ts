@@ -1,0 +1,45 @@
+import { describe, expect, it } from 'vitest';
+import { createMountainTumble, shouldStartMountainTumble, stepMountainTumble, tumbleImpactDamage } from '../src/game/mountainTumble';
+
+describe('mountain tumble', () => {
+  it('requires two blocks, the mountain footprint and survival eligibility', () => {
+    expect(shouldStartMountainTumble(1.999, 250, 350, true)).toBe(false);
+    expect(shouldStartMountainTumble(2, 250, 350, true)).toBe(true);
+    expect(shouldStartMountainTumble(40, 0, 0, true)).toBe(false);
+    expect(shouldStartMountainTumble(40, 250, 350, false)).toBe(false);
+  });
+  it('scales injury with closing force', () => {
+    expect(tumbleImpactDamage(2)).toBe(0);
+    expect(tumbleImpactDamage(12)).toBeGreaterThan(tumbleImpactDamage(6));
+  });
+  it('bounces on separate contacts, rolls downhill, then settles on flat ground', () => {
+    const height = (x: number) => Math.max(0, 15 - x * 0.42 + Math.sin(x * 0.7) * 0.5);
+    const state = createMountainTumble({ x: 0, y: 18, z: 0 }, { x: 2, y: -3, z: 0 });
+    const hits: number[] = [];
+    let settled = false;
+    for (let i = 0; i < 7200 && !settled; i++) settled = stepMountainTumble(state, 1 / 120, height, damage => hits.push(damage));
+    expect(hits.length).toBeGreaterThan(1);
+    expect(state.position.x).toBeGreaterThan(35);
+    expect(state.roll).toBeGreaterThan(2);
+    expect(settled).toBe(true);
+  });
+  it('water cushions entry and settles the body afloat instead of under the sea', () => {
+    const state = createMountainTumble({ x: 0, y: 2, z: 0 }, { x: 18, y: -8, z: 0 });
+    let hits = 0, done = false;
+    for (let i = 0; i < 360; i++) done = stepMountainTumble(state, 1 / 120, () => -4, () => hits++, -0.5);
+    expect(done).toBe(true);
+    expect(hits).toBe(0);
+    expect(state.position.y).toBeCloseTo(-0.05);
+    expect(Math.abs(state.velocity.x)).toBeLessThan(0.1);
+  });
+
+  it('resting contact causes no repeated injuries and settles across frame rates', () => {
+    for (const delta of [1 / 30, 1 / 60, 1 / 144]) {
+      const state = createMountainTumble({ x: 0, y: 0.45, z: 0 }, { x: 0, y: 0, z: 0 });
+      let hits = 0, done = false;
+      for (let t = 0; t < 2; t += delta) done = stepMountainTumble(state, delta, () => 0, () => hits++);
+      expect(hits).toBe(0);
+      expect(done).toBe(true);
+    }
+  });
+});

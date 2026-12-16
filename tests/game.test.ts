@@ -156,6 +156,11 @@ describe('Survivalism Game Tests', () => {
   let cleanup: () => void;
 
   beforeEach(() => {
+    // Each world schedules respawn, feedback and network timers. Keep callbacks
+    // from retaining entire Three.js scenes after their test has finished.
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
+    vi.spyOn(window, 'focus').mockImplementation(() => {});
+
     // 1. Setup DOM Elements
     document.body.innerHTML = gameShellHtml;
 
@@ -175,7 +180,18 @@ describe('Survivalism Game Tests', () => {
 
   afterEach(() => {
     cleanup?.();
+    vi.clearAllTimers();
+    vi.useRealTimers();
+    vi.restoreAllMocks();
     animationCallbacks = [];
+    document.body.innerHTML = '';
+  });
+
+  it('does not restart network timers after cleanup during the lazy PeerJS import', async () => {
+    cleanup();
+    vi.clearAllTimers();
+    await vi.dynamicImportSettled();
+    expect(vi.getTimerCount()).toBe(0);
   });
 
   it('renders camera-mounted hands in the scene while gripping a ladder', () => {
@@ -201,6 +217,83 @@ describe('Survivalism Game Tests', () => {
     api.updateFirstPersonAnimations(0.01);
     expect(rightHand.material.depthTest).toBe(true);
     window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyA' }));
+  });
+
+  it('starts tumbling at a two-block mountain drop including a jump from a built tower', () => {
+    api.startNewWorld();
+    const x = 320, z = 350, ground = api.getTerrainHeight(x, z, false);
+    for (let i = 0; i < 2; i++) api.spawnPlacedObject('stone', new THREE.Vector3(x, ground + i * 0.9, z));
+    api.camera.position.set(x + 2, ground + 4, z);
+    api.highestYSinceGrounded = api.camera.position.y + 1.95;
+    api.isGrounded = false; api.velocity.set(0, -1, 0);
+    api.updatePlayerPhysics(0.001);
+    expect(api.mountainTumble).toBeNull();
+    api.highestYSinceGrounded = api.camera.position.y + 2;
+    api.updatePlayerPhysics(0.5); // A slow frame must not skip the trigger or tunnel through terrain.
+    expect(api.mountainTumble).not.toBeNull();
+  });
+
+  it('mountain falls tumble through repeated impacts and recover only after settling', () => {
+    api.startNewWorld();
+    const x = 320, z = 350;
+    const ground = api.getTerrainHeight(x, z, false);
+    api.camera.position.set(x, ground + 4.6, z);
+    api.highestYSinceGrounded = ground + 7;
+    api.isGrounded = false;
+    api.velocity.set(0, -4, 0);
+    api.updatePlayerPhysics(1 / 60);
+    expect(api.mountainTumble).not.toBeNull();
+    expect(api.recoveryTime).toBeNull();
+    let maxImpacts = 0, minHealth = 100;
+    for (let i = 0; i < 9000 && api.recoveryTime === null && api.myHealth > 0; i++) {
+      api.updatePlayerPhysics(1 / 60);
+      maxImpacts = Math.max(maxImpacts, api.mountainTumble?.impacts || 0);
+      minHealth = Math.min(minHealth, api.myHealth);
+    }
+    expect(maxImpacts).toBeGreaterThan(1);
+    expect(minHealth).toBeLessThan(100);
+    expect(api.myHealth).toBeGreaterThan(0);
+    expect(api.camera.position.x).toBeGreaterThan(x + 30);
+    expect(api.mountainTumble).toBeNull();
+    expect(api.recoveryTime).toBe(0);
+    api.updatePlayerPhysics(8);
+    expect(api.recoveryTime).toBeNull();
+  });
+
+  it('mountain tumbling dies from impact health loss and resets on respawn', () => {
+    api.startNewWorld();
+    const ground = api.getTerrainHeight(320, 350, false);
+    api.myHealth = 1;
+    api.camera.position.set(320, ground + 4.6, 350);
+    api.highestYSinceGrounded = ground + 30;
+    api.isGrounded = false;
+    api.velocity.set(0, -4, 0);
+    api.updatePlayerPhysics(1 / 60);
+    expect(api.myHealth).toBe(1); // A tall drop alone no longer kills.
+    for (let i = 0; i < 180 && api.myHealth > 0; i++) api.updatePlayerPhysics(1 / 60);
+    expect(api.myHealth).toBe(0);
+    expect(api.mountainTumble).toBeNull();
+    expect(api.recoveryTime).toBeNull();
+    api.respawnPlayer(false);
+    expect(api.myHealth).toBe(100);
+    expect(api.mountainTumble).toBeNull();
+  });
+
+  it('does not tumble in moon, bouncy, freedom, caves or outside Mountain Peak', () => {
+    api.startNewWorld();
+    for (const [physics, mode, cave, x, z] of [
+      ['moon', 'survival', false, 320, 350], ['bouncy', 'survival', false, 320, 350],
+      ['normal', 'freedom', false, 320, 350], ['normal', 'survival', true, 320, 350],
+      ['normal', 'survival', false, 0, 0]
+    ]) {
+      api.physicsMode = physics; api.currentGameMode = mode; api.playerInCave = cave;
+      const ground = api.getTerrainHeight(x, z, cave);
+      api.camera.position.set(x, ground + 10, z);
+      api.highestYSinceGrounded = ground + 13;
+      api.isGrounded = false; api.velocity.set(0, -3, 0);
+      api.updatePlayerPhysics(1 / 60);
+      expect(api.mountainTumble).toBeNull();
+    }
   });
 
   it('applies fall damage before recovery and restores movement after standing', () => {
