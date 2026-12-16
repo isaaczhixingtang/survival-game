@@ -156,6 +156,11 @@ describe('Survivalism Game Tests', () => {
   let cleanup: () => void;
 
   beforeEach(() => {
+    // Each world schedules respawn, feedback and network timers. Keep callbacks
+    // from retaining entire Three.js scenes after their test has finished.
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
+    vi.spyOn(window, 'focus').mockImplementation(() => {});
+
     // 1. Setup DOM Elements
     document.body.innerHTML = gameShellHtml;
 
@@ -175,7 +180,18 @@ describe('Survivalism Game Tests', () => {
 
   afterEach(() => {
     cleanup?.();
+    vi.clearAllTimers();
+    vi.useRealTimers();
+    vi.restoreAllMocks();
     animationCallbacks = [];
+    document.body.innerHTML = '';
+  });
+
+  it('does not restart network timers after cleanup during the lazy PeerJS import', async () => {
+    cleanup();
+    vi.clearAllTimers();
+    await vi.dynamicImportSettled();
+    expect(vi.getTimerCount()).toBe(0);
   });
 
   it('renders camera-mounted hands in the scene while gripping a ladder', () => {

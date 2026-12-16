@@ -1325,6 +1325,10 @@ export function initNeonBruiser(): Cleanup {
                 }
             }
 
+            // The component may unmount while the lazy PeerJS import is pending.
+            // Do not recreate network timers that cleanup has already disposed.
+            if (isInstanceDestroyed) return;
+
             if (!PeerClass || typeof PeerClass !== 'function') {
                 console.warn("PeerJS constructor not found! P2P multiplayer will be disabled.", PeerClass);
                 if (elStatus) elStatus.innerText = "Multiplayer error: PeerJS failed to load.";
