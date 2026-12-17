@@ -13,7 +13,7 @@ export function isMountainBottom(x: number, z: number, ground: number) {
 }
 
 export function shouldStartMountainTumble(distance: number, x: number, z: number, eligible: boolean) {
-  return eligible && distance >= 2 && Math.hypot(x - 250, z - 350) < 180;
+  return eligible && distance > 0 && Math.hypot(x - 250, z - 350) < 180;
 }
 
 /** Mountain Peak's bottom is the low shore, not a flat patch on its slope. */

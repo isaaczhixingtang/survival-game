@@ -219,18 +219,43 @@ describe('Survivalism Game Tests', () => {
     window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyA' }));
   });
 
-  it('starts tumbling at a two-block mountain drop including a jump from a built tower', () => {
+  it.each([[250, 350, 0], [300, 350, 0], [250, 400, 0], [390, 350, 0], [300, 350, 2]])(
+    'a normal Space jump starts ragdoll at any mountain height (%s, %s; tower %s)', (x, z, blocks) => {
+      api.startNewWorld();
+      const ground = api.getTerrainHeight(x, z, false);
+      for (let i = 0; i < blocks; i++) api.spawnPlacedObject('stone', new THREE.Vector3(x, ground + i * 0.9, z));
+      api.camera.position.set(x, ground + blocks * 0.9 + 1.6, z);
+      api.highestYSinceGrounded = api.camera.position.y;
+      api.isGrounded = true;
+      api.velocity.set(0, 0, 0);
+      const startY = api.camera.position.y;
+      window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Space' }));
+      window.dispatchEvent(new KeyboardEvent('keyup', { code: 'Space' }));
+      expect(api.isGrounded).toBe(false);
+      expect(api.velocity.y).toBeGreaterThan(0);
+      let apex = startY;
+      for (let i = 0; i < 90 && !api.mountainTumble; i++) {
+        api.updatePlayerPhysics(1 / 60);
+        apex = Math.max(apex, api.camera.position.y);
+      }
+      expect(apex - startY).toBeLessThan(2); // Ordinary jump, no artificial fall distance.
+      expect(api.mountainTumble).not.toBeNull();
+      expect(api.recoveryTime).toBeNull();
+      const startRadius = Math.hypot(x - 250, z - 350);
+      for (let i = 0; i < 300 && api.mountainTumble; i++) api.updatePlayerPhysics(1 / 60);
+      expect(Math.hypot(api.camera.position.x - 250, api.camera.position.z - 350)).toBeGreaterThan(startRadius + 5);
+    });
+
+  it('starts ragdoll from even a tiny mountain drop', () => {
     api.startNewWorld();
-    const x = 320, z = 350, ground = api.getTerrainHeight(x, z, false);
-    for (let i = 0; i < 2; i++) api.spawnPlacedObject('stone', new THREE.Vector3(x, ground + i * 0.9, z));
-    api.camera.position.set(x + 2, ground + 4, z);
-    api.highestYSinceGrounded = api.camera.position.y + 1.95;
-    api.isGrounded = false; api.velocity.set(0, -1, 0);
-    api.updatePlayerPhysics(0.001);
-    expect(api.mountainTumble).toBeNull();
-    api.highestYSinceGrounded = api.camera.position.y + 2;
-    api.updatePlayerPhysics(0.5); // A slow frame must not skip the trigger or tunnel through terrain.
+    const ground = api.getTerrainHeight(300, 350, false);
+    api.camera.position.set(300, ground + 1.61, 350);
+    api.highestYSinceGrounded = api.camera.position.y;
+    api.isGrounded = false;
+    api.velocity.set(0, -0.1, 0);
+    api.updatePlayerPhysics(1 / 60);
     expect(api.mountainTumble).not.toBeNull();
+    expect(api.recoveryTime).toBeNull();
   });
 
   it('flops the first-person arms during a tumble and restores them after respawn', () => {
