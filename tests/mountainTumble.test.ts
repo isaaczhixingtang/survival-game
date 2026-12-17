@@ -2,8 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { createMountainTumble, shouldStartMountainTumble, stepMountainTumble, tumbleImpactDamage, isAtMountainBase } from '../src/game/mountainTumble';
 
 describe('mountain tumble', () => {
-  it('requires two blocks, the mountain footprint and survival eligibility', () => {
-    expect(shouldStartMountainTumble(1.999, 250, 350, true)).toBe(false);
+  it('starts on any descent within the mountain footprint in eligible modes', () => {
+    expect(shouldStartMountainTumble(0, 250, 350, true)).toBe(false);
+    expect(shouldStartMountainTumble(-1, 250, 350, true)).toBe(false);
+    expect(shouldStartMountainTumble(0.001, 250, 350, true)).toBe(true);
+    expect(shouldStartMountainTumble(0.8, 250, 350, true)).toBe(true);
     expect(shouldStartMountainTumble(2, 250, 350, true)).toBe(true);
     expect(shouldStartMountainTumble(40, 0, 0, true)).toBe(false);
     expect(shouldStartMountainTumble(40, 250, 350, false)).toBe(false);
