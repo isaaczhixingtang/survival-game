@@ -7,6 +7,11 @@ export type TumbleState = {
 };
 export const TUMBLE_RADIUS = 0.45;
 
+/** The lower shore band, beyond the steep mountain face. A ledge is not the bottom. */
+export function isMountainBottom(x: number, z: number, ground: number) {
+  return Math.hypot(x - 250, z - 350) >= 165 && ground <= 3;
+}
+
 export function shouldStartMountainTumble(distance: number, x: number, z: number, eligible: boolean) {
   return eligible && distance >= 2 && Math.hypot(x - 250, z - 350) < 180;
 }
@@ -88,15 +93,15 @@ export function stepMountainTumble(state: TumbleState, delta: number,
         onImpact(tumbleImpactDamage(closing), closing);
       }
       state.airborneTime = 0;
-      const atBottom = !state.mustReachBase || isAtMountainBase(p.x, p.z, ground);
-      if (!atBottom && Math.hypot(v.x, v.z) < 3) {
+      const atBottom = !state.mustReachBase || isAtMountainBase(p.x, p.z, terrain);
+      if (!atBottom && !inWater && Math.hypot(v.x, v.z) < 3) {
         if (state.time >= state.guideTime) guideDownhill(state, heightAt);
         // A ragdoll's shifting weight keeps it rolling over small flat ledges.
         v.x += state.downhillX * 12 * dt;
         v.z += state.downhillZ * 12 * dt;
       }
-      // Only the low shore can arrest the tumble and start blackout.
-      const drag = Math.exp(-((state.mustReachBase && atBottom) || Math.hypot(sx, sz) <= 0.12 ? 3.8 : 0.12) * dt);
+      // Mountain tumbles only lose momentum at the low shore, not on shelves.
+      const drag = Math.exp(-((state.mustReachBase ? atBottom : Math.hypot(sx, sz) <= 0.12) ? 3.8 : 0.12) * dt);
       v.x *= drag; v.z *= drag;
       state.quietTime = atBottom && Math.hypot(v.x, v.y, v.z) < 0.85 ? state.quietTime + dt : 0;
     } else {

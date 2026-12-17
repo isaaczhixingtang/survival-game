@@ -280,9 +280,9 @@ describe('Survivalism Game Tests', () => {
     }
   });
 
-  it('mountain falls tumble through repeated impacts and recover only after settling', () => {
+  it.each([[0, 70], [Math.PI / 4, 70], [Math.PI / 2, 70], [Math.PI, 70], [-Math.PI / 2, 70], [0, 1], [Math.PI, 1]])('mountain falls reach the bottom before recovery (direction %s, start radius %s)', (angle, radius) => {
     api.startNewWorld();
-    const x = 320, z = 350;
+    const x = 250 + Math.cos(angle) * radius, z = 350 + Math.sin(angle) * radius;
     const ground = api.getTerrainHeight(x, z, false);
     api.camera.position.set(x, ground + 4.6, z);
     api.highestYSinceGrounded = ground + 7;
@@ -294,13 +294,18 @@ describe('Survivalism Game Tests', () => {
     let maxImpacts = 0, minHealth = 100;
     for (let i = 0; i < 9000 && api.recoveryTime === null && api.myHealth > 0; i++) {
       api.updatePlayerPhysics(1 / 60);
+      if (Math.hypot(api.camera.position.x - 250, api.camera.position.z - 350) < 165 ||
+          api.getTerrainHeight(api.camera.position.x, api.camera.position.z, false) > 3) {
+        expect(api.recoveryTime).toBeNull();
+      }
       maxImpacts = Math.max(maxImpacts, api.mountainTumble?.impacts || 0);
       minHealth = Math.min(minHealth, api.myHealth);
     }
     expect(maxImpacts).toBeGreaterThan(1);
     expect(minHealth).toBeLessThan(100);
     expect(api.myHealth).toBeGreaterThan(0);
-    expect(api.camera.position.x).toBeGreaterThan(x + 30);
+    expect(Math.hypot(api.camera.position.x - 250, api.camera.position.z - 350)).toBeGreaterThanOrEqual(165);
+    expect(api.getTerrainHeight(api.camera.position.x, api.camera.position.z, false)).toBeLessThanOrEqual(3);
     expect(api.mountainTumble).toBeNull();
     expect(api.recoveryTime).toBe(0);
     api.updatePlayerPhysics(8);
