@@ -1,0 +1,13 @@
+
+> neon-bruiser@1.0.0 test
+> vitest run --maxWorkers=1
+
+
+ RUN  v4.1.10 /Users/isaac/Documents/GitHub/survival-game/.worktrees/bro-mountain-fall-ragdoll
+
+
+ Test Files  9 passed (9)
+      Tests  99 passed (99)
+   Start at  20:28:14
+   Duration  27.97s (transform 730ms, setup 0ms, import 1.02s, tests 21.66s, environment 4.19s)
+

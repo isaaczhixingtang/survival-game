@@ -52,6 +52,23 @@ describe('mountain tumble', () => {
     expect(state.roll).toBeGreaterThan(2);
     expect(settled).toBe(true);
   });
+  it('keeps rolling across a flat shelf halfway down instead of blacking out', () => {
+    const height = (x: number) => x < 345 ? 32 : Math.max(0, 32 - (x - 345) * 0.45);
+    const state = createMountainTumble({ x: 320, y: 32.45, z: 350 }, { x: 0, y: 0, z: 0 }, true);
+    let settled = false;
+    for (let i = 0; i < 1200; i++) {
+      settled = stepMountainTumble(state, 1 / 120, height, () => {});
+      expect(settled).toBe(false);
+    }
+    expect(state.position.x).toBeGreaterThan(345);
+    for (let i = 0; i < 12000 && !settled; i++) {
+      settled = stepMountainTumble(state, 1 / 120, height, () => {});
+      if (state.position.x < 415 || height(state.position.x) > 3) expect(settled).toBe(false);
+    }
+    expect(settled).toBe(true);
+    expect(height(state.position.x)).toBeLessThanOrEqual(3);
+  });
+
   it('water cushions entry and settles the body afloat instead of under the sea', () => {
     const state = createMountainTumble({ x: 0, y: 2, z: 0 }, { x: 18, y: -8, z: 0 });
     let hits = 0, done = false;
