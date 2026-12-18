@@ -1,0 +1,42 @@
+[
+  {
+    "type": "pig",
+    "removed": true
+  },
+  {
+    "type": "cow",
+    "removed": true
+  },
+  {
+    "type": "sheep",
+    "removed": true
+  },
+  {
+    "type": "chicken",
+    "removed": true
+  },
+  {
+    "type": "turtle",
+    "removed": true
+  },
+  {
+    "type": "horse",
+    "removed": true
+  },
+  {
+    "type": "villager",
+    "removed": true
+  },
+  {
+    "type": "mimic_mushroom",
+    "removed": true
+  },
+  {
+    "type": "zombie",
+    "removed": true
+  },
+  {
+    "type": "skeleton",
+    "removed": true
+  }
+]

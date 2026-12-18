@@ -422,11 +422,90 @@ describe('Survivalism Game Tests', () => {
     for (let i = 0; i < 6; i++) mesh.add(new THREE.Object3D());
     const zombie = { id: 'corpse', type: 'zombie', mesh, isDead: true, deathTime: 0, inCave: false };
     api.zombies.push(zombie);
-    api.updateZombies(4);
+    api.updateZombies(29);
     expect(api.zombies).toContain(zombie);
     expect(mesh.scale.x).toBe(1);
     api.updateZombies(1);
     expect(api.zombies).not.toContain(zombie);
+  });
+
+  it('keeps every passive death for 30 seconds, then removes it from the scene and entity list', () => {
+    api.startNewWorld();
+    const types = ['pig', 'cow', 'sheep', 'chicken', 'turtle', 'horse'];
+    const remains = types.map(type => {
+      const mesh = api['create' + type[0].toUpperCase() + type.slice(1) + 'Mesh']();
+      mesh.position.set(70, api.getTerrainHeight(70, 40), 40);
+      api.scene.add(mesh);
+      const mob = { type, mesh, isDead: true, deathTime: 0 };
+      api.animals.push(mob);
+      return mob;
+    });
+    const villager = { mesh: api.createVillagerMesh(), isDead: true, deathTime: 0 };
+    api.villagers.push(villager);
+    api.scene.add(villager.mesh);
+    api.updateAnimals(1);
+    api.updateVillagers(1);
+    for (const mob of remains) {
+      expect(mob.mesh.userData.pushableRagdoll).toBeDefined();
+      expect(Math.abs(mob.mesh.rotation.z)).toBeGreaterThan(1);
+    }
+    api.updateAnimals(28);
+    api.updateVillagers(28);
+    expect(remains.every(mob => api.animals.includes(mob))).toBe(true);
+    expect(api.villagers).toContain(villager);
+    api.updateAnimals(1);
+    api.updateVillagers(1);
+    expect(remains.every(mob => !api.animals.includes(mob) && mob.mesh.parent === null)).toBe(true);
+    expect(api.villagers).not.toContain(villager);
+    expect(villager.mesh.parent).toBeNull();
+  });
+
+  it('keeps existing animal loot on actual lethal hits without duplicating drops', () => {
+    api.startNewWorld();
+    api.zombies.splice(0);
+    api.villagers.splice(0);
+    api.animals.splice(0);
+    api.camera.position.set(60, 1.6, 20);
+    api.camera.rotation.set(0, 0, 0);
+    const cases = [
+      ['pig', ['porkchop']], ['cow', ['beef', 'leather']],
+      ['sheep', ['mutton', 'wool']], ['chicken', ['chicken']],
+      ['turtle', ['raw_fish', 'turtle_shell']], ['horse', ['leather', 'leather', 'saddle']],
+    ] as const;
+    for (const [type, drops] of cases) {
+      const mesh = api['create' + type[0].toUpperCase() + type.slice(1) + 'Mesh']();
+      mesh.position.set(60, api.getTerrainHeight(60, 19), 19);
+      const mob = { type, mesh, health: 1, isDead: false, deathTime: 0, hasSaddle: true };
+      api.animals.push(mob);
+      const before = api.droppedFoods.length;
+      api.checkHit(2, 100, 0);
+      expect(mob.isDead).toBe(true);
+      expect(api.droppedFoods.slice(before).map((d: any) => d.type).sort()).toEqual([...drops].sort());
+      api.updateAnimals(1 / 60);
+      expect(mesh.userData.pushableRagdoll).toBeDefined();
+      const after = api.droppedFoods.length;
+      api.checkHit(2, 100, 0);
+      expect(api.droppedFoods.length).toBe(after);
+    }
+  });
+
+  it('kills mushroom mimics while retaining the crawling tree settle behavior', () => {
+    api.startNewWorld();
+    api.isHost = true;
+    api.gameActive = true;
+    const mushroom = { type: 'mimic_mushroom', mesh: api.createMimicMushroomMesh(0xd93838), health: 0, isDead: false };
+    api.zombies.push(mushroom);
+    api.handleMimicSettle(mushroom);
+    expect(mushroom.isDead).toBe(true);
+    api.updateZombies(29);
+    expect(api.zombies).toContain(mushroom);
+    expect(mushroom.mesh.userData.pushableRagdoll).toBeDefined();
+    api.updateZombies(1);
+    expect(api.zombies).not.toContain(mushroom);
+    const tree = { type: 'crawling_tree', mesh: new THREE.Group(), health: 0, isDead: false };
+    api.handleMimicSettle(tree);
+    expect(tree.isDead).toBe(false);
+    expect(tree.health).toBe(50);
   });
 
   it('requires a separate confirmation and deletes only the selected world', () => {

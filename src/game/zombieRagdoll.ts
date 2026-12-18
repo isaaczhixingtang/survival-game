@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-export const ZOMBIE_CORPSE_LIFETIME = 5;
+export const ZOMBIE_CORPSE_LIFETIME = 30;
 
 /** Pose the existing parts around their shoulders, hips and neck in torso space. */
 export function animateZombieRagdoll(mesh: THREE.Group, time: number) {
@@ -29,5 +29,5 @@ export function animateZombieRagdoll(mesh: THREE.Group, time: number) {
         new THREE.Euler(0.2 * fall + wobble, 0, -0.25 * fall));
     placePart(rightLeg, new THREE.Vector3(0.2, -0.6, 0), new THREE.Vector3(0, -0.375, 0),
         new THREE.Euler(-0.25 * fall - wobble, 0, 0.3 * fall));
-    mesh.scale.setScalar(time <= 4 ? 1 : Math.max(0, ZOMBIE_CORPSE_LIFETIME - time));
+    mesh.scale.setScalar(time <= ZOMBIE_CORPSE_LIFETIME - 1 ? 1 : Math.max(0, ZOMBIE_CORPSE_LIFETIME - time));
 }

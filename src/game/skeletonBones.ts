@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-export const SKELETON_BONE_LIFETIME = 5;
+export const SKELETON_BONE_LIFETIME = 30;
 
 /** Animate the six existing body parts in local space; the seed is sent by the host. */
 export function animateSkeletonBones(mesh: THREE.Group, time: number, seed: number) {
@@ -16,7 +16,7 @@ export function animateSkeletonBones(mesh: THREE.Group, time: number, seed: numb
     const scatter = seed >= 0.5;
     const progress = Math.min(1, Math.max(0, time) / 1.15);
     const ease = 1 - Math.pow(1 - progress, 3);
-    const fade = time <= 4 ? 1 : Math.max(0, SKELETON_BONE_LIFETIME - time);
+    const fade = time <= SKELETON_BONE_LIFETIME - 1 ? 1 : Math.max(0, SKELETON_BONE_LIFETIME - time);
     mesh.userData.boneParts.forEach((start: any, i: number) => {
         const part = mesh.children[i];
         const distance = scatter ? 0.8 + i * 0.16 : 0.12 + (i % 3) * 0.13;
