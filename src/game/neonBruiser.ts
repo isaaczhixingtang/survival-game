@@ -1,10 +1,11 @@
 // @ts-nocheck
-import { animateZombieRagdoll, ZOMBIE_CORPSE_LIFETIME } from './zombieRagdoll';
+import { updatePushableRagdoll, REMAINS_LIFETIME } from './pushableRagdoll';
+import { animateZombieRagdoll } from './zombieRagdoll';
 import * as ThreeLib from 'three';
 import { fallOutcome, recoveryPose } from './fallRecovery';
 import { createMountainTumble, shouldStartMountainTumble, stepMountainTumble, TUMBLE_RADIUS } from './mountainTumble';
 import { advanceCactusAttack, advanceCactusPoison } from './cactusSnake';
-import { animateSkeletonBones, SKELETON_BONE_LIFETIME } from './skeletonBones';
+import { animateSkeletonBones } from './skeletonBones';
 import { ladderClimbInput, shouldReleaseLadder } from './ladderClimbing';
 import { benchCraftLayout } from './benchCraftLayout';
 import { advanceWalkSwing, walkSwingOffset } from './walkSwing';
@@ -11497,6 +11498,20 @@ export function initNeonBruiser(): Cleanup {
                         mesh.position.set(zd.x, zd.y, zd.z);
                         mesh.rotation.y = zd.ry;
                         
+                        mesh.isDead = zd.isDead;
+                        if (zd.isDead && zd.remains) {
+                            mesh.rotation.fromArray(zd.remains.rotation);
+                            mesh.scale.setScalar(zd.remains.scale);
+                            if (mesh.zombieType === 'skeleton' && mesh.children[2]?.children[0]) mesh.children[2].children[0].visible = false;
+                            zd.remains.parts.forEach((p, i) => {
+                                if (!mesh.children[i]) return;
+                                mesh.children[i].position.fromArray(p.position);
+                                mesh.children[i].rotation.fromArray(p.rotation);
+                                mesh.children[i].scale.fromArray(p.scale);
+                            });
+                            return;
+                        }
+
                         if (mesh.zombieType === 'crawling_tree' || mesh.zombieType === 'mimic_mushroom') {
                             mesh.crawlingTreeState = zd.crawlingTreeState || 'standing';
                             mesh.attackAnimProgress = zd.attackAnimProgress || 0;
@@ -12047,7 +12062,7 @@ export function initNeonBruiser(): Cleanup {
                 updateBees(delta);
             } else if (!isHost && gameActive) {
                 clientZombies.forEach((mesh) => {
-                    if (mesh.zombieType === 'crawling_tree' || mesh.zombieType === 'mimic_mushroom') {
+                    if (!mesh.isDead && (mesh.zombieType === 'crawling_tree' || mesh.zombieType === 'mimic_mushroom')) {
                         animateCrawlingTreeMesh(mesh, mesh.crawlingTreeState || 'standing', mesh.attackAnimProgress || 0, delta, Date.now());
                     } else if (mesh.zombieType === 'stronghold_guard') {
                         animateStrongholdGuardMesh(mesh, mesh.guardState || 'standing', mesh.attackAnimProgress || 0, delta, Date.now());
@@ -22538,6 +22553,26 @@ export function initNeonBruiser(): Cleanup {
             animateStrongholdGuardMesh(z.mesh, z.state, z.attackAnimProgress || 0, delta, now);
         }
 
+        function updateRemains(mob, delta) {
+            mob.deathTime = (mob.deathTime || 0) + delta;
+            mob.mesh.visible = isDimensionCave(mob.inCave) === isDimensionCave(playerInCave);
+            const pushers = mob.mesh.visible && myHealth > 0
+                ? [{ x: camera.position.x, y: camera.position.y - 1.6, z: camera.position.z }] : [];
+            if (isConnected && opponentGroup && isDimensionCave(opponentInCave) === isDimensionCave(mob.inCave)) {
+                pushers.push({ x: opponentGroup.position.x, y: opponentGroup.position.y, z: opponentGroup.position.z });
+            }
+            updatePushableRagdoll(mob.mesh, mob.type || 'zombie', mob.deathTime, delta,
+                (x, z) => getTerrainHeight(x, z, mob.inCave, false, mob.mesh.position.y), pushers, mob.boneSeed ?? 0.7);
+            mob.x = mob.mesh.position.x;
+            mob.y = mob.mesh.position.y;
+            mob.z = mob.mesh.position.z;
+            if (mob.deathTime >= REMAINS_LIFETIME) {
+                scene.remove(mob.mesh);
+                return true;
+            }
+            return false;
+        }
+
         function updateZombies(delta) {
             if (!isHost || !gameActive) return;
             
@@ -22547,6 +22582,12 @@ export function initNeonBruiser(): Cleanup {
             for (let i = zombies.length - 1; i >= 0; i--) {
                 const z = zombies[i];
                 
+                if (z.isDead && ['zombie', 'skeleton', 'mimic_mushroom'].includes(z.type || 'zombie')) {
+                    if (z.type === 'skeleton' && z.boneSeed === undefined) z.boneSeed = Math.random();
+                    if (updateRemains(z, delta)) zombies.splice(i, 1);
+                    continue;
+                }
+
                 if (z.type === 'stronghold_guard') {
                     updateStrongholdGuard(z, delta, now);
                     continue;
@@ -22569,25 +22610,6 @@ export function initNeonBruiser(): Cleanup {
                 if (z.isDead) {
                     if (z.deathTime === undefined) z.deathTime = 0;
                     z.deathTime += delta;
-                    if (z.type === 'skeleton') {
-                        if (z.boneSeed === undefined) z.boneSeed = Math.random();
-                        animateSkeletonBones(z.mesh, z.deathTime, z.boneSeed);
-                        if (z.deathTime >= SKELETON_BONE_LIFETIME) {
-                            scene.remove(z.mesh);
-                            zombies.splice(i, 1);
-                        }
-                        continue;
-                    }
-                    
-                    if (z.type === 'zombie' || !z.type) {
-                        z.mesh.position.y = getTerrainHeight(z.mesh.position.x, z.mesh.position.z, z.inCave);
-                        animateZombieRagdoll(z.mesh, z.deathTime);
-                        if (z.deathTime >= ZOMBIE_CORPSE_LIFETIME) {
-                            scene.remove(z.mesh);
-                            zombies.splice(i, 1);
-                        }
-                        continue;
-                    }
                     const slumpProgress = Math.min(1.0, z.deathTime / 0.8);
                     z.mesh.rotation.x = slumpProgress * (-Math.PI / 2);
                     z.mesh.position.y = getTerrainHeight(z.mesh.position.x, z.mesh.position.z, z.inCave) + 0.15 * (1 - slumpProgress);
@@ -22968,6 +22990,10 @@ export function initNeonBruiser(): Cleanup {
                     isDead: z.isDead || false,
                     deathTime: z.deathTime || 0,
                     boneSeed: z.boneSeed,
+                    remains: z.isDead && z.mesh.userData.pushableRagdoll ? {
+                        rotation: z.mesh.rotation.toArray(), scale: z.mesh.scale.x,
+                        parts: z.mesh.children.map(p => ({ position: p.position.toArray(), rotation: p.rotation.toArray(), scale: p.scale.toArray() }))
+                    } : undefined,
                     type: z.type || 'zombie',
                     mushroomColor: z.mushroomColor || 0xd93838,
                     isHissing: z.isHissing || false,
@@ -23548,6 +23574,14 @@ export function initNeonBruiser(): Cleanup {
         }
 
         function handleMimicSettle(z) {
+            if (z.type === 'mimic_mushroom') {
+                z.health = 0;
+                z.isDead = true;
+                z.deathTime = 0;
+                z.state = 'dead';
+                z.wakeUpTime = null;
+                return;
+            }
             z.health = 50;
             z.isDead = false;
             z.deathTime = 0;
@@ -23934,13 +23968,11 @@ export function initNeonBruiser(): Cleanup {
 
         function updateVillagers(delta) {
             const now = Date.now();
-            villagers.forEach(v => {
+            villagers.slice().forEach(v => {
                 if (v.isDead) {
-                    if (v.deathTime === undefined) v.deathTime = 0;
-                    v.deathTime += delta;
-                    const slumpProgress = Math.min(1.0, v.deathTime / 0.8);
-                    v.mesh.rotation.x = slumpProgress * (-Math.PI / 2);
-                    v.mesh.position.y = getTerrainHeight(v.mesh.position.x, v.mesh.position.z, v.inCave) + 0.15 * (1 - slumpProgress);
+                    // Keep death time on the entity so every death path shares cleanup.
+                    v.type = 'villager';
+                    if (updateRemains(v, delta)) villagers.splice(villagers.indexOf(v), 1);
                     return;
                 }
                 
@@ -24501,15 +24533,13 @@ export function initNeonBruiser(): Cleanup {
                         a.rider = null;
                         addChatMessage("Your horse was killed!", "system");
                     }
-                    if (a.deathTime === undefined) a.deathTime = 0;
-                    a.deathTime += delta;
-                    const slumpProgress = Math.min(1.0, a.deathTime / 0.8);
-                    a.mesh.rotation.x = slumpProgress * (-Math.PI / 2);
-                    a.mesh.position.y = getTerrainHeight(a.mesh.position.x, a.mesh.position.z) + 0.1 * (1 - slumpProgress);
-                    
-                    if (a.deathTime >= 1.5) {
-                        scene.remove(a.mesh);
-                        animals.splice(i, 1);
+                    if (a.type !== 'chunk_mimic') {
+                        if (updateRemains(a, delta)) animals.splice(i, 1);
+                    } else {
+                        a.deathTime = (a.deathTime || 0) + delta;
+                        a.mesh.rotation.x = Math.min(1, a.deathTime / 0.8) * (-Math.PI / 2);
+                        a.mesh.position.y = getTerrainHeight(a.mesh.position.x, a.mesh.position.z) + 0.1 * (1 - Math.min(1, a.deathTime / 0.8));
+                        if (a.deathTime >= 1.5) { scene.remove(a.mesh); animals.splice(i, 1); }
                     }
                     continue;
                 }
@@ -26968,6 +26998,7 @@ export function initNeonBruiser(): Cleanup {
             get zombies() { return zombies; },
             get villagers() { return villagers; },
             get animals() { return animals; },
+            get droppedFoods() { return droppedFoods; },
             get placedObjects() { return placedObjects; },
             get benchCraft() { return benchCraft; },
             set craftingBenchContext(v) { craftingBenchContext = v; },
@@ -27027,6 +27058,14 @@ export function initNeonBruiser(): Cleanup {
             checkHit,
             handleNetworkMessage,
             updateZombies,
+            handleMimicSettle,
+            updateAnimals,
+            updateVillagers,
+            createPigMesh, createCowMesh, createSheepMesh, createChickenMesh,
+            createTurtleMesh, createHorseMesh, createVillagerMesh,
+            createMimicMushroomMesh, createZombieMesh, createSkeletonMesh,
+            get scene() { return scene; },
+            get renderer() { return renderer; },
             clearZombies,
             isPlayerTallerThanCreature,
             triggerLeviathanHealingSignal,

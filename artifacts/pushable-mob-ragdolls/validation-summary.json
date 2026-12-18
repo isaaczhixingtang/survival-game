@@ -1,0 +1,24 @@
+{
+  "tests": {
+    "command": "npm test",
+    "exitCode": 0,
+    "filesPassed": 10,
+    "testsPassed": 124
+  },
+  "typecheck": {
+    "command": "npx tsc --noEmit",
+    "exitCode": 0
+  },
+  "build": {
+    "command": "npm run build",
+    "exitCode": 0
+  },
+  "browser": {
+    "errors": [],
+    "allTenCleanupVerified": true,
+    "capture": "Scripted player contact in real WebGL renderer"
+  },
+  "notVerified": [
+    "Live two-player session"
+  ]
+}
