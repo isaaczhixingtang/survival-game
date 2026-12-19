@@ -1,0 +1,13 @@
+{
+  "flight": {
+    "flying": true,
+    "y": 6.430498986303552
+  },
+  "startY": 1.6304989863035508,
+  "admin": true,
+  "health": 100,
+  "zombieDead": true,
+  "zombieHealth": 0,
+  "mode": "survival",
+  "cheats": false
+}

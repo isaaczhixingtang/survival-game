@@ -993,6 +993,7 @@ export function initNeonBruiser(): Cleanup {
         }
 
         function startNewWorld() {
+            resetAdmin();
             clearFallRecovery();
             const existingIds = new Set(getSavedWorlds().map(save => save.id));
             const baseId = 'world_' + Date.now();
@@ -1580,6 +1581,71 @@ export function initNeonBruiser(): Cleanup {
         let ignoreNextEscKeyUp = false;
         let justExitedPointerLock = false;
         let justExitedPointerLockTimeout: any = null;
+        // Local, world-session state. Never serialized or sent to peers.
+        let adminStage = 0;
+        let adminUnlocked = false;
+        let adminFlying = false;
+        let lastAdminSpace = -Infinity;
+        const adminDescendKeys = new Set<string>();
+        // Finite so existing PeerJS JSON damage packets preserve one-hit attacks.
+        // This also exceeds armored guards' reduction and every mob's maximum HP.
+        const ADMIN_MOB_DAMAGE = Number.MAX_SAFE_INTEGER;
+        function resetAdmin() {
+            adminStage = 0;
+            adminUnlocked = false;
+            adminFlying = false;
+            lastAdminSpace = -Infinity;
+            adminDescendKeys.clear();
+            const status = document.getElementById('admin-status');
+            if (status) status.remove();
+            const log = document.getElementById('chat-log');
+            if (log) log.innerHTML = '';
+        }
+        function updateAdminStatus() {
+            let status = document.getElementById('admin-status');
+            if (!status) {
+                status = document.createElement('div');
+                status.id = 'admin-status';
+                status.style.cssText = 'position:fixed;top:140px;left:30px;right:20px;line-height:1.6;color:#7cffff;font:14px monospace;pointer-events:none;text-shadow:0 2px 4px #000;z-index:20';
+                elHud.appendChild(status);
+            }
+            status.textContent = `ADMIN • ∞ HP • One-hit mobs • Flight ${adminFlying ? 'ON' : 'OFF'} | Double-tap Space • Space ↑ / Shift ↓`;
+        }
+        function handleAdminChat(text) {
+            if (text === '/admin1') {
+                adminStage = 0;
+                if (gameActive && myAppearance.name === 'IsaacT') {
+                    if (adminUnlocked) addChatMessage('Admin controls already unlocked.', 'system');
+                    else { adminStage = 1; addChatMessage('what friut do you like', 'system'); }
+                } else addChatMessage('Admin access denied.', 'system');
+                return true;
+            }
+            if (!adminStage) {
+                // Never echo or transmit challenge answers, including stray retries.
+                if (['IsaacT is cool', '1234554321567890098765'].includes(text.trim())) {
+                    addChatMessage('Start the admin challenge with /admin1.', 'system');
+                    return true;
+                }
+                return false;
+            }
+            if (!gameActive || myAppearance.name !== 'IsaacT' ||
+                (adminStage === 1 ? text !== 'IsaacT is cool' : text !== '1234554321567890098765')) {
+                adminStage = 0;
+                addChatMessage('Incorrect answer. Admin challenge reset.', 'system');
+            } else if (adminStage === 1) {
+                adminStage = 2;
+                addChatMessage('drowssap', 'system');
+            } else {
+                adminStage = 0;
+                adminUnlocked = true;
+                myHealth = 100;
+                clearFallRecovery();
+                updateHud();
+                updateAdminStatus();
+                addChatMessage('Admin controls unlocked! Double-tap Space to toggle flight; hold Space to rise and Shift to descend. One-hit mob kills and infinite health are active until you leave this world.', 'system');
+            }
+            return true;
+        }
         let myHealth = 100;
         let oppHealth = 100;
         let gameActive = false;
@@ -2642,6 +2708,8 @@ export function initNeonBruiser(): Cleanup {
                         }, 2000);
                     }
                     isLocked = false;
+                    adminDescendKeys.clear();
+                    lastAdminSpace = -Infinity;
                     elCrosshair.style.display = 'none';
                     moveForces.forward = false;
                     moveForces.backward = false;
@@ -5518,7 +5586,7 @@ export function initNeonBruiser(): Cleanup {
             for (let i = cactusPoisons.length - 1; i >= 0; i--) {
                 const poison = cactusPoisons[i];
                 const ticks = advanceCactusPoison(poison, delta);
-                if (ticks && myHealth > 0) {
+                if (ticks && myHealth > 0 && !adminUnlocked) {
                     myHealth = Math.max(0, myHealth - ticks);
                     updateHud();
                     sendNetworkMessage({ type: 'health-sync', health: myHealth });
@@ -7658,6 +7726,11 @@ export function initNeonBruiser(): Cleanup {
                 return;
             }
 
+            if (mapOpen || document.getElementById('pause-menu')?.style.display === 'flex' || document.getElementById('in-game-settings-screen')?.style.display === 'flex') {
+                if (mapOpen && event.code === 'KeyN') toggleMapOverlay();
+                return;
+            }
+
             if (inventoryOpen) {
                 if (event.code === 'KeyE') {
                     event.preventDefault();
@@ -7714,7 +7787,23 @@ export function initNeonBruiser(): Cleanup {
                 case 'ArrowRight':
                     moveForces.right = true;
                     break;
+                case 'ShiftLeft':
+                case 'ShiftRight':
+                    adminDescendKeys.add(event.code);
+                    break;
                 case 'Space':
+                    if (adminUnlocked && gameActive && myHealth > 0 && !mapOpen && !event.repeat) {
+                        const now = performance.now();
+                        if (now - lastAdminSpace <= 300) {
+                            adminFlying = !adminFlying;
+                            lastAdminSpace = -Infinity;
+                            velocity.set(0, 0, 0);
+                            knockbackVel.set(0, 0, 0);
+                            highestYSinceGrounded = camera.position.y;
+                            updateAdminStatus();
+                        } else lastAdminSpace = now;
+                    }
+                    if (adminFlying) { moveForces.jump = true; break; }
                     if (ridingBoat) {
                         ridingBoat = false;
                         camera.position.y += 1.0;
@@ -7802,6 +7891,8 @@ export function initNeonBruiser(): Cleanup {
         }
 
         function onKeyUp(event) {
+            adminDescendKeys.delete(event.code);
+            if (event.code === 'Space') moveForces.jump = false;
             // Ignore game keys if typing in an input/textarea field
             if (document.activeElement && (document.activeElement.tagName === 'INPUT' || document.activeElement.tagName === 'TEXTAREA')) {
                 return;
@@ -8078,6 +8169,9 @@ export function initNeonBruiser(): Cleanup {
                 elChatInput.value = '';
                 
                 // Clear active movement forces so player doesn't slide
+                moveForces.jump = false;
+                adminDescendKeys.clear();
+                lastAdminSpace = -Infinity;
                 moveForces.forward = false;
                 moveForces.backward = false;
                 moveForces.left = false;
@@ -8096,7 +8190,13 @@ export function initNeonBruiser(): Cleanup {
 
         function sendChatMessage() {
             const elChatInput = document.getElementById('chat-input');
-            const text = elChatInput.value.trim();
+            const rawText = elChatInput.value;
+            if (handleAdminChat(rawText)) {
+                elChatInput.value = '';
+                if (chatOpen) toggleChat();
+                return;
+            }
+            const text = rawText.trim();
             if (text.length > 0) {
                 const parts = text.split(/\s+/);
                 const command = parts[0].toLowerCase();
@@ -9314,6 +9414,8 @@ export function initNeonBruiser(): Cleanup {
 
         // 2D XZ Plane Horizontal hit check fixing close-combat angles
         function checkHit(range, damage, knockbackPower) {
+            const normalDamage = damage;
+            damage = adminUnlocked ? ADMIN_MOB_DAMAGE : damage;
             let opponentHit = false;
             const myX = camera.position.x;
             const myZ = camera.position.z;
@@ -9371,12 +9473,12 @@ export function initNeonBruiser(): Cleanup {
 
                         sendNetworkMessage({
                             type: 'hit',
-                            damage: damage,
+                            damage: normalDamage,
                             knockbackX: kDir.x,
                             knockbackZ: kDir.y
                         });
 
-                        oppHealth = Math.max(0, oppHealth - damage);
+                        oppHealth = Math.max(0, oppHealth - normalDamage);
                         updateHud();
 
                         if (oppHealth <= 0) {
@@ -9392,7 +9494,7 @@ export function initNeonBruiser(): Cleanup {
                     for (let i = zombies.length - 1; i >= 0; i--) {
                         const z = zombies[i];
                         if (z.isDead) continue;
-                        if ((z.type === 'crawling_tree' || z.type === 'mimic_mushroom') && z.wakeUpTime && (Date.now() + timeOffset) < z.wakeUpTime) {
+                        if (!adminUnlocked && (z.type === 'crawling_tree' || z.type === 'mimic_mushroom') && z.wakeUpTime && (Date.now() + timeOffset) < z.wakeUpTime) {
                             continue;
                         }
                         const zx = z.mesh.position.x;
@@ -9435,7 +9537,7 @@ export function initNeonBruiser(): Cleanup {
                                 z.kx = kDir.x;
                                 z.kz = kDir.y;
                                 if (z.health <= 0) {
-                                    if (z.type === 'crawling_tree' || z.type === 'mimic_mushroom') {
+                                    if ((z.type === 'crawling_tree' || z.type === 'mimic_mushroom') && finalDamage < ADMIN_MOB_DAMAGE / 3) {
                                         handleMimicSettle(z);
                                     } else {
                                         z.isDead = true;
@@ -9450,7 +9552,7 @@ export function initNeonBruiser(): Cleanup {
                     }
                 } else {
                     for (let [id, mesh] of clientZombies) {
-                        if ((mesh.zombieType === 'crawling_tree' || mesh.zombieType === 'mimic_mushroom') && mesh.crawlingTreeState === 'settled') {
+                        if (!adminUnlocked && (mesh.zombieType === 'crawling_tree' || mesh.zombieType === 'mimic_mushroom') && mesh.crawlingTreeState === 'settled') {
                             continue;
                         }
                         const zx = mesh.position.x;
@@ -9778,21 +9880,8 @@ export function initNeonBruiser(): Cleanup {
 
         // Apply Damage Locally
         function takeDamage(damage, kx, kz, reason = "Killed by Opponent!") {
-            if (myHealth <= 0) return;
+            if (adminUnlocked || myHealth <= 0) return;
             if (damage > 0) cancelBenchCraft();
-
-            const isIsaacT = (myAppearance.name || '').toLowerCase().includes('isaact');
-            const nonMobReasons = [
-                "Killed by Opponent!",
-                "Fell from a high place",
-                "Dissolved in Quantum Pool!",
-                "Starved to death!",
-                "Killed by Explosion!",
-                "Devoured by Crystal Leviathan!"
-            ];
-            if (isIsaacT && !nonMobReasons.includes(reason)) {
-                damage = 0;
-            }
 
             let reduction = 0;
             const slots = ['helmet', 'chestplate', 'leggings', 'gauntlets', 'boots'];
@@ -9848,6 +9937,7 @@ export function initNeonBruiser(): Cleanup {
 
         // Trash Can Hazard Check
         function checkTrashCans() {
+            if (adminUnlocked) return;
             if (!gameActive || myHealth <= 0) return;
 
             const px = camera.position.x;
@@ -10020,6 +10110,7 @@ export function initNeonBruiser(): Cleanup {
 
 
         function declareLoser(reason) {
+            if (adminUnlocked) return;
             clearFallRecovery();
             dropInventory();
             AudioSynth.playLose();
@@ -10214,6 +10305,7 @@ export function initNeonBruiser(): Cleanup {
          }
  
          function loadWorld(saveId) {
+            resetAdmin();
              const saves = getSavedWorlds();
              const save = saves.find(s => s.id === saveId);
              if (!save) return;
@@ -11012,6 +11104,7 @@ export function initNeonBruiser(): Cleanup {
         }
 
         function resetGameScene() {
+            resetAdmin();
             timeOffset = 30000 - (Date.now() % (CYCLE_DURATION * 1000));
             respawnPoint = null;
             myHealth = 100;
@@ -11851,7 +11944,7 @@ export function initNeonBruiser(): Cleanup {
                     if (isHost) {
                         const z = zombies.find(x => x.id === msg.id);
                         if (z && !z.isDead) {
-                            if ((z.type === 'crawling_tree' || z.type === 'mimic_mushroom') && z.wakeUpTime && (Date.now() + timeOffset) < z.wakeUpTime) {
+                            if (msg.damage < ADMIN_MOB_DAMAGE / 3 && (z.type === 'crawling_tree' || z.type === 'mimic_mushroom') && z.wakeUpTime && (Date.now() + timeOffset) < z.wakeUpTime) {
                                 break;
                             }
                             let finalDamage = msg.damage;
@@ -11878,7 +11971,7 @@ export function initNeonBruiser(): Cleanup {
                             z.kz = msg.kz;
                             flashZombieRed(z.mesh);
                             if (z.health <= 0) {
-                                if (z.type === 'crawling_tree' || z.type === 'mimic_mushroom') {
+                                if ((z.type === 'crawling_tree' || z.type === 'mimic_mushroom') && finalDamage < ADMIN_MOB_DAMAGE / 3) {
                                     handleMimicSettle(z);
                                 } else {
                                     z.isDead = true;
@@ -12012,6 +12105,7 @@ export function initNeonBruiser(): Cleanup {
 
         // Start Arena
         function startGame() {
+            if (!gameActive) resetAdmin();
             elLobby.style.display = 'none';
             elHud.style.display = 'flex';
             gameActive = true;
@@ -13368,6 +13462,7 @@ export function initNeonBruiser(): Cleanup {
         }
 
         function handleFallLanding(distance, damageEligible) {
+            if (adminUnlocked) return;
             if (shouldStartMountainTumble(distance, camera.position.x, camera.position.z,
                 damageEligible && physicsMode === 'normal' && currentGameMode === 'survival' && !playerInCave)) {
                 // Catch landings on narrow tower tops or shelves that normal collision
@@ -13423,6 +13518,27 @@ export function initNeonBruiser(): Cleanup {
 
         // Physics WASD movement updates
         function updatePlayerPhysics(delta) {
+            if (adminUnlocked && adminFlying) {
+                clearFallRecovery();
+                ladderGrip = null;
+                ridingBoat = false; activeBoat = null;
+                ridingHorse = false; activeHorse = null;
+                ridingCube = null; inTurret = false; inBush = false;
+                velocity.set(0, 0, 0);
+                knockbackVel.set(0, 0, 0);
+                const forward = new THREE.Vector3();
+                camera.getWorldDirection(forward);
+                forward.y = 0; forward.normalize();
+                const right = new THREE.Vector3().crossVectors(forward, camera.up).normalize();
+                const movement = forward.multiplyScalar(Number(moveForces.forward) - Number(moveForces.backward))
+                    .addScaledVector(right, Number(moveForces.right) - Number(moveForces.left));
+                if (movement.lengthSq() > 1) movement.normalize();
+                movement.y = Number(moveForces.jump) - Number(adminDescendKeys.size > 0);
+                camera.position.addScaledVector(movement, 12 * Math.min(delta, 0.1));
+                highestYSinceGrounded = camera.position.y;
+                isGrounded = false;
+                return;
+            }
             // Keep mountain collisions stable after a slow render or a resumed tab.
             if (recoveryTime === null && delta > 1 / 60 && (mountainTumble ||
                 (physicsMode === 'normal' && currentGameMode === 'survival' && !playerInCave &&
@@ -13526,7 +13642,7 @@ export function initNeonBruiser(): Cleanup {
 
             const predictedY = camera.position.y + Math.min(0, velocity.y) * delta - 21.56 * delta * delta;
             if (shouldStartMountainTumble(highestYSinceGrounded - predictedY, camera.position.x, camera.position.z,
-                !isGrounded && velocity.y < 0 && physicsMode === 'normal' && currentGameMode === 'survival' &&
+                !adminUnlocked && !isGrounded && velocity.y < 0 && physicsMode === 'normal' && currentGameMode === 'survival' &&
                 !playerInCave && !isPlayerInWater && !ladderGrip)) {
                 const forward = new THREE.Vector3();
                 camera.getWorldDirection(forward);
@@ -14115,6 +14231,7 @@ export function initNeonBruiser(): Cleanup {
             // 1. Local arrows
             for (let i = localArrows.length - 1; i >= 0; i--) {
                 const arrow = localArrows[i];
+                const mobDamage = adminUnlocked ? ADMIN_MOB_DAMAGE : 15;
                 arrow.pos.addScaledVector(arrow.vel, delta);
                 arrow.mesh.position.copy(arrow.pos);
                 
@@ -14131,7 +14248,7 @@ export function initNeonBruiser(): Cleanup {
 
                 const snakeHit = cactusSnakes.find(snake => !snake.dead && arrow.pos.distanceTo(snake.head.position) < 0.65);
                 if (snakeHit) {
-                    hurtCactusSnake(snakeHit, 15);
+                    hurtCactusSnake(snakeHit, mobDamage);
                     scene.remove(arrow.mesh);
                     localArrows.splice(i, 1);
                     continue;
@@ -14148,7 +14265,7 @@ export function initNeonBruiser(): Cleanup {
                     if (levDist < 12.0 || mouthDist < 12.0 || isGrabbed) {
                         AudioSynth.playHit();
                         flashZombieRed(lev.mesh);
-                        hurtCrystalLeviathan(lev, 15, arrow.pos);
+                        hurtCrystalLeviathan(lev, mobDamage, arrow.pos);
                         scene.remove(arrow.mesh);
                         localArrows.splice(i, 1);
                         break;
@@ -14161,7 +14278,7 @@ export function initNeonBruiser(): Cleanup {
                     for (let j = zombies.length - 1; j >= 0; j--) {
                         const z = zombies[j];
                         if (z.isDead) continue;
-                        if ((z.type === 'crawling_tree' || z.type === 'mimic_mushroom') && z.wakeUpTime && (Date.now() + timeOffset) < z.wakeUpTime) {
+                        if (!adminUnlocked && (z.type === 'crawling_tree' || z.type === 'mimic_mushroom') && z.wakeUpTime && (Date.now() + timeOffset) < z.wakeUpTime) {
                             continue;
                         }
                         const zChestPos = z.mesh.position.clone().add(new THREE.Vector3(0, 1.0, 0));
@@ -14178,14 +14295,14 @@ export function initNeonBruiser(): Cleanup {
                                 rotX: 0.25
                              });
 
-                            z.health = Math.max(0, z.health - 15);
+                            z.health = Math.max(0, z.health - mobDamage);
                             if (z.type === 'mimic_mushroom') {
                                 makeMimicMushroomFlee(z, undefined, undefined, kVel.x, kVel.z);
                             }
                             z.kx = kVel.x * 12.0;
                             z.kz = kVel.z * 12.0;
                             if (z.health <= 0) {
-                                if (z.type === 'crawling_tree' || z.type === 'mimic_mushroom') {
+                                if ((z.type === 'crawling_tree' || z.type === 'mimic_mushroom') && mobDamage < ADMIN_MOB_DAMAGE / 3) {
                                     handleMimicSettle(z);
                                 } else {
                                     z.isDead = true;
@@ -14200,7 +14317,7 @@ export function initNeonBruiser(): Cleanup {
                     }
                 } else {
                     for (let [id, mesh] of clientZombies) {
-                        if ((mesh.zombieType === 'crawling_tree' || mesh.zombieType === 'mimic_mushroom') && mesh.crawlingTreeState === 'settled') {
+                        if (!adminUnlocked && (mesh.zombieType === 'crawling_tree' || mesh.zombieType === 'mimic_mushroom') && mesh.crawlingTreeState === 'settled') {
                             continue;
                         }
                         const zChestPos = mesh.position.clone().add(new THREE.Vector3(0, 1.0, 0));
@@ -14220,7 +14337,7 @@ export function initNeonBruiser(): Cleanup {
                             sendNetworkMessage({
                                 type: 'damage-zombie',
                                 id: id,
-                                damage: 15,
+                                damage: mobDamage,
                                 kx: kVel.x * 12.0,
                                 kz: kVel.z * 12.0
                             });
@@ -14246,7 +14363,7 @@ export function initNeonBruiser(): Cleanup {
                         flashVillagerRed(v.mesh);
                         const kVel = arrow.vel.clone().normalize();
                         
-                        v.health = Math.max(0, v.health - 15);
+                        v.health = Math.max(0, v.health - mobDamage);
                         v.kx = kVel.x * 12.0;
                         v.kz = kVel.z * 12.0;
                         if (v.health <= 0) {
@@ -14261,7 +14378,7 @@ export function initNeonBruiser(): Cleanup {
                         sendNetworkMessage({
                             type: 'damage-villager',
                             id: v.id,
-                            damage: 15,
+                            damage: mobDamage,
                             kx: kVel.x * 12.0,
                             kz: kVel.z * 12.0
                         });
@@ -14287,7 +14404,7 @@ export function initNeonBruiser(): Cleanup {
                         flashAnimalRed(a.mesh);
                         const kVel = arrow.vel.clone().normalize();
                         
-                        a.health = Math.max(0, a.health - 15);
+                        a.health = Math.max(0, a.health - mobDamage);
                         a.kx = kVel.x * 12.0;
                         a.kz = kVel.z * 12.0;
                         if (a.health <= 0) {
@@ -14300,7 +14417,7 @@ export function initNeonBruiser(): Cleanup {
                             sendNetworkMessage({
                                 type: 'damage-animal',
                                 id: a.id,
-                                damage: 15,
+                                damage: mobDamage,
                                 kx: kVel.x * 12.0,
                                 kz: kVel.z * 12.0
                             });
@@ -14323,7 +14440,7 @@ export function initNeonBruiser(): Cleanup {
                             beeHit = true;
                             AudioSynth.playHit();
                             flashBeeRed(b.mesh);
-                            b.hp = Math.max(0, b.hp - 15);
+                            b.hp = Math.max(0, b.hp - mobDamage);
                             
                             beesAngryAt = 'host';
                             beesAngerStartTime = Date.now();
@@ -14348,7 +14465,7 @@ export function initNeonBruiser(): Cleanup {
                             sendNetworkMessage({
                                 type: 'damage-bee',
                                 id: id,
-                                damage: 15
+                                damage: mobDamage
                             });
                             
                             scene.remove(arrow.mesh);
@@ -15007,6 +15124,9 @@ export function initNeonBruiser(): Cleanup {
                 turretOccupant = 'local';
                 turretEnterTime = Date.now();
                 
+                moveForces.jump = false;
+                adminDescendKeys.clear();
+                lastAdminSpace = -Infinity;
                 moveForces.forward = false;
                 moveForces.backward = false;
                 moveForces.left = false;
@@ -15063,6 +15183,9 @@ export function initNeonBruiser(): Cleanup {
                 ridingCube = closestCube;
                 closestCube.rider = 'local';
                 
+                moveForces.jump = false;
+                adminDescendKeys.clear();
+                lastAdminSpace = -Infinity;
                 moveForces.forward = false;
                 moveForces.backward = false;
                 moveForces.left = false;
@@ -15478,6 +15601,9 @@ export function initNeonBruiser(): Cleanup {
                 localPlayerInvisible = true;
                 
                 velocity.set(0, 0, 0);
+                moveForces.jump = false;
+                adminDescendKeys.clear();
+                lastAdminSpace = -Infinity;
                 moveForces.forward = false;
                 moveForces.backward = false;
                 moveForces.left = false;
@@ -15510,6 +15636,9 @@ export function initNeonBruiser(): Cleanup {
             if (inventoryOpen) {
                 overlay.style.display = 'flex';
                 exitPointerLock();
+                moveForces.jump = false;
+                adminDescendKeys.clear();
+                lastAdminSpace = -Infinity;
                 moveForces.forward = false;
                 moveForces.backward = false;
                 moveForces.left = false;
@@ -25138,7 +25267,7 @@ export function initNeonBruiser(): Cleanup {
             
             if (myBurnTime > 0 && myHealth > 0) {
                 myBurnTime -= delta;
-                myHealth = Math.max(0, myHealth - 2.0 * delta);
+                myHealth = adminUnlocked ? 100 : Math.max(0, myHealth - 2.0 * delta);
                 updateHud();
                 
                 if (elFireVignette) {
@@ -27162,6 +27291,7 @@ export function initNeonBruiser(): Cleanup {
         if (chestUIOpen) closeChestUI(false);
         saveWorld(false);
         gameActive = false;
+        resetAdmin();
         clearFallRecovery();
         exitPointerLock();
         
@@ -27198,6 +27328,15 @@ export function initNeonBruiser(): Cleanup {
     if (typeof window !== 'undefined') {
         const anyWindow = window as any;
         anyWindow.__gameTestAPI = {
+            get adminUnlocked() { return adminUnlocked; },
+            get adminFlying() { return adminFlying; },
+            onKeyDown, onKeyUp, updatePlayerBurning, checkTrashCans, declareLoser,
+            updateProjectiles,
+            get cactusPoisons() { return cactusPoisons; },
+            get trashCans() { return trashCans; },
+            set myBurnTime(v) { myBurnTime = v; },
+            get localArrows() { return localArrows; },
+            get quantumCubes() { return quantumCubes; },
             // Getters/setters for internal state
             get myAppearance() { return myAppearance; },
             get myHealth() { return myHealth; },
@@ -27266,7 +27405,7 @@ export function initNeonBruiser(): Cleanup {
             get highestYSinceGrounded() { return highestYSinceGrounded; },
             set highestYSinceGrounded(v) { highestYSinceGrounded = v; },
             respawnPlayer,
-            startNewWorld,
+            startNewWorld, startGame,
             autoSaveAndExit,
             sendChatMessage,
             countItem,
