@@ -1,6 +1,8 @@
 // @ts-nocheck
 import { updatePushableRagdoll, REMAINS_LIFETIME, captureRemainsPose, applyRemainsPose } from './pushableRagdoll';
 import { animateZombieRagdoll } from './zombieRagdoll';
+import { prepareGuardRagdoll } from './guardRagdoll';
+import { strongholdRemainsFloor } from './strongholdFloor';
 import * as ThreeLib from 'three';
 import { fallOutcome, recoveryPose } from './fallRecovery';
 import { createMountainTumble, shouldStartMountainTumble, stepMountainTumble, TUMBLE_RADIUS } from './mountainTumble';
@@ -11526,6 +11528,11 @@ export function initNeonBruiser(): Cleanup {
                         
                         mesh.isDead = zd.isDead;
                         if (zd.isDead && zd.remains) {
+                            if (mesh.zombieType === 'stronghold_guard') prepareGuardRagdoll(mesh);
+                            if (zd.remains.pose) {
+                                applyRemainsPose(mesh, zd.remains.pose);
+                                return;
+                            }
                             mesh.rotation.fromArray(zd.remains.rotation);
                             mesh.scale.setScalar(zd.remains.scale);
                             if (mesh.zombieType === 'skeleton' && mesh.children[2]?.children[0]) mesh.children[2].children[0].visible = false;
@@ -22644,7 +22651,11 @@ export function initNeonBruiser(): Cleanup {
                 pushers.push({ x: opponentGroup.position.x, y: opponentGroup.position.y, z: opponentGroup.position.z });
             }
             updatePushableRagdoll(mob.mesh, mob.type || 'zombie', mob.deathTime, delta,
-                (x, z) => getTerrainHeight(x, z, mob.inCave, false, mob.mesh.position.y), pushers, mob.boneSeed ?? 0.7);
+                (x, z, y = mob.mesh.position.y) => {
+                    const terrain = getTerrainHeight(x, z, mob.inCave, false, y);
+                    return mob.type === 'stronghold_guard' && !isDimensionCave(mob.inCave)
+                        ? strongholdRemainsFloor(x, z, y, strongholdBaseY, terrain) : terrain;
+                }, pushers, mob.boneSeed ?? 0.7);
             mob.x = mob.mesh.position.x;
             mob.y = mob.mesh.position.y;
             mob.z = mob.mesh.position.z;
@@ -23077,6 +23088,7 @@ export function initNeonBruiser(): Cleanup {
                     boneSeed: z.boneSeed,
                     remains: z.isDead && z.mesh.userData.pushableRagdoll ? {
                         rotation: z.mesh.rotation.toArray(), scale: z.mesh.scale.x,
+                        pose: z.type === 'stronghold_guard' ? captureRemainsPose(z.mesh) : undefined,
                         parts: z.mesh.children.map(p => ({ position: p.position.toArray(), rotation: p.rotation.toArray(), scale: p.scale.toArray() }))
                     } : undefined,
                     type: z.type || 'zombie',

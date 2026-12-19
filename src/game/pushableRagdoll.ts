@@ -1,10 +1,11 @@
 import * as THREE from 'three';
 import { animateZombieRagdoll } from './zombieRagdoll';
 import { animateSkeletonBones } from './skeletonBones';
+import { updateGuardRagdoll } from './guardRagdoll';
 
 export const REMAINS_LIFETIME = 30;
 export type RagdollPusher = { x: number; y: number; z: number };
-type Ground = (x: number, z: number) => number;
+type Ground = (x: number, z: number, y?: number) => number;
 type Motion = { velocity: THREE.Vector3; spin: THREE.Vector3; tilt: THREE.Vector3 };
 const motion = (): Motion => ({ velocity: new THREE.Vector3(), spin: new THREE.Vector3(), tilt: new THREE.Vector3() });
 
@@ -84,6 +85,10 @@ function integrate(object: THREE.Object3D, state: Motion, dt: number, ground: Gr
 
 /** Reuses each mob's actual model. No living state or loot is changed here. */
 export function updatePushableRagdoll(mesh: THREE.Group, type: string, time: number, delta: number, ground: Ground, pushers: RagdollPusher[], seed = 0) {
+    if (type === 'stronghold_guard') {
+        updateGuardRagdoll(mesh, time, delta, ground, pushers);
+        return;
+    }
     let state = mesh.userData.pushableRagdoll;
     if (!state) {
         state = mesh.userData.pushableRagdoll = {

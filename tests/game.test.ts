@@ -603,6 +603,57 @@ describe('Survivalism Game Tests', () => {
     expect(lev.mesh.parent).toBeNull(); expect(api.crystalLeviathans).not.toContain(lev);
   });
 
+  it.each([0, 4, 8])('guard joints, dropped equipment and cleanup settle on stronghold floor +%s', (height) => {
+    api.startNewWorld(); api.gameActive = true; api.isHost = true;
+    api.zombies.splice(0); api.camera.position.set(550, 30, 950);
+    const floor = api.getTerrainHeight(520, 930) + height;
+    const mesh = api.createStrongholdGuardMesh(); mesh.position.set(520, floor, 930);
+    // Exercise sword selection as well as the normal spear selection.
+    mesh.userData.spearGroup.visible = height !== 4;
+    mesh.userData.swordGroup.visible = height === 4;
+    const mob = { id: 'floor-guard', type: 'stronghold_guard', mesh, health: 1, isDead: false, deathTime: 0, ry: 0, levelY: floor };
+    api.zombies.push(mob); api.scene.add(mesh);
+    api.handleNetworkMessage(JSON.stringify({ type: 'damage-zombie', id: mob.id, damage: 100, kx: 0, kz: 0 }));
+    expect(mob.isDead).toBe(true);
+    for (let i = 0; i < 300; i++) api.updateZombies(1 / 60);
+    const state = mesh.userData.guardRagdoll;
+    expect(state).toBeDefined();
+    expect(mesh.children.filter((p: any) => p.name === 'guard-lower-limb')).toHaveLength(4);
+    const body = mesh.children.slice(0, 6);
+    const bounds = (objects: any[]) => {
+      const box = new THREE.Box3();
+      mesh.updateWorldMatrix(true, true);
+      objects.forEach(o => box.union(new THREE.Box3().setFromObject(o)));
+      return box;
+    };
+    const b = bounds(body);
+    expect(b.min.y).toBeGreaterThanOrEqual(floor - 0.015);
+    expect(b.min.y).toBeLessThan(floor + 0.1);
+    expect(b.max.y).toBeLessThan(floor + 0.9);
+    for (const name of ['shield', height === 4 ? 'swordGroup' : 'spearGroup']) {
+      const equipment = mesh.userData[name];
+      expect(equipment.parent).toBe(mesh);
+      const e = bounds([equipment]);
+      expect(e.min.y).toBeGreaterThanOrEqual(floor - 0.015);
+      expect(e.min.y).toBeLessThan(floor + 0.1);
+      expect(e.max.y).toBeLessThan(floor + 0.65);
+    }
+    for (const link of state.links.filter((l: any) => !l.minimum)) {
+      expect(Math.abs(state.points[link.a].p.distanceTo(state.points[link.b].p) - link.length)).toBeLessThan(0.06);
+    }
+    const settled = state.points.map((p: any) => p.p.clone());
+    for (let i = 0; i < 60; i++) api.updateZombies(1 / 60);
+    expect(Math.max(...state.points.map((p: any, i: number) => p.p.distanceTo(settled[i])))).toBeLessThan(0.08);
+    const rootBefore = mesh.position.clone();
+    api.camera.position.set(mesh.position.x - 0.3, floor - 4 + 1.6, mesh.position.z);
+    for (let i = 0; i < 30; i++) api.updateZombies(1 / 60);
+    expect(mesh.position.distanceTo(rootBefore)).toBeLessThan(0.08);
+    mob.deathTime = 29.99;
+    api.updateZombies(0.02);
+    expect(mesh.parent).toBeNull(); expect(api.zombies).not.toContain(mob);
+    expect(mesh.userData.shield.parent).toBe(mesh);
+  });
+
   it('replicates hostile and bee body transforms, including guest contact and removal', () => {
     api.startNewWorld(); api.gameActive = true; api.isHost = true;
     api.zombies.splice(0); api.bees.splice(0);
@@ -610,7 +661,8 @@ describe('Survivalism Game Tests', () => {
     const mob = { id: 'sync-guard', type: 'stronghold_guard', mesh, isDead: true, health: 0, ry: 0 };
     api.zombies.push(mob);
     for (let i = 0; i < 120; i++) api.updateZombies(1 / 60);
-    const center = new THREE.Box3().setFromObject(mesh).getCenter(new THREE.Vector3());
+    const bodyBounds = new THREE.Box3().setFromPoints(mesh.userData.guardRagdoll.points.slice(0, 13).map((p: any) => p.p));
+    const center = bodyBounds.getCenter(new THREE.Vector3());
     const guest = new THREE.Group(); guest.position.set(center.x - 0.2, api.getTerrainHeight(center.x, center.z), center.z);
     api.opponentGroup = guest; api.isConnected = true;
     api.camera.position.set(100, 20, 100);
@@ -626,7 +678,9 @@ describe('Survivalism Game Tests', () => {
     const remote = api.clientZombies.get(mob.id);
     expect(remote.position.toArray()).toEqual(mesh.position.toArray());
     expect(remote.rotation.toArray()).toEqual(mesh.rotation.toArray());
-    expect(remote.children.map((p: any) => p.rotation.toArray())).toEqual(mesh.children.map((p: any) => p.rotation.toArray()));
+    expect(captureRemainsPose(remote)).toEqual(captureRemainsPose(mesh));
+    expect(remote.userData.shield.parent).toBe(remote);
+    expect(remote.userData.spearGroup.parent).toBe(remote);
     api.handleNetworkMessage(JSON.stringify({ type: 'zombies-clear' }));
     expect(api.clientZombies.get(mob.id)).toBe(remote);
     api.handleNetworkMessage(JSON.stringify({ type: 'zombies-sync', zombies: [] }));
