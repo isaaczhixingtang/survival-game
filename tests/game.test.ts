@@ -1298,6 +1298,88 @@ describe('Survivalism Game Tests', () => {
   // ----------------------------------------------------
   // Feature Group 4: Inventory & Crafting System
   // ----------------------------------------------------
+  describe('Gold progression and metal blocks', () => {
+    function clearItems() {
+      api.inventoryItems.fill(null); api.inventoryCounts.fill(0);
+      api.hotbarItems.fill(null); api.hotbarCounts.fill(0);
+    }
+    it.each([
+      ['iron_block', 'iron_ingot'], ['gold_ingot', 'gold_nugget'], ['gold_block', 'gold_ingot']
+    ])('requires nine ingredients and a table for %s, then consumes once', (output, input) => {
+      api.startNewWorld(); clearItems();
+      api.inventoryItems[0] = input; api.inventoryCounts[0] = 9;
+      api.craftItem(output); expect(api.countItem(output)).toBe(0);
+      const bench = api.spawnPlacedObject('crafting_bench', new THREE.Vector3(0, 0, 0));
+      api.craftingBenchContext = bench; api.toggleInventoryOverlay();
+      api.inventoryCounts[0] = 8; api.craftItem(output);
+      expect(api.benchCraft).toBeNull(); expect(api.countItem(input)).toBe(8);
+      api.inventoryCounts[0] = 9; api.craftItem(output);
+      expect(api.benchCraft.pieces).toHaveLength(9);
+      expect(api.countItem(input)).toBe(9);
+      for (let i = 0; i < 122; i++) api.updateBenchCraft(0.1);
+      expect(api.countItem(input)).toBe(0); expect(api.countItem(output)).toBe(1);
+      api.updateBenchCraft(1); expect(api.countItem(output)).toBe(1);
+    });
+    it.each([['gold_lump', 'raw_gold', 5], ['raw_gold', 'gold_ingot', 1]])('smelts two %s sequentially with correct quantities and fuel pause/resume', (input, output, count) => {
+      api.startNewWorld(); clearItems();
+      for (const [i, type, amount] of [[0, input, 2], [1, 'coal', 1], [2, 'torch', 1]] as const) {
+        api.inventoryItems[i] = type; api.inventoryCounts[i] = amount;
+      }
+      const furnace = api.spawnPlacedObject('furnace', new THREE.Vector3());
+      api.openFurnaceUI(furnace);
+      (document.getElementById('furnace-quantity') as HTMLInputElement).value = '2';
+      api.beginFurnace(input);
+      for (let i = 0; i < 231; i++) api.updateFurnaces(0.1);
+      expect(furnace.furnaceState.inputItem.count).toBe(1);
+      expect(furnace.furnaceState.outputs).toEqual([{type: output, count}]);
+      expect(api.furnaceInteraction).toBeNull();
+      api.inventoryItems[1] = 'coal'; api.inventoryCounts[1] = 1;
+      api.openFurnaceUI(furnace); api.resumeFurnace();
+      for (let i = 0; i < 160; i++) api.updateFurnaces(0.1);
+      expect(furnace.furnaceState.inputItem).toBeNull();
+      expect(api.countItem(output)).toBe(2 * count);
+    });
+    it.each(['moon', 'bouncy'])('keeps metal block meshes aligned when falling in %s physics', mode => {
+      api.startNewWorld(); api.physicsMode = mode;
+      for (const [i, type] of ['iron_block','gold_block'].entries()) {
+        const x = 30 + i * 3, z = 30, y = api.getTerrainHeight(x,z);
+        const obj = api.spawnPlacedObject(type, new THREE.Vector3(x,y+5,z));
+        api.updateFloatingBlocks(0.1);
+        expect(obj.falling).toBe(true);
+        expect(obj.mesh.position.y).toBeCloseTo(obj.pos.y + 0.45);
+        for (let j=0;j<60;j++) api.updateFloatingBlocks(0.1);
+        expect(obj.pos.y).toBeCloseTo(y);
+        expect(obj.mesh.position.y).toBeCloseTo(y + 0.45);
+      }
+    });
+    it('places silver/yellow blocks from the hotbar, saves, reloads, and recovers one block each', () => {
+      api.startNewWorld(); clearItems();
+      const id = api.getSavedWorlds()[0].id;
+      api.inventoryItems[0] = 'gold_nugget'; api.inventoryCounts[0] = 7;
+      for (const [i, type] of ['iron_block', 'gold_block'].entries()) {
+        const x = 30 + i * 3, z = 30, y = api.getTerrainHeight(x,z);
+        api.camera.position.set(x, y + 2.5, z + 2);
+        api.camera.lookAt(x,y,z); api.camera.updateMatrixWorld(true);
+        api.hotbarItems[0] = type; api.hotbarCounts[0] = 1;
+        expect(api.tryPlaceBlock()).toBe(true);
+        expect(api.hotbarCounts[0]).toBe(0);
+      }
+      api.saveWorld(false); api.loadWorld(id);
+      expect(api.countItem('gold_nugget')).toBe(7);
+      for (const [type, color] of [['iron_block',0xd4dce6], ['gold_block',0xffcf22]]) {
+        const obj = api.placedObjects.find((o: any) => o.type === type);
+        expect(obj.mesh.material.color.getHex()).toBe(color);
+        const drops = api.droppedFoods.length;
+        api.minePlacedObject(obj);
+        expect(api.placedObjects.includes(obj)).toBe(false);
+        expect(api.droppedFoods).toHaveLength(drops + 1);
+        expect(api.droppedFoods.at(-1).type).toBe(type);
+      }
+      api.saveWorld(false); api.loadWorld(id);
+      expect(api.placedObjects.some((o: any) => ['iron_block','gold_block'].includes(o.type))).toBe(false);
+    });
+  });
+
   describe('Inventory & Crafting Mechanics', () => {
     it('should count items in inventory correctly', () => {
       api.startNewWorld();

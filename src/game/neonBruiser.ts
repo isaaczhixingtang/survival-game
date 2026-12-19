@@ -10,6 +10,7 @@ import { createMountainTumble, shouldStartMountainTumble, stepMountainTumble, TU
 import { advanceCactusAttack, advanceCactusPoison } from './cactusSnake';
 import { animateSkeletonBones } from './skeletonBones';
 import { ladderClimbInput, shouldReleaseLadder } from './ladderClimbing';
+import { rollRockyGold, METAL_RECIPES, goldSmeltRecipe } from './goldProgression';
 import { benchCraftLayout } from './benchCraftLayout';
 import { advanceWalkSwing, walkSwingOffset } from './walkSwing';
 
@@ -8079,7 +8080,7 @@ export function initNeonBruiser(): Cleanup {
                             }
                         }
                         return;
-                    } else if (item && ['log', 'planks', 'crafting_bench', 'stone', 'smooth_stone', 'stone_cutter', 'boat', 'stone_stairs', 'stone_slab', 'wooden_stairs', 'door', 'ladder', 'wool', 'bed', 'furnace', 'chest', 'sand', 'tnt', 'unlit_campfire'].includes(item)) {
+                    } else if (item && ['log', 'planks', 'crafting_bench', 'stone', 'iron_block', 'gold_block', 'smooth_stone', 'stone_cutter', 'boat', 'stone_stairs', 'stone_slab', 'wooden_stairs', 'door', 'ladder', 'wool', 'bed', 'furnace', 'chest', 'sand', 'tnt', 'unlit_campfire'].includes(item)) {
                         const placed = tryPlaceBlock();
                         if (placed) return;
                         triggerWeaponSwing(item);
@@ -10877,7 +10878,7 @@ export function initNeonBruiser(): Cleanup {
 
                     if (obj.mesh) {
                         let offset = 0;
-                        if (obj.type === 'log' || obj.type === 'planks' || obj.type === 'stone' || obj.type === 'smooth_stone') {
+                        if (obj.type === 'log' || obj.type === 'planks' || obj.type === 'stone' || obj.type === 'iron_block' || obj.type === 'gold_block' || obj.type === 'smooth_stone') {
                             offset = 0.45;
                         } else if (obj.type === 'stone_slab') {
                             offset = 0.225;
@@ -16055,6 +16056,7 @@ export function initNeonBruiser(): Cleanup {
             cooked_mutton: '🍖',
             cooked_chicken: '🍗',
             iron_ingot: '🪙',
+            gold_nugget: '🟡', raw_gold: '🪨', gold_lump: '🪨', gold_ingot: '🟨', iron_block: '⬜', gold_block: '🟨',
             raw_iron: '🪨',
             coal: '🌑',
             leather: '💼',
@@ -16125,6 +16127,7 @@ export function initNeonBruiser(): Cleanup {
             wool: 'Wool',
             bed: 'Bed',
             iron_ingot: 'Iron Ingot',
+            gold_nugget: 'Gold Nugget', raw_gold: 'Raw Gold', gold_lump: 'Gold Lump', gold_ingot: 'Gold Ingot', iron_block: 'Iron Block', gold_block: 'Gold Block',
             bricks: 'Bricks',
             shield: 'Shield',
             elementium_ore: 'Elementium Ore',
@@ -16859,6 +16862,29 @@ export function initNeonBruiser(): Cleanup {
                 ctx.lineTo(18, 38);
                 ctx.closePath();
                 ctx.fill();
+            }
+            else if (type === 'iron_block' || type === 'gold_block') {
+                const gold = type === 'gold_block';
+                ctx.fillStyle = gold ? '#f8ca25' : '#cbd3dc';
+                ctx.fillRect(12, 16, 36, 34);
+                ctx.fillStyle = gold ? '#fff19a' : '#f5f8ff';
+                ctx.beginPath(); ctx.moveTo(12,16); ctx.lineTo(24,8); ctx.lineTo(56,8); ctx.lineTo(48,16); ctx.fill();
+                ctx.fillStyle = gold ? '#ba8508' : '#8793a1';
+                ctx.beginPath(); ctx.moveTo(48,16); ctx.lineTo(56,8); ctx.lineTo(56,40); ctx.lineTo(48,50); ctx.fill();
+                ctx.strokeStyle = gold ? '#ffe378' : '#eef4ff'; ctx.strokeRect(16,20,28,26);
+            }
+            else if (['gold_nugget', 'raw_gold', 'gold_lump', 'gold_ingot'].includes(type)) {
+                ctx.fillStyle = type === 'raw_gold' || type === 'gold_lump' ? '#79634d' : '#f8c928';
+                if (type === 'gold_ingot') {
+                    ctx.beginPath(); ctx.moveTo(12,38); ctx.lineTo(23,22); ctx.lineTo(46,22); ctx.lineTo(53,38); ctx.closePath(); ctx.fill();
+                    ctx.fillStyle = '#b57e08'; ctx.fillRect(12,38,41,7);
+                } else {
+                    const radius = type === 'gold_nugget' ? 9 : type === 'gold_lump' ? 21 : 15;
+                    ctx.beginPath(); ctx.arc(32,32,radius,0,Math.PI*2); ctx.fill();
+                    ctx.fillStyle = '#ffcf30';
+                    for (const [x,y] of [[26,26],[37,32],[29,39]]) { ctx.beginPath(); ctx.arc(x,y,type === 'gold_lump' ? 5 : 3,0,Math.PI*2); ctx.fill(); }
+                }
+                ctx.fillStyle = '#fff0a0'; ctx.fillRect(25,25,5,3);
             }
             else if (type === 'iron_ingot') {
                 ctx.fillStyle = '#f0f0f0';
@@ -17672,6 +17698,13 @@ export function initNeonBruiser(): Cleanup {
                 mesh.castShadow = true;
                 group.add(mesh);
             }
+            else if (['iron_block', 'gold_block', 'gold_ingot', 'gold_nugget', 'raw_gold', 'gold_lump'].includes(type)) {
+                const block = type.endsWith('_block');
+                const raw = type === 'raw_gold' || type === 'gold_lump';
+                const mat = new THREE.MeshStandardMaterial({ color: type === 'iron_block' ? 0xd4dce6 : raw ? 0x997b32 : 0xffcf22, metalness: raw ? 0.35 : 0.65, roughness: raw ? 0.8 : 0.3 });
+                const geo = block ? new THREE.BoxGeometry(0.18,0.18,0.18) : type === 'gold_ingot' ? new THREE.BoxGeometry(0.18,0.05,0.09) : new THREE.DodecahedronGeometry(type === 'gold_nugget' ? 0.045 : type === 'gold_lump' ? 0.13 : 0.08);
+                group.add(new THREE.Mesh(geo, mat));
+            }
             else if (type === 'iron_ingot') {
                 const ironMat = new THREE.MeshStandardMaterial({ color: 0xf0f0f0, metalness: 0.8, roughness: 0.2 });
                 const mesh = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.04, 0.06), ironMat);
@@ -18107,6 +18140,7 @@ export function initNeonBruiser(): Cleanup {
         }
 
         const RECIPES = [
+            ...METAL_RECIPES,
             {
                 id: 'torch',
                 name: 'Torch (x4)',
@@ -18416,6 +18450,10 @@ export function initNeonBruiser(): Cleanup {
                 return;
             }
             
+            if (recipe.requiresBench && !(inventoryOpen && craftingBenchContext && placedObjects.includes(craftingBenchContext))) {
+                addChatMessage('Use a crafting table for this recipe!', 'system');
+                return;
+            }
             if (inventoryOpen && craftingBenchContext) {
                 const bench = craftingBenchContext;
                 toggleInventoryOverlay();
@@ -18455,7 +18493,7 @@ export function initNeonBruiser(): Cleanup {
                 const isStick = piece.material === 'stick';
                 const mesh = new THREE.Mesh(
                     new THREE.BoxGeometry(isStick ? 0.025 : 0.12, 0.025, isStick ? 0.12 : 0.12),
-                    new THREE.MeshStandardMaterial({ color: isStick ? 0x75441f : 0xc79a60, roughness: 0.85 })
+                    new THREE.MeshStandardMaterial({ color: piece.material === 'iron' ? 0xd4dce6 : piece.material === 'gold' ? 0xffcf22 : isStick ? 0x75441f : 0xc79a60, roughness: 0.5 })
                 );
                 mesh.visible = false;
                 props.add(mesh);
@@ -19069,6 +19107,12 @@ export function initNeonBruiser(): Cleanup {
             } else if (type === 'crafting_bench') {
                 mesh = createCraftingBenchMesh();
                 mesh.position.copy(pos);
+            } else if (type === 'iron_block' || type === 'gold_block') {
+                const mat = new THREE.MeshStandardMaterial({ color: type === 'gold_block' ? 0xffcf22 : 0xd4dce6, metalness: 0.55, roughness: 0.3 });
+                mesh = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.9, 0.9), mat);
+                const edges = new THREE.LineSegments(new THREE.EdgesGeometry(mesh.geometry), new THREE.LineBasicMaterial({ color: type === 'gold_block' ? 0xb88508 : 0x8b99a9 }));
+                mesh.add(edges);
+                mesh.position.copy(pos); mesh.position.y += 0.45;
             } else if (type === 'stone') {
                 const mat = new THREE.MeshStandardMaterial({ color: 0x888888, roughness: 0.8 });
                 mesh = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.9, 0.9), mat);
@@ -19382,7 +19426,7 @@ export function initNeonBruiser(): Cleanup {
         function updatePlacementPreview() {
             if (!placementPreview) return;
             const item = hotbarItems[selectedHotbarIndex];
-            const placeableItems = ['log', 'planks', 'crafting_bench', 'stone', 'smooth_stone', 'stone_cutter', 'boat', 'stone_stairs', 'stone_slab', 'wooden_stairs', 'door', 'ladder', 'wool', 'bed', 'furnace', 'chest', 'coral', 'sand', 'tnt', 'unlit_campfire'];
+            const placeableItems = ['log', 'planks', 'crafting_bench', 'stone', 'iron_block', 'gold_block', 'smooth_stone', 'stone_cutter', 'boat', 'stone_stairs', 'stone_slab', 'wooden_stairs', 'door', 'ladder', 'wool', 'bed', 'furnace', 'chest', 'coral', 'sand', 'tnt', 'unlit_campfire'];
             if (!item || !placeableItems.includes(item)) {
                 placementPreview.visible = false;
                 return;
@@ -19423,7 +19467,7 @@ export function initNeonBruiser(): Cleanup {
 
         function tryPlaceBlock() {
             const item = hotbarItems[selectedHotbarIndex];
-            const placeableItems = ['log', 'planks', 'crafting_bench', 'stone', 'smooth_stone', 'stone_cutter', 'boat', 'stone_stairs', 'stone_slab', 'wooden_stairs', 'door', 'ladder', 'wool', 'bed', 'furnace', 'chest', 'coral', 'sand', 'tnt', 'unlit_campfire'];
+            const placeableItems = ['log', 'planks', 'crafting_bench', 'stone', 'iron_block', 'gold_block', 'smooth_stone', 'stone_cutter', 'boat', 'stone_stairs', 'stone_slab', 'wooden_stairs', 'door', 'ladder', 'wool', 'bed', 'furnace', 'chest', 'coral', 'sand', 'tnt', 'unlit_campfire'];
             if (!item || !placeableItems.includes(item)) return false;
             
             const placePos = getGroundIntersectPoint(6.0);
@@ -26035,12 +26079,13 @@ export function initNeonBruiser(): Cleanup {
         }
 
         function isSmeltable(type) {
-            return ['log', 'raw_iron', 'raw_copper', 'limestone', 'porkchop', 'beef', 'mutton', 'chicken', 'raw_fish'].includes(type);
+            return ['gold_lump', 'raw_gold', 'log', 'raw_iron', 'raw_copper', 'limestone', 'porkchop', 'beef', 'mutton', 'chicken', 'raw_fish'].includes(type);
         }
 
         function getSmeltTime(type) { return 15; }
 
         function getSmeltOutput(type) {
+            if (goldSmeltRecipe(type)) return goldSmeltRecipe(type).type;
             if (type === 'log') return 'charcoal';
             if (type === 'raw_iron') return 'iron_ingot';
             if (type === 'raw_copper') return 'copper_ingot';
@@ -26097,7 +26142,8 @@ export function initNeonBruiser(): Cleanup {
                                 if (output) {
                                     state.outputs = state.outputs || [];
                                     const stack = state.outputs.find(item => item.type === output);
-                                    if (stack) stack.count++; else state.outputs.push({ type: output, count: 1 });
+                                    const count = goldSmeltRecipe(input)?.count || 1;
+                                    if (stack) stack.count += count; else state.outputs.push({ type: output, count });
                                 }
                                 if (!state.inputItem) { interaction.collectAt = interaction.elapsed + 1.5; break; }
                             }
@@ -26434,6 +26480,11 @@ export function initNeonBruiser(): Cleanup {
                                 const scale = 2.0;
                                 spawnDroppedFood('stone', camera.position.clone().add(new THREE.Vector3(0, -1.0, 0)), scale);
                                 addChatMessage("Mined rocky ground!", "system");
+                                const gold = rollRockyGold();
+                                if (gold) {
+                                    spawnDroppedFood(gold.type, camera.position.clone().add(new THREE.Vector3(0.35, -1.0, 0)), scale);
+                                    addChatMessage(`You found ${ITEM_NAMES[gold.type]}!`, 'system');
+                                }
                                 if (Math.random() < 0.50) {
                                     spawnDroppedFood('raw_iron', camera.position.clone().add(new THREE.Vector3(0.2, -1.0, 0.2)), scale);
                                     spawnDroppedFood('coal', camera.position.clone().add(new THREE.Vector3(-0.2, -1.0, -0.2)), scale);
@@ -26966,7 +27017,7 @@ export function initNeonBruiser(): Cleanup {
             updateChestUI();
         }
 
-        const FURNACE_MATERIALS = ['log', 'raw_iron', 'raw_copper', 'limestone', 'porkchop', 'beef', 'mutton', 'chicken', 'raw_fish'];
+        const FURNACE_MATERIALS = ['gold_lump', 'raw_gold', 'log', 'raw_iron', 'raw_copper', 'limestone', 'porkchop', 'beef', 'mutton', 'chicken', 'raw_fish'];
         function furnaceAmount(id) {
             const value = Number(document.getElementById(id).value);
             return Number.isFinite(value) ? Math.max(1, Math.floor(value)) : 1;
@@ -27368,6 +27419,7 @@ export function initNeonBruiser(): Cleanup {
             get placedObjects() { return placedObjects; },
             get benchCraft() { return benchCraft; },
             set craftingBenchContext(v) { craftingBenchContext = v; },
+            updateFloatingBlocks, tryPlaceBlock, minePlacedObject, rollRockyGold, getSmeltOutput, isSmeltable,
             craftItem, updateBenchCraft, renderBenchCraft, cancelBenchCraft, toggleInventoryOverlay,
             openFurnaceUI, beginFurnace, resumeFurnace, updateFurnaces, renderFurnaceInteraction, createFurnaceMesh,
             get furnaceInteraction() { return furnaceInteraction; },

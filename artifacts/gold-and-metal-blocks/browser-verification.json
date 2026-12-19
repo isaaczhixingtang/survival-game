@@ -1,0 +1,45 @@
+{
+  "seededShowcase": true,
+  "steppedAnimation": true,
+  "errors": [],
+  "smelting": [
+    {
+      "stage": "lump_complete",
+      "rawGold": 8,
+      "ingots": 11
+    },
+    {
+      "stage": "raw_gold_complete",
+      "rawGold": 7,
+      "ingots": 12
+    }
+  ],
+  "placements": [
+    true,
+    true
+  ],
+  "persisted": [
+    {
+      "type": "iron_block",
+      "pos": [
+        36,
+        0.02814274566015845,
+        29.96974109544812
+      ],
+      "color": 13950182
+    },
+    {
+      "type": "gold_block",
+      "pos": [
+        37.5,
+        0.027571657658192167,
+        29.96974109544812
+      ],
+      "color": 16764706
+    }
+  ],
+  "recovered": [
+    "iron_block",
+    "gold_block"
+  ]
+}

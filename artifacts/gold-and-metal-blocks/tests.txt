@@ -1,0 +1,13 @@
+
+> neon-bruiser@1.0.0 test
+> vitest run
+
+
+ RUN  v4.1.10 /Users/isaac/Documents/GitHub/survival-game/.worktrees/bro-gold-and-metal-blocks
+
+
+ Test Files  13 passed (13)
+      Tests  207 passed (207)
+   Start at  19:45:22
+   Duration  41.62s (transform 3.03s, setup 0ms, import 4.18s, tests 38.71s, environment 16.10s)
+
