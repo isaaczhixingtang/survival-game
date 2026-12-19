@@ -1,0 +1,14 @@
+{
+  "transport": "Real local WebRTC data channel between two isolated Chromium pages; PeerJS signaling bypassed",
+  "host": {
+    "admin": false,
+    "guardDead": true,
+    "guardHealth": 0,
+    "receivedChat": []
+  },
+  "guest": {
+    "admin": true,
+    "health": 100,
+    "cheats": false
+  }
+}

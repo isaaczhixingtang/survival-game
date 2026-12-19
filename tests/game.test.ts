@@ -1554,61 +1554,167 @@ describe('Survivalism Game Tests', () => {
     });
   });
 
-  // ----------------------------------------------------
-  // Feature Group 6.5: isaacT Mob Zero Damage Mechanic
-  // ----------------------------------------------------
-  describe('isaacT Mob Zero Damage Mechanic', () => {
-    it('should deal 0 damage from mobs when player name is isaacT or contains isaacT', () => {
-      api.startNewWorld();
-      api.myAppearance.name = 'isaacT';
+  describe('session admin controls', () => {
+    const say = (text: string) => {
+      (document.getElementById('chat-input') as HTMLInputElement).value = text;
+      api.sendChatMessage();
+    };
+    const unlock = () => {
+      api.myAppearance.name = 'IsaacT';
+      say('/admin1'); say('IsaacT is cool'); say('1234554321567890098765');
+      expect(api.adminUnlocked).toBe(true);
+    };
+    const tap = (code: string, repeat = false) => api.onKeyDown({code, repeat, preventDefault() {}});
 
-      expect(api.myHealth).toBe(100);
-      
-      // Zombie damage
-      api.takeDamage(20, 0, 0, 'Killed by Zombie!');
-      expect(api.myHealth).toBe(100);
-
-      // Skeleton damage
-      api.takeDamage(15, 0, 0, 'Shot by Skeleton!');
-      expect(api.myHealth).toBe(100);
-
-      // Bee damage
-      api.takeDamage(10, 0, 0, 'Stung to death by Bees!');
-      expect(api.myHealth).toBe(100);
-
-      // Obsidian Tentacle damage
-      api.takeDamage(30, 0, 0, 'Whacked into oblivion by an Obsidian Tentacle!');
-      expect(api.myHealth).toBe(100);
-
-      // Name containing isaacT
-      api.myAppearance.name = 'Super_isaacT_Player';
-      api.takeDamage(50, 0, 0, 'Killed by Zombie!');
-      expect(api.myHealth).toBe(100);
+    it('requires exact name and answers, resets wrong attempts and keeps the entire challenge private', () => {
+      api.startNewWorld(); api.cheatsEnabled = false;
+      const send = vi.fn(); api.isConnected = true; api.connection = {open: true, send};
+      for (const name of ['isaacT', 'Isaact', 'Super_IsaacT', 'Steve']) {
+        api.myAppearance.name = name; say('/admin1');
+        expect(api.adminUnlocked).toBe(false);
+      }
+      api.myAppearance.name = 'IsaacT';
+      say('/admin1');
+      expect(document.getElementById('chat-log')!.textContent).toContain('what friut do you like');
+      say('isaact is cool');
+      expect(document.getElementById('chat-log')!.textContent).toContain('challenge reset');
+      say('/admin1'); say('IsaacT is cool');
+      expect(document.getElementById('chat-log')!.textContent).toContain('drowssap');
+      say('1234554321567890098765 ');
+      expect(api.adminUnlocked).toBe(false);
+      unlock();
+      expect(api.currentGameMode).toBe('survival');
+      expect(api.cheatsEnabled).toBe(false);
+      api.startGame(); expect(api.adminUnlocked).toBe(true);
+      expect(send.mock.calls.some(([packet]) => JSON.parse(packet).type === 'chat-msg')).toBe(false);
+      expect(document.getElementById('chat-log')!.textContent).not.toContain('1234554321567890098765');
+      expect(document.getElementById('admin-status')!.textContent).toContain('∞ HP');
+      say('hello world');
+      expect(send.mock.calls.some(([packet]) => JSON.parse(packet).type === 'chat-msg' && JSON.parse(packet).text === 'hello world')).toBe(true);
     });
 
-    it('should still take damage from non-mob sources even when name contains isaacT', () => {
+    it('does not grant the old name-based immunity before unlock', () => {
       api.startNewWorld();
-      api.myAppearance.name = 'isaacT';
-
-      // Fall damage
-      api.takeDamage(20, 0, 0, 'Fell from a high place');
-      expect(api.myHealth).toBe(80);
-
-      // Opponent (PVP) damage
-      api.takeDamage(30, 0, 0, 'Killed by Opponent!');
-      expect(api.myHealth).toBe(50);
-
-      // Devoured by Crystal Leviathan
-      api.takeDamage(50, 0, 0, 'Devoured by Crystal Leviathan!');
-      expect(api.myHealth).toBe(0);
+      for (const name of ['IsaacT', 'isaacT', 'Super_isaacT_Player', 'Steve']) {
+        api.myAppearance.name = name; api.myHealth = 100;
+        api.takeDamage(20, 0, 0, 'Killed by Zombie!');
+        expect(api.myHealth).toBe(80);
+      }
     });
 
-    it('should take mob damage normally when name does not contain isaacT', () => {
-      api.startNewWorld();
-      api.myAppearance.name = 'Steve';
+    it('blocks all damage entry points, including remote attacks, direct deaths, poison and fire', () => {
+      api.startNewWorld(); unlock();
+      const reasons = ['Killed by Opponent!', 'Fell from a high place', 'Dissolved in Quantum Pool!',
+        'Starved to death!', 'Killed by Explosion!', 'Devoured by Crystal Leviathan!',
+        'Killed by Zombie!', 'Shot by Skeleton!', 'Stung to death by Bees!',
+        'Bitten by a cactus snake!', 'Whacked into oblivion by an Obsidian Tentacle!'];
+      for (const reason of reasons) { api.takeDamage(9999, 40, 40, reason); expect(api.myHealth).toBe(100); }
+      api.handleNetworkMessage(JSON.stringify({type: 'hit', damage: 9999, knockbackX: 10, knockbackZ: 10}));
+      api.handleNetworkMessage(JSON.stringify({type: 'win-state'}));
+      api.declareLoser('Defeated by Opponent!');
+      api.handleFallLanding(200, true);
+      api.cactusPoisons.push({elapsed: 0, ticks: 0}); api.updateCactusSnakes(10);
+      api.myBurnTime = 10; api.updatePlayerBurning(1);
+      const can = {x: 100, z: 100, radius: 2}; api.trashCans.push(can);
+      api.camera.position.set(can.x, api.getTerrainHeight(can.x, can.z), can.z); api.checkTrashCans();
+      expect(api.myHealth).toBe(100);
+      expect(api.recoveryTime).toBeNull(); expect(api.mountainTumble).toBeNull();
+    });
 
-      api.takeDamage(20, 0, 0, 'Killed by Zombie!');
-      expect(api.myHealth).toBeLessThan(100);
+    it('toggles flight with fresh double taps, rises, descends, hovers and preserves mode', () => {
+      api.startNewWorld(); api.currentGameMode = 'freedom'; unlock();
+      expect(api.currentGameMode).toBe('freedom');
+      (document.activeElement as HTMLElement)?.blur();
+      tap('Space'); tap('Space', true); expect(api.adminFlying).toBe(false);
+      api.onKeyUp({code: 'Space'}); tap('Space'); expect(api.adminFlying).toBe(true);
+      const y = api.camera.position.y; api.updatePlayerPhysics(0.1); expect(api.camera.position.y).toBeGreaterThan(y);
+      api.onKeyUp({code: 'Space'}); const hover = api.camera.position.y;
+      api.updatePlayerPhysics(0.1); expect(api.camera.position.y).toBe(hover);
+      tap('ShiftLeft'); api.updatePlayerPhysics(0.1); expect(api.camera.position.y).toBeLessThan(hover);
+      api.onKeyUp({code: 'ShiftLeft'});
+      tap('Space'); api.onKeyUp({code: 'Space'}); tap('Space'); expect(api.adminFlying).toBe(false);
+      expect(api.currentGameMode).toBe('freedom');
+    });
+
+    it('clears unlocked and pending access on exit, reload and new worlds without saving it', () => {
+      api.startNewWorld(); unlock(); api.saveWorld(false);
+      const save = api.getSavedWorlds()[0];
+      expect(JSON.stringify(save)).not.toMatch(/adminUnlocked|adminStage|adminFlying|1234554321567890098765/);
+      api.autoSaveAndExit(true); expect(api.adminUnlocked).toBe(false);
+      expect(document.getElementById('admin-status')).toBeNull();
+      api.loadWorld(save.id); expect(api.adminUnlocked).toBe(false);
+      say('/admin1'); api.autoSaveAndExit(true); api.loadWorld(save.id);
+      say('IsaacT is cool'); say('1234554321567890098765'); expect(api.adminUnlocked).toBe(false);
+      unlock(); api.startNewWorld(); expect(api.adminUnlocked).toBe(false);
+    });
+
+    it('kills each hostile mob in one melee hit including armored guards and settling mimics', () => {
+      api.startNewWorld(); unlock(); api.isHost = true;
+      api.zombies.splice(0); api.animals.splice(0); api.villagers.splice(0); api.cactusSnakes.splice(0); api.crystalLeviathans.splice(0);
+      api.camera.position.set(100, 10, 100); api.camera.rotation.set(0, 0, 0);
+      for (const type of ['zombie', 'skeleton', 'creeper', 'stronghold_guard', 'house_mimic', 'crawling_tree', 'mimic_mushroom', 'error404']) {
+        const mesh = api.createZombieMesh(); mesh.position.set(100, 8.4, 99);
+        const mob = {id: type, type, mesh, health: 800, isDead: false, state: 'standing', wakeUpTime: Infinity};
+        api.zombies.push(mob); api.checkHit(4, 5, 0);
+        expect(mob.health, type).toBe(0); expect(mob.isDead, type).toBe(true);
+        api.zombies.splice(0);
+      }
+    });
+
+    it('kills all passive animals, villagers, bees, cactus snakes, leviathans and quantum cubes in one hit', () => {
+      api.startNewWorld(); unlock(); api.isHost = true;
+      const leviathan = api.crystalLeviathans[0];
+      api.zombies.splice(0); api.animals.splice(0); api.villagers.splice(0); api.cactusSnakes.splice(0); api.crystalLeviathans.splice(0); api.bees.splice(0); api.quantumCubes.splice(0);
+      api.camera.position.set(100, 10, 100); api.camera.rotation.set(0, 0, 0);
+      for (const [type, maker] of [['pig','createPigMesh'],['cow','createCowMesh'],['sheep','createSheepMesh'],['chicken','createChickenMesh'],['turtle','createTurtleMesh'],['horse','createHorseMesh'],['chunk_mimic','createPigMesh']]) {
+        const mesh = api[maker](); mesh.position.set(100, 8.4, 99);
+        const mob = {id:type,type,mesh,health:800,isDead:false}; api.animals.push(mob);
+        api.checkHit(4, 5, 0); expect(mob.health, type).toBe(0); expect(mob.isDead, type).toBe(true); api.animals.splice(0);
+      }
+      const villager = {id:'v',mesh:api.createVillagerMesh(),health:40,isDead:false};
+      villager.mesh.position.set(100,8.4,99); api.villagers.push(villager); api.checkHit(4,5,0);
+      expect(villager.isDead).toBe(true); api.villagers.splice(0);
+      const bee = {id:'b',mesh:api.createBeeMesh(),pos:new THREE.Vector3(100,10,99),hp:30};
+      api.bees.push(bee); api.checkHit(4,5,0); expect(bee.hp).toBe(0); api.bees.splice(0);
+      const root = new THREE.Group(); root.position.set(100,8.4,99);
+      api.createCactusSnake(root,new THREE.MeshStandardMaterial());
+      const snake=api.cactusSnakes[0]; snake.head.position.set(100,10,99); api.checkHit(4,5,0);
+      expect(snake.dead).toBe(true); expect(snake.health).toBe(0); api.cactusSnakes.splice(0);
+      leviathan.pos.set(100,10,99); leviathan.state='hovering'; api.crystalLeviathans.push(leviathan);
+      api.checkHit(4,5,0); expect(leviathan.hp).toBe(0); api.crystalLeviathans.splice(0);
+      const mesh = new THREE.Group();mesh.position.set(100,8.4,99);api.scene.add(mesh);
+      const cube={id:'cube',mesh,hp:40,vx:0,vz:0};api.quantumCubes.push(cube);api.checkHit(4,5,0);
+      expect(api.quantumCubes).not.toContain(cube);
+    });
+
+    it('keeps non-admin melee damage normal and grants admin one-hit arrows', () => {
+      api.startNewWorld(); api.isHost=true;
+      api.zombies.splice(0);api.animals.splice(0);api.villagers.splice(0);api.cactusSnakes.splice(0);api.crystalLeviathans.splice(0);api.bees.splice(0);
+      const y=api.getTerrainHeight(100,100)+10;
+      api.camera.position.set(100,y,100);api.camera.rotation.set(0,0,0);
+      const mesh=api.createZombieMesh();mesh.position.set(100,y-1.6,99);
+      const mob={id:'arrow-target',type:'zombie',mesh,health:800,isDead:false};api.zombies.push(mob);
+      api.checkHit(4,5,0);expect(mob.health).toBe(795);
+      unlock();
+      const arrow={mesh:new THREE.Group(),pos:mesh.position.clone().add(new THREE.Vector3(0,1,0)),vel:new THREE.Vector3(0,0,-1)};
+      api.localArrows.push(arrow);api.updateProjectiles(0);
+      expect(mob.health).toBe(0);expect(mob.isDead).toBe(true);
+    });
+
+    it('sends guest one-hit attacks through normal peer packets and host applies them without sharing unlock', () => {
+      api.startNewWorld(); unlock();
+      api.zombies.splice(0); api.animals.splice(0); api.villagers.splice(0); api.cactusSnakes.splice(0); api.crystalLeviathans.splice(0);
+      api.camera.position.set(100, 10, 100); api.camera.rotation.set(0, 0, 0);
+      const mesh = api.createStrongholdGuardMesh(); mesh.position.set(100, 8.4, 99);
+      mesh.zombieType = 'stronghold_guard'; api.clientZombies.set('peer-guard', mesh);
+      const send = vi.fn(); api.isHost = false; api.isConnected = true; api.connection = {open:true, send};
+      api.checkHit(4, 5, 0);
+      const packet = send.mock.calls.map(([msg]) => JSON.parse(msg)).find(msg => msg.type === 'damage-zombie');
+      expect(packet.damage).toBe(Number.MAX_SAFE_INTEGER);
+      api.autoSaveAndExit(true); api.gameActive = true; api.isHost = true;
+      const guard = {id:'peer-guard', type:'stronghold_guard', mesh, health:300, isDead:false}; api.zombies.push(guard);
+      api.handleNetworkMessage(JSON.stringify(packet));
+      expect(guard.health).toBe(0); expect(guard.isDead).toBe(true); expect(api.adminUnlocked).toBe(false);
     });
   });
 

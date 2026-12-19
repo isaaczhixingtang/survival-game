@@ -1,0 +1,11 @@
+started { name: 'IsaacT', mode: 'survival', cheats: false }
+flight { flying: true, y: 6.430498986303552 } start y 1.6304989863035508
+combat { health: 0, dead: true }
+result {
+  admin: true,
+  health: 100,
+  zombieDead: true,
+  zombieHealth: 0,
+  mode: 'survival',
+  cheats: false
+}
