@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { initNeonBruiser } from '@/game/neonBruiser';
 import { captureRemainsPose } from '../src/game/pushableRagdoll';
 import { gameShellHtml } from '@/game/gameShell';
+import * as strongholdLoot from '@/game/strongholdChest';
 
 // Mock WebRTC APIs to prevent PeerJS from throwing browser incompatibility errors
 global.RTCPeerConnection = class MockRTCPeerConnection {
@@ -798,6 +799,159 @@ describe('Survivalism Game Tests', () => {
     (document.getElementById('rename-world-input') as HTMLInputElement).value = 'Discarded';
     document.getElementById('rename-world-cancel')!.click();
     expect(api.getSavedWorlds()[0].worldName).toBe('First');
+  });
+
+  describe('stronghold third-floor chest', () => {
+    const chestId = 'stronghold_third_floor_chest';
+    const getChest = () => api.placedObjects.find((o: any) => o.id === chestId);
+
+    it('places one accessible chest on the third floor with initialized loot and durability', () => {
+      vi.spyOn(strongholdLoot, 'rollStrongholdLoot').mockReturnValue([
+        { type: 'iron_sword', count: 1 }, { type: 'stone_axe', count: 1 },
+        { type: 'bricks', count: 10 }, { type: 'shield', count: 1 },
+        { type: 'iron_ingot', count: 7 }, { type: 'elementium_ore', count: 1 }
+      ]);
+      api.startNewWorld();
+      const chest = getChest();
+      expect(chest.pos.toArray()).toEqual([524, api.strongholdBaseY + 8, 934]);
+      expect(chest.inCave).toBe(false);
+      expect(chest.chestInventoryItems.slice(0, 6)).toEqual(['iron_sword', 'stone_axe', 'bricks', 'shield', 'iron_ingot', 'elementium_ore']);
+      expect(chest.chestInventoryCounts.slice(0, 6)).toEqual([1, 1, 10, 1, 7, 1]);
+      expect(chest.chestInventoryDurability[0]).toBeGreaterThan(0);
+      expect(chest.chestInventoryDurability[1]).toBeGreaterThan(0);
+      api.camera.position.set(524, chest.pos.y + 1.6, 936.5);
+      api.camera.lookAt(524, chest.pos.y + 0.45, 934);
+      expect(api.getChestAimTarget()).toBe(chest);
+      api.ensureStrongholdChest();
+      expect(api.placedObjects.filter((o: any) => o.id === chestId)).toHaveLength(1);
+      api.physicsMode = 'moon';
+      api.updateFloatingBlocks(1);
+      expect(chest.pos.y).toBe(api.strongholdBaseY + 8);
+    });
+
+    it('migrates an old world once and immediately persists the rolled contents', () => {
+      api.saveWorldsList([{ id: 'legacy', worldName: 'Old world', mpCode: 'OLD' }]);
+      api.loadWorld('legacy');
+      const saved = api.getSavedWorlds()[0];
+      expect(saved.strongholdChestGenerated).toBe(true);
+      const contents = JSON.stringify(getChest().chestInventoryItems);
+      api.loadWorld('legacy');
+      expect(JSON.stringify(getChest().chestInventoryItems)).toBe(contents);
+      expect(api.placedObjects.filter((o: any) => o.id === chestId)).toHaveLength(1);
+    });
+
+    it('transfers loot both ways and preserves partially looted and empty contents on reload', () => {
+      vi.spyOn(strongholdLoot, 'rollStrongholdLoot').mockReturnValue([
+        { type: 'iron_sword', count: 1 }, { type: 'stone_axe', count: 1 },
+        { type: 'bricks', count: 10 }, { type: 'shield', count: 1 },
+        { type: 'iron_ingot', count: 7 }, { type: 'elementium_ore', count: 1 }
+      ]);
+      api.startNewWorld();
+      const id = api.getSavedWorlds()[0].id;
+      api.openChestUI(getChest());
+      api.onChestSlotClick(2);
+      api.onChestInventoryClick('inventory', 0);
+      expect(api.inventoryItems[0]).toBe('bricks');
+      expect(api.inventoryCounts[0]).toBe(10);
+      api.closeChestUI();
+      api.loadWorld(id);
+      expect(getChest().chestInventoryItems[2]).toBe(null);
+      expect(api.inventoryItems[0]).toBe('bricks');
+      api.openChestUI(getChest());
+      api.onChestInventoryClick('inventory', 0);
+      api.onChestSlotClick(2);
+      expect(getChest().chestInventoryCounts[2]).toBe(10);
+      for (let i = 0; i < 6; i++) {
+        api.onChestSlotClick(i);
+        api.onChestInventoryClick('inventory', i);
+      }
+      api.closeChestUI();
+      api.loadWorld(id);
+      expect(getChest().chestInventoryItems.every((x: any) => x === null)).toBe(true);
+      expect(api.inventoryItems.slice(0, 6)).toEqual(['iron_sword', 'stone_axe', 'bricks', 'shield', 'iron_ingot', 'elementium_ore']);
+      // Breaking/removing the chest must not regenerate it.
+      api.placedObjects.splice(api.placedObjects.indexOf(getChest()), 1);
+      api.saveWorld(false);
+      api.loadWorld(id);
+      expect(getChest()).toBeUndefined();
+      expect(api.ensureStrongholdChest()).toBe(false);
+    });
+
+    it('saves loot held on the cursor when leaving with the chest open', () => {
+      vi.spyOn(strongholdLoot, 'rollStrongholdLoot').mockReturnValue([{ type: 'elementium_ore', count: 1 }]);
+      api.startNewWorld();
+      const id = api.getSavedWorlds()[0].id;
+      api.openChestUI(getChest());
+      api.onChestSlotClick(0);
+      api.autoSaveAndExit(true);
+      api.loadWorld(id);
+      expect(getChest().chestInventoryItems[0]).toBe(null);
+      expect(api.countItem('elementium_ore')).toBe(1);
+    });
+
+    it('denies simultaneous access while another player holds the chest', () => {
+      api.startNewWorld();
+      const send = vi.fn();
+      api.connection = { open: true, send, close() {} };
+      api.isConnected = true;
+      api.openChestUI(getChest());
+      api.handleNetworkMessage(JSON.stringify({ type: 'chest-open-request', id: chestId }));
+      expect(JSON.parse(send.mock.calls.at(-1)![0]).type).toBe('chest-open-denied');
+      api.closeChestUI();
+      api.handleNetworkMessage(JSON.stringify({ type: 'chest-open-request', id: chestId }));
+      expect(JSON.parse(send.mock.calls.at(-1)![0]).type).toBe('chest-open-granted');
+      api.openChestUI(getChest());
+      expect(document.getElementById('chest-overlay')!.style.display).toBe('none');
+      api.handleNetworkMessage(JSON.stringify({ type: 'chest-close', id: chestId }));
+      api.openChestUI(getChest());
+      expect(document.getElementById('chest-overlay')!.style.display).toBe('flex');
+    });
+
+    it('never rerolls an initially empty chest and rolls separately for a new world', () => {
+      const lootRoll = vi.spyOn(strongholdLoot, 'rollStrongholdLoot').mockReturnValue([]);
+      api.startNewWorld();
+      const id = api.getSavedWorlds()[0].id;
+      expect(getChest().chestInventoryItems.every((x: any) => x === null)).toBe(true);
+      lootRoll.mockReturnValue([{ type: 'iron_sword', count: 1 }]);
+      api.loadWorld(id);
+      expect(getChest().chestInventoryItems.every((x: any) => x === null)).toBe(true);
+      api.startNewWorld();
+      expect(getChest().chestInventoryItems[0]).toBe('iron_sword');
+    });
+
+    it('sends stable chest IDs and contents in the map and synchronizes slot changes', () => {
+      vi.spyOn(strongholdLoot, 'rollStrongholdLoot').mockReturnValue([
+        { type: 'iron_sword', count: 1 }, { type: 'stone_axe', count: 1 },
+        { type: 'bricks', count: 10 }, { type: 'shield', count: 1 },
+        { type: 'iron_ingot', count: 7 }, { type: 'elementium_ore', count: 1 }
+      ]);
+      api.startNewWorld();
+      const send = vi.fn();
+      api.connection = { open: true, send, close() {} };
+      api.isConnected = true;
+      api.sendMapToPeer(-78, -78, []);
+      const snapshot = send.mock.calls.map((call: any) => JSON.parse(call[0])).find((msg: any) => msg.type === 'init-map');
+      expect(snapshot.placedObjects.find((o: any) => o.id === chestId).chestInventoryItems[5]).toBe('elementium_ore');
+      api.isHost = false;
+      api.handleNetworkMessage(JSON.stringify(snapshot));
+      expect(api.ensureStrongholdChest()).toBe(false);
+      api.isHost = true;
+      api.handleNetworkMessage(JSON.stringify({ type: 'chest-open-request', id: chestId }));
+      const grant = send.mock.calls.map((call: any) => JSON.parse(call[0])).find((msg: any) => msg.type === 'chest-open-granted');
+      api.isHost = false;
+      api.openChestUI(getChest());
+      api.handleNetworkMessage(JSON.stringify(grant));
+      api.onChestSlotClick(5);
+      api.onChestInventoryClick('inventory', 0);
+      const update = send.mock.calls.map((call: any) => JSON.parse(call[0])).find((msg: any) => msg.type === 'chest-contents');
+      expect(update.id).toBe(chestId);
+      expect(update.items[5]).toBe(null);
+      api.closeChestUI();
+      api.isHost = true;
+      api.handleNetworkMessage(JSON.stringify(update));
+      expect(getChest().chestInventoryItems[5]).toBe(null);
+      expect(api.getSavedWorlds()[0].placedObjects.find((o: any) => o.id === chestId).chestInventoryItems[5]).toBe(null);
+    });
   });
 
   // ----------------------------------------------------
