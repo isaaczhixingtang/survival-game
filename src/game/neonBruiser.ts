@@ -1594,6 +1594,10 @@ export function initNeonBruiser(): Cleanup {
         function resetAdmin() {
             adminStage = 0;
             adminUnlocked = false;
+            resetAdminItemMenu();
+            inventoryOpen = false;
+            const inventoryOverlay = document.getElementById('large-inventory-overlay');
+            if (inventoryOverlay) inventoryOverlay.style.display = 'none';
             adminFlying = false;
             lastAdminSpace = -Infinity;
             adminDescendKeys.clear();
@@ -15631,6 +15635,7 @@ export function initNeonBruiser(): Cleanup {
             if (benchCraft) { cancelBenchCraft(); return; }
             if (!gameActive || myHealth <= 0 || mapOpen || chatOpen) return;
             
+            resetAdminItemMenu();
             inventoryOpen = !inventoryOpen;
             const overlay = document.getElementById('large-inventory-overlay');
             
@@ -15644,6 +15649,7 @@ export function initNeonBruiser(): Cleanup {
                 moveForces.backward = false;
                 moveForces.left = false;
                 moveForces.right = false;
+                document.getElementById('btn-admin-item-menu').style.display = adminUnlocked ? '' : 'none';
                 updateInventoryUI();
             } else {
                 craftingBenchContext = null;
@@ -16184,6 +16190,12 @@ export function initNeonBruiser(): Cleanup {
                 ctx.textAlign = 'center';
                 ctx.textBaseline = 'middle';
                 ctx.fillText({ bricks: 'B', shield: 'S', elementium_ore: 'E' }[type], 32, 34);
+            }
+            else if (type === 'string' || type === 'fishing_rod') {
+                ctx.font = '40px sans-serif';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText(type === 'string' ? '🧵' : '🎣', 32, 32);
             }
             else if (type === 'porkchop') {
                 ctx.fillStyle = '#ff8a9e';
@@ -18430,6 +18442,76 @@ export function initNeonBruiser(): Cleanup {
                 outputs: [{ type: 'boat', count: 1 }]
             }
         ];
+
+        // Names/icons cover drops and placeables; recipes also define tools and armor.
+        // Fishing supplies have gameplay handlers but currently no crafting recipe.
+        const ADMIN_ITEM_TYPES = [...new Set([
+            ...Object.keys(ITEM_NAMES), ...Object.keys(ITEM_ICONS),
+            ...RECIPES.flatMap(recipe => [...recipe.inputs, ...recipe.outputs].map(item => item.type)),
+            'fishing_rod', 'string'
+        ])];
+        for (const type of ADMIN_ITEM_TYPES) {
+            if (!ITEM_NAMES[type]) ITEM_NAMES[type] = type.split('_').map(word => word[0].toUpperCase() + word.slice(1)).join(' ');
+        }
+        ADMIN_ITEM_TYPES.sort((a, b) => ITEM_NAMES[a].localeCompare(ITEM_NAMES[b]));
+
+        function resetAdminItemMenu() {
+            const panel = document.getElementById('admin-item-menu');
+            if (panel) panel.style.display = 'none';
+            const slots = document.getElementById('inventory-slots-panel');
+            if (slots) slots.style.display = 'flex';
+            const search = document.getElementById('admin-item-search');
+            if (search) { search.blur(); search.value = ''; }
+            const button = document.getElementById('btn-admin-item-menu');
+            if (button) button.style.display = 'none';
+        }
+
+        function openAdminItemMenu() {
+            if (!adminUnlocked || !inventoryOpen || !gameActive || myHealth <= 0) return;
+            // Put any cursor-held stack back before catalog grants can use its slot.
+            if (heldItem) returnHeldItemToInventory();
+            document.getElementById('inventory-slots-panel').style.display = 'none';
+            document.getElementById('admin-item-menu').style.display = 'flex';
+            document.getElementById('admin-item-feedback').textContent = 'Items go into your hotbar and inventory.';
+            renderAdminItemCatalog();
+            document.getElementById('admin-item-search').focus();
+        }
+
+        function closeAdminItemMenu() {
+            resetAdminItemMenu();
+            if (!inventoryOpen) return;
+            document.getElementById('btn-admin-item-menu').style.display = adminUnlocked ? '' : 'none';
+            updateInventoryUI();
+            document.getElementById('btn-admin-item-menu').focus();
+        }
+
+        function renderAdminItemCatalog() {
+            if (!adminUnlocked || !inventoryOpen) return;
+            const query = document.getElementById('admin-item-search').value.trim().toLowerCase();
+            const matches = ADMIN_ITEM_TYPES.filter(type => ITEM_NAMES[type].toLowerCase().includes(query) || type.includes(query));
+            document.getElementById('admin-item-count').textContent = `${matches.length} of ${ADMIN_ITEM_TYPES.length} items`;
+            const catalog = document.getElementById('admin-item-catalog');
+            catalog.innerHTML = matches.length ? matches.map(type => `
+                <button class="admin-item-card" data-item="${type}" onclick="grantAdminItem('${type}')" aria-label="Take ${ITEM_NAMES[type]}">
+                    <img src="${getItemIconDataURL(type)}" alt="" width="48" height="48" />
+                    <span class="admin-item-name">${ITEM_NAMES[type]}</span>
+                    <span class="admin-item-quantity">${isTool(type) ? 'Take 1 · Full durability' : 'Take up to 64'}</span>
+                </button>`).join('') : '<p class="admin-item-empty">No items found. Try another search.</p>';
+            catalog.scrollTop = 0;
+        }
+
+        function grantAdminItem(type) {
+            if (!adminUnlocked || !inventoryOpen || !gameActive || myHealth <= 0 ||
+                document.getElementById('admin-item-menu').style.display === 'none' || !ADMIN_ITEM_TYPES.includes(type)) return;
+            const requested = isTool(type) ? 1 : 64;
+            let added = 0;
+            while (added < requested && addFoodToInventory(type)) added++;
+            document.getElementById('admin-item-feedback').textContent = added
+                ? `Added ${added} × ${ITEM_NAMES[type]}.${added < requested ? ' Inventory is now full.' : ''}`
+                : 'Inventory full. Free a slot or make room in a matching stack.';
+            updateHotbarUI();
+            updateInventoryUI();
+        }
 
         let craftingBenchContext = null;
         let benchCraft = null;
@@ -27310,6 +27392,7 @@ export function initNeonBruiser(): Cleanup {
         }
 
     Object.assign(window, {
+        openAdminItemMenu, closeAdminItemMenu, renderAdminItemCatalog, grantAdminItem,
         toggleInventoryOverlay,
         onInventorySlotClick,
         onArmorSlotClick,
@@ -27379,6 +27462,13 @@ export function initNeonBruiser(): Cleanup {
     if (typeof window !== 'undefined') {
         const anyWindow = window as any;
         anyWindow.__gameTestAPI = {
+            get adminItemTypes() { return [...ADMIN_ITEM_TYPES]; },
+            get itemNames() { return ITEM_NAMES; },
+            get recipes() { return RECIPES; },
+            get hotbarDurability() { return hotbarDurability; },
+            get inventoryDurability() { return inventoryDurability; },
+            get heldItem() { return heldItem; },
+            openAdminItemMenu, closeAdminItemMenu, renderAdminItemCatalog, grantAdminItem, onInventorySlotClick,
             get adminUnlocked() { return adminUnlocked; },
             get adminFlying() { return adminFlying; },
             onKeyDown, onKeyUp, updatePlayerBurning, checkTrashCans, declareLoser,
@@ -27547,6 +27637,10 @@ export function initNeonBruiser(): Cleanup {
             clearTimeout(justExitedPointerLockTimeout);
             justExitedPointerLockTimeout = null;
         }
+        delete window.openAdminItemMenu;
+        delete window.closeAdminItemMenu;
+        delete window.renderAdminItemCatalog;
+        delete window.grantAdminItem;
         delete window.toggleInventoryOverlay;
         delete window.onInventorySlotClick;
         delete window.onArmorSlotClick;
