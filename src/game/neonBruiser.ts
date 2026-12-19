@@ -1,5 +1,5 @@
 // @ts-nocheck
-import { updatePushableRagdoll, REMAINS_LIFETIME } from './pushableRagdoll';
+import { updatePushableRagdoll, REMAINS_LIFETIME, captureRemainsPose, applyRemainsPose } from './pushableRagdoll';
 import { animateZombieRagdoll } from './zombieRagdoll';
 import * as ThreeLib from 'three';
 import { fallOutcome, recoveryPose } from './fallRecovery';
@@ -1617,6 +1617,8 @@ export function initNeonBruiser(): Cleanup {
 
         // Zombie Variables
         let cactusSnakes = [];
+        const removedSnakeIds = new Set();
+        const removedLeviathanIds = new Set();
         let cactusPoisons = [];
         let zombies = []; // Host-side zombie state and meshes
         let clientZombies = new Map(); // Client-side mapped visual meshes
@@ -4675,6 +4677,7 @@ export function initNeonBruiser(): Cleanup {
                 if (lev.mesh) scene.remove(lev.mesh);
             });
             crystalLeviathans = [];
+            removedLeviathanIds.clear();
 
             const spawnPoints = [
                 { x: 25, y: 470, z: 25 },
@@ -4741,8 +4744,25 @@ export function initNeonBruiser(): Cleanup {
             }
         }
 
+        function hurtCrystalLeviathan(lev, damage, hitPos) {
+            if (!lev || !Number.isFinite(damage) || damage <= 0 || lev.hp <= 0 || ['falling', 'crashed', 'dead'].includes(lev.state)) return;
+            if (isConnected && !isHost) {
+                sendNetworkMessage({ type: 'damage-crystal-leviathan', id: lev.id, damage });
+                if (['gripping', 'stretching', 'eating'].includes(lev.state)) dropPlayerAndCry(lev);
+                return;
+            }
+            lev.hp = Math.max(0, lev.hp - damage);
+            triggerLeviathanHealingSignal(lev, hitPos);
+            if (lev.hp <= 0) killCrystalLeviathan(lev);
+            else if (['gripping', 'stretching', 'eating'].includes(lev.state)) dropPlayerAndCry(lev);
+        }
+
         function killCrystalLeviathan(lev) {
             if (!lev || lev.hp < 0 || lev.state === 'falling' || lev.state === 'crashed' || lev.state === 'dead') return;
+            if (isConnected && !isHost) {
+                sendNetworkMessage({ type: 'kill-crystal-leviathan', id: lev.id });
+                return;
+            }
             lev.hp = 0;
             lev.state = 'falling';
             lev.fallVelocity = new THREE.Vector3((Math.random() - 0.5) * 6, -6.0, (Math.random() - 0.5) * 6);
@@ -4803,19 +4823,11 @@ export function initNeonBruiser(): Cleanup {
                         }
                     }
                 }
+                if (isConnected && !isHost && ['falling', 'crashed', 'dead'].includes(lev.state)) return;
                 if (lev.state === 'dead') {
-                    // Maintain ragdoll floppy tentacle pose on the ground permanently
-                    lev.tentacles.forEach((tGroup, idx) => {
-                        tGroup.rotation.x = 1.45;
-                        tGroup.rotation.z = (idx - 2) * 0.5;
-                        const segs = lev.tentacleSegments[idx];
-                        if (segs) {
-                            segs.forEach((seg, sIdx) => {
-                                seg.rotation.x = 0.65;
-                                seg.rotation.z = 0.25 * (sIdx % 2 === 0 ? 1 : -1);
-                            });
-                        }
-                    });
+                    if (!lev.removed) lev.removed = updateRemains(lev, delta);
+                    lev.pos.copy(lev.mesh.position);
+                    if (lev.removed) removedLeviathanIds.add(lev.id);
                     return;
                 }
 
@@ -4890,7 +4902,8 @@ export function initNeonBruiser(): Cleanup {
 
                     if (lev.crashTimer <= 0) {
                         lev.state = 'dead';
-                        // Do NOT remove mesh from scene so crystal leviathans remain after death!
+                        lev.type = 'crystal_leviathan';
+                        lev.deathTime = 0;
                         lev.mesh.traverse((child) => {
                             if (child.material && child.material.emissive) {
                                 child.material.emissiveIntensity = 0.05;
@@ -5098,6 +5111,7 @@ export function initNeonBruiser(): Cleanup {
                     }
                 }
             });
+            crystalLeviathans = crystalLeviathans.filter(lev => !lev.removed);
         }
 
         function spawnStronghold() {
@@ -5431,11 +5445,30 @@ export function initNeonBruiser(): Cleanup {
             head.add(mouth);
             head.position.copy(base);
             scene.add(head);
-            cactusSnakes.push({base, head, closed, mouth, petals, segments, direction: new THREE.Vector3(0, 1, 0), health: 80, extension: 0, cooldown: 0, mouthOpen: 0, dead: false, deathTime: 0});
+            cactusSnakes.push({id: `cactus_snake_${cactusSnakes.length}`, base, head, neck, closed, mouth, petals, segments, direction: new THREE.Vector3(0, 1, 0), health: 80, extension: 0, cooldown: 0, mouthOpen: 0, dead: false, deathTime: 0});
+        }
+
+        function prepareCactusSnakeRemains(snake) {
+            if (snake.mesh) return;
+            snake.type = 'cactus_snake';
+            snake.mesh = new THREE.Group();
+            snake.mesh.position.copy(snake.head.position);
+            scene.add(snake.mesh);
+            snake.mesh.attach(snake.head);
+            snake.segments.forEach(segment => {
+                // Zero-length hidden neck pieces cannot be decomposed by attach().
+                if (segment.scale.y === 0) segment.scale.y = 0.0001;
+                snake.mesh.attach(segment);
+            });
+            scene.remove(snake.neck);
         }
 
         function hurtCactusSnake(snake, damage) {
-            if (snake.dead) return;
+            if (snake.dead || !Number.isFinite(damage) || damage <= 0) return;
+            if (isConnected && !isHost) {
+                sendNetworkMessage({ type: 'damage-cactus-snake', id: snake.id, damage });
+                return;
+            }
             snake.health = Math.max(0, snake.health - damage);
             AudioSynth.playHit();
             if (!snake.health) { snake.dead = true; snake.deathTime = 0; }
@@ -5458,16 +5491,10 @@ export function initNeonBruiser(): Cleanup {
                 const target = camera.position.clone();
                 const distance = snake.base.distanceTo(target);
                 if (snake.dead) {
-                    snake.deathTime += delta;
-                    const fall = Math.min(1, snake.deathTime * 1.5);
-                    snake.head.position.y = Math.max(getTerrainHeight(snake.head.position.x, snake.head.position.z) + 0.15, snake.head.position.y - delta * 4);
-                    snake.head.rotation.z = fall * Math.PI / 2;
-                    snake.segments.forEach((segment, i) => {
-                        if (segment.visible) {
-                            segment.position.y = Math.max(getTerrainHeight(segment.position.x, segment.position.z) + 0.12, segment.position.y - delta * (1.5 + i * 0.15));
-                            segment.rotation.z += delta * (1 - fall) * (i % 2 ? 2 : -2);
-                        }
-                    });
+                    if (isConnected && !isHost) continue;
+                    prepareCactusSnakeRemains(snake);
+                    snake.removed = updateRemains(snake, delta);
+                    if (snake.removed) removedSnakeIds.add(snake.id);
                     continue;
                 }
                 const { active, bite } = advanceCactusAttack(snake, distance, delta, myHealth > 0);
@@ -5493,6 +5520,7 @@ export function initNeonBruiser(): Cleanup {
                     cactusPoisons.push({elapsed: 0, ticks: 0});
                 }
             }
+            cactusSnakes = cactusSnakes.filter(snake => !snake.removed);
         }
 
         function spawnEnvironment() {
@@ -5775,6 +5803,7 @@ export function initNeonBruiser(): Cleanup {
             });
 
             cactusSnakes = [];
+            removedSnakeIds.clear();
             cactusPoisons = [];
             // 7. Spawn Cacti in Desert (center x: 350, z: -350)
             const cactusGreenMat = new THREE.MeshStandardMaterial({ color: 0x2e6f40, roughness: 0.9 });
@@ -9272,13 +9301,7 @@ export function initNeonBruiser(): Cleanup {
                     if (lev.state === 'gripping' || lev.state === 'stretching' || lev.state === 'eating') {
                         AudioSynth.playHit();
                         flashZombieRed(lev.mesh);
-                        lev.hp = Math.max(0, lev.hp - damage);
-                        triggerLeviathanHealingSignal(lev);
-                        if (lev.hp <= 0) {
-                            killCrystalLeviathan(lev);
-                        } else {
-                            dropPlayerAndCry(lev);
-                        }
+                        hurtCrystalLeviathan(lev, damage);
                         return true;
                     }
                 }
@@ -9572,13 +9595,7 @@ export function initNeonBruiser(): Cleanup {
                     if (dist3D <= range + 12.0 || distToMouth <= range + 12.0 || isGrabbed) {
                         AudioSynth.playHit();
                         flashZombieRed(lev.mesh);
-                        lev.hp = Math.max(0, lev.hp - damage);
-                        triggerLeviathanHealingSignal(lev);
-                        if (lev.hp <= 0) {
-                            killCrystalLeviathan(lev);
-                        } else if (isGrabbed) {
-                            dropPlayerAndCry(lev);
-                        }
+                        hurtCrystalLeviathan(lev, damage);
                         opponentHit = true;
                         break;
                     }
@@ -11138,6 +11155,15 @@ export function initNeonBruiser(): Cleanup {
                         msg.mimics.forEach(data => {
                             let a = animals.find(a => a.type === 'chunk_mimic' && a.id === data.id);
                             if (!a) a = createChunkMimic(data);
+                            a.isDead = !!data.isDead;
+                            if (a.isDead && data.remains) {
+                                a.deathTime = data.deathTime;
+                                if (a.rider === 'local') { ridingHorse = false; activeHorse = null; }
+                                a.rider = null;
+                                applyRemainsPose(a.mesh, data.remains);
+                                a.mesh.visible = !isDimensionCave(playerInCave);
+                                return;
+                            }
                             a.tamed = data.tamed; a.owner = data.owner; a.hasSaddle = data.hasSaddle; a.health = data.health;
                             a.mesh.userData.saddle.visible = !!a.hasSaddle;
                             a.mesh.userData.mouth.visible = !!data.mouthOpen;
@@ -11611,13 +11637,58 @@ export function initNeonBruiser(): Cleanup {
                     });
                     break;
                 case 'zombies-clear':
-                    clientZombies.forEach(mesh => {
-                        scene.remove(mesh);
+                    clientZombies.forEach((mesh, id) => {
+                        if (msg.forceAll || (!mesh.isDead && !['crawling_tree', 'mimic_mushroom', 'stronghold_guard', 'house_mimic'].includes(mesh.zombieType))) {
+                            scene.remove(mesh); clientZombies.delete(id);
+                        }
                     });
-                    clientZombies.clear();
                     break;
                 case 'zombie-hit':
                     takeDamage(msg.damage, msg.kx, msg.kz, "Killed by Zombie!");
+                    break;
+                case 'damage-cactus-snake':
+                    if (isHost) {
+                        const snake = cactusSnakes.find(s => s.id === msg.id);
+                        if (snake) hurtCactusSnake(snake, msg.damage);
+                    }
+                    break;
+                case 'damage-crystal-leviathan':
+                    if (isHost) hurtCrystalLeviathan(crystalLeviathans.find(l => l.id === msg.id), msg.damage);
+                    break;
+                case 'kill-crystal-leviathan':
+                    if (isHost) killCrystalLeviathan(crystalLeviathans.find(l => l.id === msg.id));
+                    break;
+                case 'special-remains-sync':
+                    if (isHost) break;
+                    msg.snakes.forEach(data => {
+                        const snake = cactusSnakes.find(s => s.id === data.id);
+                        if (!snake) return;
+                        if (data.removed) {
+                            scene.remove(snake.mesh || snake.head); scene.remove(snake.neck);
+                            cactusSnakes = cactusSnakes.filter(s => s !== snake);
+                            return;
+                        }
+                        snake.dead = true; snake.health = 0; snake.deathTime = data.time;
+                        prepareCactusSnakeRemains(snake);
+                        if (data.pose) applyRemainsPose(snake.mesh, data.pose);
+                        snake.mesh.visible = !isDimensionCave(playerInCave);
+                    });
+                    msg.leviathans.forEach(data => {
+                        const lev = crystalLeviathans.find(l => l.id === data.id);
+                        if (!lev) return;
+                        if (data.removed) {
+                            scene.remove(lev.mesh);
+                            crystalLeviathans = crystalLeviathans.filter(l => l !== lev);
+                            return;
+                        }
+                        lev.hp = 0; lev.state = data.state; lev.deathTime = data.time;
+                        applyRemainsPose(lev.mesh, data.pose);
+                        lev.mesh.visible = !isDimensionCave(playerInCave);
+                        lev.pos.copy(lev.mesh.position);
+                        if (lev.state === 'dead') lev.mesh.traverse(child => {
+                            if (child.material?.emissive) child.material.emissiveIntensity = 0.05;
+                        });
+                    });
                     break;
                 case 'bee-hit':
                     takeDamage(msg.damage, msg.kx, msg.kz, "Stung to death by Bees!");
@@ -11650,8 +11721,11 @@ export function initNeonBruiser(): Cleanup {
                         mesh.rotation.y = bd.ry;
                         mesh.visible = !playerInCave;
                         
-                        if (bd.hp <= 0) {
-                            mesh.rotation.x = Math.PI; // Upside down
+                        if (bd.hp <= 0 && bd.remains) {
+                            applyRemainsPose(mesh, bd.remains);
+                            mesh.visible = !isDimensionCave(playerInCave);
+                        } else if (bd.hp <= 0) {
+                            mesh.rotation.x = Math.PI;
                         } else {
                             mesh.rotation.x = 0;
                             if (mesh.children[1] && mesh.children[2]) {
@@ -12055,6 +12129,7 @@ export function initNeonBruiser(): Cleanup {
             // Update Crystal Leviathans
             updateCrystalLeviathans(delta);
             updateCactusSnakes(delta);
+            syncSpecialRemains();
 
             // Host updates zombies and bees
             if (isHost && gameActive) {
@@ -12064,9 +12139,9 @@ export function initNeonBruiser(): Cleanup {
                 clientZombies.forEach((mesh) => {
                     if (!mesh.isDead && (mesh.zombieType === 'crawling_tree' || mesh.zombieType === 'mimic_mushroom')) {
                         animateCrawlingTreeMesh(mesh, mesh.crawlingTreeState || 'standing', mesh.attackAnimProgress || 0, delta, Date.now());
-                    } else if (mesh.zombieType === 'stronghold_guard') {
+                    } else if (!mesh.isDead && mesh.zombieType === 'stronghold_guard') {
                         animateStrongholdGuardMesh(mesh, mesh.guardState || 'standing', mesh.attackAnimProgress || 0, delta, Date.now());
-                    } else if (mesh.zombieType === 'house_mimic') {
+                    } else if (!mesh.isDead && mesh.zombieType === 'house_mimic') {
                         animateHouseMimicMesh(mesh, mesh.guardState || mesh.crawlingTreeState || 'standing', mesh.attackAnimProgress || 0, delta, Date.now());
                     }
                 });
@@ -12144,7 +12219,7 @@ export function initNeonBruiser(): Cleanup {
                 updateAnimals(delta);
                 if (isConnected && Date.now() - lastChunkSync > 150) {
                     lastChunkSync = Date.now();
-                    if (isHost) sendNetworkMessage({type:'chunk-sync', mimics:serializeChunkMimics(), burrows:mimicBurrows});
+                    if (isHost) sendNetworkMessage({type:'chunk-sync', mimics:serializeChunkMimics(true), burrows:mimicBurrows});
                     else sendNetworkMessage({type:'chunk-player', held:hotbarItems[selectedHotbarIndex], mount:activeHorse && activeHorse.type === 'chunk_mimic' ? {id:activeHorse.id, x:activeHorse.mesh.position.x, z:activeHorse.mesh.position.z, ry:activeHorse.mesh.rotation.y} : null});
                 }
                 updateDroppedFoods(delta);
@@ -13962,13 +14037,7 @@ export function initNeonBruiser(): Cleanup {
                     if (levDist < 12.0 || mouthDist < 12.0 || isGrabbed) {
                         AudioSynth.playHit();
                         flashZombieRed(lev.mesh);
-                        lev.hp = Math.max(0, lev.hp - 15);
-                        triggerLeviathanHealingSignal(lev, arrow.pos);
-                        if (lev.hp <= 0) {
-                            killCrystalLeviathan(lev);
-                        } else if (isGrabbed) {
-                            dropPlayerAndCry(lev);
-                        }
+                        hurtCrystalLeviathan(lev, 15, arrow.pos);
                         scene.remove(arrow.mesh);
                         localArrows.splice(i, 1);
                         break;
@@ -22035,14 +22104,14 @@ export function initNeonBruiser(): Cleanup {
 
         function clearZombies(forceAll = false) {
             for (let i = zombies.length - 1; i >= 0; i--) {
-                if (forceAll || (zombies[i].type !== 'crawling_tree' && zombies[i].type !== 'mimic_mushroom' && zombies[i].type !== 'stronghold_guard' && zombies[i].type !== 'house_mimic')) {
+                if (forceAll || (!zombies[i].isDead && zombies[i].type !== 'crawling_tree' && zombies[i].type !== 'mimic_mushroom' && zombies[i].type !== 'stronghold_guard' && zombies[i].type !== 'house_mimic')) {
                     scene.remove(zombies[i].mesh);
                     zombies.splice(i, 1);
                 }
             }
             
             clientZombies.forEach((mesh, id) => {
-                if (forceAll || (mesh.zombieType !== 'crawling_tree' && mesh.zombieType !== 'mimic_mushroom' && mesh.zombieType !== 'stronghold_guard' && mesh.zombieType !== 'house_mimic')) {
+                if (forceAll || (!mesh.isDead && mesh.zombieType !== 'crawling_tree' && mesh.zombieType !== 'mimic_mushroom' && mesh.zombieType !== 'stronghold_guard' && mesh.zombieType !== 'house_mimic')) {
                     scene.remove(mesh);
                 }
             });
@@ -22050,14 +22119,14 @@ export function initNeonBruiser(): Cleanup {
                 clientZombies.clear();
             } else {
                 for (let [id, mesh] of clientZombies) {
-                    if (mesh.zombieType !== 'crawling_tree' && mesh.zombieType !== 'mimic_mushroom' && mesh.zombieType !== 'stronghold_guard' && mesh.zombieType !== 'house_mimic') {
+                    if (!mesh.isDead && mesh.zombieType !== 'crawling_tree' && mesh.zombieType !== 'mimic_mushroom' && mesh.zombieType !== 'stronghold_guard' && mesh.zombieType !== 'house_mimic') {
                         clientZombies.delete(id);
                     }
                 }
             }
             
             if (isHost && isConnected) {
-                sendNetworkMessage({ type: 'zombies-clear' });
+                sendNetworkMessage({ type: 'zombies-clear', forceAll });
             }
         }
 
@@ -22553,7 +22622,20 @@ export function initNeonBruiser(): Cleanup {
             animateStrongholdGuardMesh(z.mesh, z.state, z.attackAnimProgress || 0, delta, now);
         }
 
+        let lastSpecialRemainsSync = 0;
+        function syncSpecialRemains() {
+            if (!isHost || !isConnected || Date.now() - lastSpecialRemainsSync < 66) return;
+            lastSpecialRemainsSync = Date.now();
+            sendNetworkMessage({ type: 'special-remains-sync',
+                snakes: [...Array.from(removedSnakeIds, id => ({ id, removed: true })), ...cactusSnakes.filter(s => s.dead).map(s => ({ id: s.id, time: s.deathTime, removed: s.removed,
+                    pose: s.mesh ? captureRemainsPose(s.mesh) : null }))],
+                leviathans: [...Array.from(removedLeviathanIds, id => ({ id, removed: true })), ...crystalLeviathans.filter(l => l.hp <= 0).map(l => ({ id: l.id, state: l.state,
+                    time: l.deathTime, removed: l.removed, pose: captureRemainsPose(l.mesh) }))]
+            });
+        }
+
         function updateRemains(mob, delta) {
+            if (mob.type === 'creeper' && !mob.mesh.userData.pushableRagdoll) mob.mesh.scale.setScalar(1);
             mob.deathTime = (mob.deathTime || 0) + delta;
             mob.mesh.visible = isDimensionCave(mob.inCave) === isDimensionCave(playerInCave);
             const pushers = mob.mesh.visible && myHealth > 0
@@ -22582,7 +22664,7 @@ export function initNeonBruiser(): Cleanup {
             for (let i = zombies.length - 1; i >= 0; i--) {
                 const z = zombies[i];
                 
-                if (z.isDead && ['zombie', 'skeleton', 'mimic_mushroom'].includes(z.type || 'zombie')) {
+                if (z.isDead && z.type !== 'crawling_tree') {
                     if (z.type === 'skeleton' && z.boneSeed === undefined) z.boneSeed = Math.random();
                     if (updateRemains(z, delta)) zombies.splice(i, 1);
                     continue;
@@ -22740,8 +22822,11 @@ export function initNeonBruiser(): Cleanup {
                                 z: z.mesh.position.z
                             });
                             
-                            scene.remove(z.mesh);
-                            zombies.splice(i, 1);
+                            z.isDead = true;
+                            z.health = 0;
+                            z.deathTime = 0;
+                            z.isHissing = false;
+                            z.mesh.scale.setScalar(1);
                             continue;
                         }
                     }
@@ -23797,16 +23882,9 @@ export function initNeonBruiser(): Cleanup {
                 const b = bees[i];
                 b.mesh.visible = !playerInCave;
                 if (b.hp <= 0) {
-                    if (b.deathTime === undefined) b.deathTime = 0;
-                    b.deathTime += delta;
-                    if (b.mesh.position.y > getTerrainHeight(b.mesh.position.x, b.mesh.position.z)) {
-                        b.mesh.position.y -= 5 * delta;
-                        b.mesh.rotation.x = Math.PI; // Upside down
-                    }
-                    if (b.deathTime >= 1.5) {
-                        scene.remove(b.mesh);
-                        bees.splice(i, 1);
-                    }
+                    b.type = 'bee';
+                    if (updateRemains(b, delta)) bees.splice(i, 1);
+                    b.pos.copy(b.mesh.position);
                     continue;
                 }
                 
@@ -23957,7 +24035,8 @@ export function initNeonBruiser(): Cleanup {
                     y: b.pos.y,
                     z: b.pos.z,
                     ry: b.mesh.rotation.y,
-                    hp: b.hp
+                    hp: b.hp,
+                    remains: b.hp <= 0 ? captureRemainsPose(b.mesh) : undefined
                 }));
                 sendNetworkMessage({
                     type: 'bees-sync',
@@ -24300,8 +24379,8 @@ export function initNeonBruiser(): Cleanup {
             if (phase === 'buried' && !mimicBurrows.some(h => Math.abs(h.x-data.x)<0.01 && Math.abs(h.z-data.z)<0.01)) addMimicBurrow(data.x,data.z,data.width,data.depth);
             return a;
         }
-        function serializeChunkMimics() {
-            return animals.filter(a => a.type === 'chunk_mimic' && !a.isDead).map(a => ({id:a.id,x:a.mesh.position.x,y:a.mesh.position.y,z:a.mesh.position.z,ry:a.mesh.rotation.y,width:a.width,depth:a.depth,color:a.color,food:a.food,tamed:!!a.tamed,owner:a.owner || null,mouthOpen:a.mesh.userData.mouth.visible,walking:!!a.walking,fleeing:!!a.fleeing,hasSaddle:!!a.hasSaddle,health:a.health,phase:a.phase,extension:a.extension,phaseTime:a.phaseTime}));
+        function serializeChunkMimics(includeRemains = false) {
+            return animals.filter(a => a.type === 'chunk_mimic' && (includeRemains || !a.isDead)).map(a => ({isDead:!!a.isDead,deathTime:a.deathTime,remains:includeRemains && a.isDead ? captureRemainsPose(a.mesh) : undefined,id:a.id,x:a.mesh.position.x,y:a.mesh.position.y,z:a.mesh.position.z,ry:a.mesh.rotation.y,width:a.width,depth:a.depth,color:a.color,food:a.food,tamed:!!a.tamed,owner:a.owner || null,mouthOpen:a.mesh.userData.mouth.visible,walking:!!a.walking,fleeing:!!a.fleeing,hasSaddle:!!a.hasSaddle,health:a.health,phase:a.phase,extension:a.extension,phaseTime:a.phaseTime}));
         }
         function restoreChunkMimics(data) {
             for (let i=animals.length-1;i>=0;i--) if (animals[i].type==='chunk_mimic') { scene.remove(animals[i].mesh); animals.splice(i,1); }
@@ -24533,14 +24612,8 @@ export function initNeonBruiser(): Cleanup {
                         a.rider = null;
                         addChatMessage("Your horse was killed!", "system");
                     }
-                    if (a.type !== 'chunk_mimic') {
-                        if (updateRemains(a, delta)) animals.splice(i, 1);
-                    } else {
-                        a.deathTime = (a.deathTime || 0) + delta;
-                        a.mesh.rotation.x = Math.min(1, a.deathTime / 0.8) * (-Math.PI / 2);
-                        a.mesh.position.y = getTerrainHeight(a.mesh.position.x, a.mesh.position.z) + 0.1 * (1 - Math.min(1, a.deathTime / 0.8));
-                        if (a.deathTime >= 1.5) { scene.remove(a.mesh); animals.splice(i, 1); }
-                    }
+                    if (a.type === 'chunk_mimic' && isConnected && !isHost) continue;
+                    if (updateRemains(a, delta)) animals.splice(i, 1);
                     continue;
                 }
                 
@@ -27064,6 +27137,16 @@ export function initNeonBruiser(): Cleanup {
             createPigMesh, createCowMesh, createSheepMesh, createChickenMesh,
             createTurtleMesh, createHorseMesh, createVillagerMesh,
             createMimicMushroomMesh, createZombieMesh, createSkeletonMesh,
+            createCreeperMesh, createStrongholdGuardMesh, createHouseMimicMesh, createBeeMesh,
+            createChunkMimic,
+            createCactusSnake, hurtCactusSnake, hurtCrystalLeviathan, updateCactusSnakes, killCrystalLeviathan, updateBees, syncSpecialRemains,
+            get cactusSnakes() { return cactusSnakes; },
+            get bees() { return bees; },
+            get clientBees() { return clientBees; },
+            get clientZombies() { return clientZombies; },
+            set isConnected(v) { isConnected = v; },
+            set connection(v) { conn = v; },
+            set opponentGroup(v) { opponentGroup = v; },
             get scene() { return scene; },
             get renderer() { return renderer; },
             clearZombies,

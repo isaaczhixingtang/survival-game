@@ -19,7 +19,7 @@ function step(mesh: THREE.Group, type: string, start: number, seconds: number, g
 }
 
 describe('pushable remains', () => {
-    it.each(['pig', 'cow', 'sheep', 'chicken', 'turtle', 'horse', 'villager', 'mimic_mushroom', 'zombie'])('%s collapses, settles and responds to repeated contact', type => {
+    it.each(['pig', 'cow', 'sheep', 'chicken', 'turtle', 'horse', 'villager', 'mimic_mushroom', 'zombie', 'creeper', 'stronghold_guard', 'house_mimic', 'bee', 'cactus_snake', 'chunk_mimic', 'crystal_leviathan'])('%s collapses, settles and responds to repeated contact', type => {
         const mesh = body();
         step(mesh, type, 0, 2);
         const before = mesh.position.clone();
@@ -34,6 +34,20 @@ describe('pushable remains', () => {
         expect(mesh.position.x).toBeLessThan(stopped.x - 0.1);
         expect(new THREE.Box3().setFromObject(mesh).min.y).toBeGreaterThanOrEqual(-0.001);
         expect(mesh.scale.x).toBe(1);
+    });
+
+    it('preserves large and nonuniform model scale and accepts contact at the outer edge', () => {
+        const mesh = body();
+        mesh.scale.set(4, 3, 5);
+        step(mesh, 'crystal_leviathan', 0, 2);
+        expect(mesh.scale.toArray()).toEqual([4, 3, 5]);
+        const bounds = new THREE.Box3().setFromObject(mesh);
+        const center = bounds.getCenter(new THREE.Vector3());
+        const x = mesh.position.x;
+        step(mesh, 'crystal_leviathan', 2, 0.5, flat, { x: bounds.min.x - 0.15, y: 0, z: center.z });
+        expect(mesh.position.x).toBeGreaterThan(x + 0.1);
+        updatePushableRagdoll(mesh, 'crystal_leviathan', 29.5, 0, flat, []);
+        expect(mesh.scale.toArray()).toEqual([2, 1.5, 2.5]);
     });
 
     it('pushes only the contacted skeleton bone and retains its displacement', () => {

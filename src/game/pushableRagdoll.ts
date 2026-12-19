@@ -33,12 +33,15 @@ function integrate(object: THREE.Object3D, state: Motion, dt: number, ground: Gr
     const radius = loose ? 0.25 : Math.min(1.15, Math.max(0.3, Math.min(bounds.max.x - bounds.min.x, bounds.max.z - bounds.min.z) * 0.5));
     for (const p of pushers) {
         const dx = center.x - p.x, dz = center.z - p.z;
-        const distance = Math.hypot(dx, dz);
+        const large = !loose && Math.max(bounds.max.x - bounds.min.x, bounds.max.z - bounds.min.z) > 2.3;
+        const distance = large ? Math.hypot(p.x - THREE.MathUtils.clamp(p.x, bounds.min.x, bounds.max.x),
+            p.z - THREE.MathUtils.clamp(p.z, bounds.min.z, bounds.max.z)) : Math.hypot(dx, dz);
+        const contactRadius = large ? 0 : radius;
         // Pusher Y is feet height. Ignore bodies on another floor or overhead.
-        if (distance >= radius + 0.38 || p.y > bounds.max.y + 0.6 || p.y + 1.8 < bounds.min.y) continue;
-        const nx = distance > 0.001 ? dx / distance : 1;
-        const nz = distance > 0.001 ? dz / distance : 0;
-        const impulse = Math.min(1, (radius + 0.38 - distance) * 4) * dt;
+        if (distance >= contactRadius + 0.38 || p.y > bounds.max.y + 0.6 || p.y + 1.8 < bounds.min.y) continue;
+        const nx = Math.hypot(dx, dz) > 0.001 ? dx / Math.max(0.001, Math.hypot(dx, dz)) : 1;
+        const nz = Math.hypot(dx, dz) > 0.001 ? dz / Math.max(0.001, Math.hypot(dx, dz)) : 0;
+        const impulse = Math.min(1, (contactRadius + 0.38 - distance) * 4) * dt;
         state.velocity.x += nx * impulse * 24;
         state.velocity.z += nz * impulse * 24;
         state.velocity.y += impulse * 6;
@@ -84,14 +87,14 @@ export function updatePushableRagdoll(mesh: THREE.Group, type: string, time: num
     let state = mesh.userData.pushableRagdoll;
     if (!state) {
         state = mesh.userData.pushableRagdoll = {
-            ...motion(), yaw: mesh.rotation.y,
+            ...motion(), yaw: mesh.rotation.y, scale: mesh.scale.clone(), rotation: mesh.rotation.clone(),
             parts: mesh.children.map(part => ({ position: part.position.clone(), rotation: part.rotation.clone() })),
             bones: mesh.children.slice(0, 6).map(() => ({ ...motion(), offset: new THREE.Vector3(), rotation: new THREE.Quaternion() })),
         };
     }
     const fade = THREE.MathUtils.clamp(REMAINS_LIFETIME - time, 0, 1);
     // Keep full-size collision geometry until removal; shrinking is a visual final-second effect.
-    mesh.scale.setScalar(1);
+    mesh.scale.copy(state.scale);
     if (type === 'skeleton') {
         animateSkeletonBones(mesh, Math.min(time, 29), seed);
         mesh.updateWorldMatrix(true, true);
@@ -114,7 +117,7 @@ export function updatePushableRagdoll(mesh: THREE.Group, type: string, time: num
     }
     if (type === 'zombie') {
         animateZombieRagdoll(mesh, Math.min(time, 29));
-        mesh.scale.setScalar(1);
+        mesh.scale.copy(state.scale);
         const energy = Math.min(0.5, state.velocity.length() * 0.14);
         mesh.children.slice(1, 6).forEach((part, i) => {
             part.rotateX(Math.sin(time * 12 + i * 1.8) * energy);
@@ -124,9 +127,10 @@ export function updatePushableRagdoll(mesh: THREE.Group, type: string, time: num
     } else {
         const progress = Math.min(1, time / 0.9);
         const fall = 1 - Math.pow(1 - progress, 3);
-        mesh.rotation.set(state.tilt.x, state.yaw + state.tilt.y, -Math.PI / 2 * fall + state.tilt.z);
+        mesh.rotation.set(state.rotation.x + state.tilt.x, state.yaw + state.tilt.y,
+            (type === 'crystal_leviathan' ? state.rotation.z : -Math.PI / 2 * fall) + state.tilt.z);
         const energy = Math.min(0.5, state.velocity.length() * 0.12);
-        const limbs = [mesh.userData.head, mesh.userData.legFL, mesh.userData.legFR, mesh.userData.legBL, mesh.userData.legBR].filter(Boolean);
+        const limbs = [mesh.userData.head, mesh.userData.legFL, mesh.userData.legFR, mesh.userData.legBL, mesh.userData.legBR, mesh.userData.armL, mesh.userData.armR, mesh.userData.legL, mesh.userData.legR, ...(mesh.userData.legs || [])].filter(Boolean);
         mesh.children.forEach((part, i) => {
             part.position.copy(state.parts[i].position);
             part.rotation.copy(state.parts[i].rotation);
@@ -142,5 +146,19 @@ export function updatePushableRagdoll(mesh: THREE.Group, type: string, time: num
         integrate(mesh, state, dt, ground, pushers, false);
         remaining -= dt;
     }
-    mesh.scale.setScalar(fade);
+    mesh.scale.copy(state.scale).multiplyScalar(fade);
+}
+
+/** Include nested joints so special mobs keep their exact host pose on clients. */
+export function captureRemainsPose(object: THREE.Object3D): RemainsPose {
+    return { position: object.position.toArray(), rotation: object.rotation.toArray(), scale: object.scale.toArray(),
+        visible: object.visible, children: object.children.map(captureRemainsPose) };
+}
+export type RemainsPose = { position: number[]; rotation: ReturnType<THREE.Euler['toArray']>; scale: number[]; visible: boolean; children: RemainsPose[] };
+export function applyRemainsPose(object: THREE.Object3D, pose: RemainsPose) {
+    object.position.fromArray(pose.position);
+    object.rotation.fromArray(pose.rotation);
+    object.scale.fromArray(pose.scale);
+    object.visible = pose.visible;
+    pose.children.forEach((child, i) => { if (object.children[i]) applyRemainsPose(object.children[i], child); });
 }

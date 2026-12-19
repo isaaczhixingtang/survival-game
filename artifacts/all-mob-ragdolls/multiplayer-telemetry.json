@@ -1,0 +1,209 @@
+{
+  "transport": "Two independent Chromium contexts, real game JSON serializers and message receivers, in-process packet relay (PeerJS signalling not exercised).",
+  "initialComparison": [
+    "creeper",
+    "stronghold_guard",
+    "house_mimic",
+    "bee",
+    "cactus_snake",
+    "chunk_mimic",
+    "crystal_leviathan"
+  ],
+  "clientDamageRequests": [
+    {
+      "type": "damage-cactus-snake",
+      "id": "cactus_snake_0",
+      "damage": 100
+    },
+    {
+      "type": "damage-crystal-leviathan",
+      "id": "crystal_leviathan_0",
+      "damage": 250
+    }
+  ],
+  "contacts": [
+    {
+      "type": "creeper",
+      "side": -1,
+      "displacement": 2.7486477133603415,
+      "guestFeet": [
+        62.647018810267944,
+        0.0020064051338346367,
+        19.941396695272438
+      ]
+    },
+    {
+      "type": "creeper",
+      "side": 1,
+      "displacement": -2.0082328506322895,
+      "guestFeet": [
+        62.09439724503348,
+        0.008005006010941253,
+        19.938964027087522
+      ]
+    },
+    {
+      "type": "stronghold_guard",
+      "side": -1,
+      "displacement": 2.813220060022786,
+      "guestFeet": [
+        81.58846079549122,
+        -0.17417500810208533,
+        20.005764880757404
+      ]
+    },
+    {
+      "type": "stronghold_guard",
+      "side": 1,
+      "displacement": -1.8374554876987332,
+      "guestFeet": [
+        82.75797780195427,
+        -0.18222005963032342,
+        19.94380901599713
+      ]
+    },
+    {
+      "type": "house_mimic",
+      "side": -1,
+      "displacement": 2.7354373857526895,
+      "guestFeet": [
+        100.2098780165081,
+        -0.21707658757900333,
+        19.340978389135014
+      ]
+    },
+    {
+      "type": "house_mimic",
+      "side": 1,
+      "displacement": -0.5449665867305953,
+      "guestFeet": [
+        108.68572480143044,
+        -0.16776905886581622,
+        19.556733003283956
+      ]
+    },
+    {
+      "type": "bee",
+      "side": -1,
+      "displacement": 2.730541634241405,
+      "guestFeet": [
+        122.1561360220354,
+        -0.037853263784833995,
+        19.950818987636108
+      ]
+    },
+    {
+      "type": "bee",
+      "side": 1,
+      "displacement": -1.4504471754149506,
+      "guestFeet": [
+        121.69223229716329,
+        -0.042806144134877946,
+        19.94823974315415
+      ]
+    },
+    {
+      "type": "cactus_snake",
+      "side": -1,
+      "displacement": 2.732791079811591,
+      "guestFeet": [
+        142.30121918352637,
+        0.1585406836024884,
+        20.09751605045457
+      ]
+    },
+    {
+      "type": "cactus_snake",
+      "side": 1,
+      "displacement": -1.447415113627585,
+      "guestFeet": [
+        141.82702951496984,
+        0.15492403888917047,
+        20.10960702447639
+      ]
+    },
+    {
+      "type": "chunk_mimic",
+      "side": -1,
+      "displacement": 3.032617483503344,
+      "guestFeet": [
+        159.29726906351556,
+        0.2074803857599138,
+        20.4342479269585
+      ]
+    },
+    {
+      "type": "chunk_mimic",
+      "side": 1,
+      "displacement": -1.6323524582234654,
+      "guestFeet": [
+        163.7700433390772,
+        0.2006442567227405,
+        20.21919406357582
+      ]
+    },
+    {
+      "type": "crystal_leviathan",
+      "side": -1,
+      "displacement": 2.7660015168480356,
+      "guestFeet": [
+        172.28832773512008,
+        0.1963675494335097,
+        16.52705413251866
+      ]
+    },
+    {
+      "type": "crystal_leviathan",
+      "side": 1,
+      "displacement": -1.3538422167636668,
+      "guestFeet": [
+        203.66700537984704,
+        -0.5185336497573944,
+        21.80651854418887
+      ]
+    }
+  ],
+  "cleanup": [
+    {
+      "type": "creeper",
+      "removed": true
+    },
+    {
+      "type": "stronghold_guard",
+      "removed": true
+    },
+    {
+      "type": "house_mimic",
+      "removed": true
+    },
+    {
+      "type": "bee",
+      "removed": true
+    },
+    {
+      "type": "cactus_snake",
+      "removed": true
+    },
+    {
+      "type": "chunk_mimic",
+      "removed": true
+    },
+    {
+      "type": "crystal_leviathan",
+      "removed": true
+    }
+  ],
+  "packetTypes": [
+    "zombies-sync",
+    "bees-sync",
+    "special-remains-sync",
+    "chunk-sync"
+  ],
+  "cleanupPacketTypes": [
+    "zombies-sync",
+    "bees-sync",
+    "special-remains-sync",
+    "chunk-sync"
+  ],
+  "errors": []
+}
