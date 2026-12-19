@@ -1,0 +1,14 @@
+
+> neon-bruiser@1.0.0 test
+> vitest run --reporter=dot
+
+
+ RUN  v4.1.10 /Users/isaac/Documents/GitHub/survival-game/.worktrees/bro-admin-item-menu
+
+··················································································································································································································
+
+ Test Files  13 passed (13)
+      Tests  210 passed (210)
+   Start at  20:13:57
+   Duration  47.22s (transform 4.12s, setup 0ms, import 6.82s, tests 44.40s, environment 17.94s)
+

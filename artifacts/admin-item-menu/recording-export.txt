@@ -1,0 +1,45 @@
+ffmpeg version n7.0.1-playwright-build-1013 Copyright (c) 2000-2024 the FFmpeg developers
+  built with Apple clang version 17.0.0 (clang-1700.6.4.2)
+  configuration: --pkg-config=pkg-config --pkg-config-flags=--static --extra-cflags=-I//Users/runner/work/playwright-browsers/playwright-browsers/browser_patches/ffmpeg/build/osx_prefix/include --extra-ldflags=-L//Users/runner/work/playwright-browsers/playwright-browsers/browser_patches/ffmpeg/build/osx_prefix/lib --prefix=/Users/runner/work/playwright-browsers/playwright-browsers/browser_patches/ffmpeg/build/osx_prefix --bindir=/Users/runner/work/playwright-browsers/playwright-browsers/browser_patches/ffmpeg/build/ffmpeg/bin --extra-version=playwright-build-1013 --disable-debug --disable-autodetect --disable-everything --enable-ffmpeg --enable-protocol=pipe --enable-protocol=file --enable-parser=mjpeg --enable-decoder=mjpeg --enable-demuxer=image2pipe --enable-filter=pad --enable-filter=crop --enable-filter=scale --enable-muxer=webm --enable-libvpx --enable-static --enable-encoder=libvpx_vp9 --enable-decoder=libvpx_vp9 --enable-bsf=vp9_superframe --enable-demuxer=matroska --enable-encoder=png --enable-zlib --enable-muxer=image2 --disable-iconv --disable-bzlib
+  libavutil      59.  8.100 / 59.  8.100
+  libavcodec     61.  3.100 / 61.  3.100
+  libavformat    61.  1.100 / 61.  1.100
+  libavdevice    61.  1.100 / 61.  1.100
+  libavfilter    10.  1.100 / 10.  1.100
+  libswscale      8.  1.100 /  8.  1.100
+  libswresample   5.  1.100 /  5.  1.100
+[libvpx-vp9 @ 0xa57064000] v1.14.1
+Input #0, matroska,webm, from '/Users/isaac/Documents/GitHub/survival-game/.worktrees/bro-admin-item-menu/artifacts/admin-item-menu/admin-item-menu-raw.webm':
+  Metadata:
+    creation_time   : 2026-12-19T12:14:31.022000Z
+    ENCODER         : Lavf61.1.100
+  Duration: 00:00:32.64, start: 0.000000, bitrate: 1271 kb/s
+  Stream #0:0(eng): Video: vp9 (libvpx-vp9) (Profile 0), yuv420p(tv, progressive), 1280x800, SAR 1:1 DAR 8:5, 25 fps, 25 tbr, 1k tbn (default)
+      Metadata:
+        ENCODER         : Lavc61.3.100 libvpx-vp9
+        DURATION        : 00:00:32.640000000
+[libvpx-vp9 @ 0xa57064700] v1.14.1
+Stream mapping:
+  Stream #0:0 -> #0:0 (vp9 (libvpx-vp9) -> vp9 (libvpx-vp9))
+Press [q] to stop, [?] for help
+[libvpx-vp9 @ 0xa57064000] v1.14.1
+Output #0, webm, to '/Users/isaac/Documents/GitHub/survival-game/.worktrees/bro-admin-item-menu/artifacts/admin-item-menu/admin-item-menu-demo.webm':
+  Metadata:
+    encoder         : Lavf61.1.100
+  Stream #0:0(eng): Video: vp9, yuv420p(tv, progressive), 1280x800 [SAR 1:1 DAR 8:5], q=2-31, 15 fps, 1k tbn (default)
+      Metadata:
+        DURATION        : 00:00:32.640000000
+        encoder         : Lavc61.3.100 libvpx-vp9
+      Side data:
+        cpb: bitrate max/min/avg: 0/0/0 buffer size: 0 vbv_delay: N/A
+frame=    0 fps=0.0 q=0.0 size=       0KiB time=N/A bitrate=N/A dup=0 drop=19 speed=N/A    frame=   11 fps= 11 q=24.0 size=       0KiB time=00:00:00.73 bitrate=   5.2kbits/s dup=0 drop=27 speed=0.728x    frame=   18 fps= 12 q=34.0 size=       0KiB time=00:00:01.20 bitrate=   3.2kbits/s dup=0 drop=31 speed=0.796x    frame=   27 fps= 13 q=32.0 size=       0KiB time=00:00:01.80 bitrate=   2.1kbits/s dup=0 drop=37 speed=0.894x    frame=   35 fps= 14 q=32.0 size=       0KiB time=00:00:02.33 bitrate=   1.6kbits/s dup=0 drop=43 speed=0.926x    frame=   43 fps= 14 q=32.0 size=       0KiB time=00:00:02.86 bitrate=   1.3kbits/s dup=0 drop=48 speed=0.948x    frame=   50 fps= 14 q=34.0 size=       0KiB time=00:00:03.33 bitrate=   1.1kbits/s dup=0 drop=53 speed=0.944x    frame=   58 fps= 14 q=34.0 size=       0KiB time=00:00:03.86 bitrate=   1.0kbits/s dup=0 drop=58 speed=0.959x    frame=   65 fps= 14 q=24.0 size=       0KiB time=00:00:04.33 bitrate=   0.9kbits/s dup=0 drop=63 speed=0.956x    frame=   73 fps= 14 q=24.0 size=       0KiB time=00:00:04.86 bitrate=   0.8kbits/s dup=0 drop=68 speed=0.966x    frame=   80 fps= 14 q=34.0 size=      91KiB time=00:00:05.33 bitrate= 139.3kbits/s dup=0 drop=73 speed=0.962x    frame=   88 fps= 15 q=34.0 size=      91KiB time=00:00:05.86 bitrate= 126.6kbits/s dup=0 drop=78 speed=0.97x    frame=   94 fps= 14 q=34.0 size=      91KiB time=00:00:06.26 bitrate= 118.5kbits/s dup=0 drop=82 speed=0.957x    frame=  101 fps= 14 q=24.0 size=      91KiB time=00:00:06.73 bitrate= 110.3kbits/s dup=0 drop=87 speed=0.954x    frame=  108 fps= 14 q=34.0 size=      91KiB time=00:00:07.20 bitrate= 103.2kbits/s dup=0 drop=91 speed=0.953x    frame=  116 fps= 14 q=34.0 size=      91KiB time=00:00:07.73 bitrate=  96.0kbits/s dup=0 drop=97 speed=0.959x    frame=  123 fps= 14 q=32.0 size=      91KiB time=00:00:08.20 bitrate=  90.6kbits/s dup=0 drop=101 speed=0.957x    frame=  129 fps= 14 q=11.0 size=      91KiB time=00:00:08.60 bitrate=  86.4kbits/s dup=0 drop=105 speed=0.948x    frame=  139 fps= 15 q=24.0 size=     116KiB time=00:00:09.26 bitrate= 102.2kbits/s dup=0 drop=112 speed=0.968x    frame=  145 fps= 14 q=24.0 size=     116KiB time=00:00:09.66 bitrate=  98.0kbits/s dup=0 drop=116 speed=0.959x    frame=  153 fps= 14 q=24.0 size=     116KiB time=00:00:10.20 bitrate=  92.9kbits/s dup=0 drop=121 speed=0.964x    frame=  160 fps= 14 q=34.0 size=     139KiB time=00:00:10.66 bitrate= 106.5kbits/s dup=0 drop=126 speed=0.962x    frame=  170 fps= 15 q=34.0 size=     139KiB time=00:00:11.33 bitrate= 100.2kbits/s dup=0 drop=133 speed=0.977x    frame=  180 fps= 15 q=34.0 size=     139KiB time=00:00:12.00 bitrate=  94.6kbits/s dup=0 drop=139 speed=0.992x    frame=  191 fps= 15 q=32.0 size=     139KiB time=00:00:12.73 bitrate=  89.2kbits/s dup=0 drop=147 speed=1.01x    frame=  202 fps= 15 q=34.0 size=     139KiB time=00:00:13.46 bitrate=  84.3kbits/s dup=0 drop=154 speed=1.03x    frame=  213 fps= 16 q=29.0 size=     139KiB time=00:00:14.20 bitrate=  80.0kbits/s dup=0 drop=161 speed=1.04x    frame=  223 fps= 16 q=32.0 size=     139KiB time=00:00:14.86 bitrate=  76.4kbits/s dup=0 drop=168 speed=1.05x    frame=  234 fps= 16 q=34.0 size=     139KiB time=00:00:15.60 bitrate=  72.8kbits/s dup=0 drop=175 speed=1.07x    frame=  245 fps= 16 q=29.0 size=     139KiB time=00:00:16.33 bitrate=  69.5kbits/s dup=0 drop=183 speed=1.08x    frame=  256 fps= 16 q=34.0 size=     139KiB time=00:00:17.06 bitrate=  66.5kbits/s dup=0 drop=190 speed=1.09x    frame=  268 fps= 17 q=34.0 size=     139KiB time=00:00:17.86 bitrate=  63.6kbits/s dup=0 drop=198 speed=1.11x    frame=  279 fps= 17 q=32.0 size=     139KiB time=00:00:18.60 bitrate=  61.1kbits/s dup=0 drop=205 speed=1.12x    frame=  290 fps= 17 q=34.0 size=     139KiB time=00:00:19.33 bitrate=  58.7kbits/s dup=0 drop=213 speed=1.13x    frame=  303 fps= 17 q=32.0 size=     139KiB time=00:00:20.20 bitrate=  56.2kbits/s dup=0 drop=221 speed=1.15x    frame=  308 fps= 17 q=34.0 size=     139KiB time=00:00:20.53 bitrate=  55.3kbits/s dup=0 drop=221 speed=1.13x    frame=  308 fps= 17 q=34.0 size=     139KiB time=00:00:20.53 bitrate=  55.3kbits/s dup=0 drop=221 speed= 1.1x    [out#0/webm @ 0xa57060180] video:351KiB audio:0KiB subtitle:0KiB other streams:0KiB global headers:0KiB muxing overhead: 0.753817%
+frame=  332 fps= 18 q=34.0 Lsize=     354KiB time=00:00:22.13 bitrate= 130.9kbits/s dup=0 drop=221 speed=1.17x    
+subtitle:0KiB other streams:0KiB global headers:0KiB muxing overhead: 1.396299%
+frame=  226 fps=6.7 q=34.0 Lsize=     139KiB time=00:00:09.04 bitrate= 125.6kbits/s speed=0.269x    
+Exiting normally, received signal 15.
+Traceback (most recent call last):
+  File "/Users/isaac/Documents/GitHub/survival-game/.worktrees/bro-admin-item-menu/artifacts/admin-item-menu/finish-recording.py", line 10, in <module>
+    subprocess.run([
+  File "/Library/Frameworks/Python.framework/Versions/3.12/lib/python3.12/subprocess.py", line 571, in run
+    raise CalledProcessError(retcode, process.args,
+subprocess.CalledProcessError: Command '['/Users/isaac/Library/Caches/ms-playwright/ffmpeg-1013/ffmpeg-mac', '-y', '-ss', '7.827', '-i', '/Users/isaac/Documents/GitHub/survival-game/.worktrees/bro-admin-item-menu/artifacts/admin-item-menu/admin-item-menu-raw.webm', '-t', '22.125999999999998', '-an', '-c:v', 'libvpx-vp9', '-b:v', '0', '-crf', '34', '/Users/isaac/Documents/GitHub/survival-game/.worktrees/bro-admin-item-menu/artifacts/admin-item-menu/admin-item-menu-demo.webm']' returned non-zero exit status 255.

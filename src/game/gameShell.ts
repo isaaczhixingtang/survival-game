@@ -361,7 +361,7 @@ export const gameShellHtml = `<div id="canvas-container"></div>
 
     <!-- Large Inventory Overlay -->
     <div id="large-inventory-overlay">
-        <div class="inventory-panel" style="max-width: 900px; width: 95%; display: flex; flex-direction: row; gap: 30px; align-items: stretch; justify-content: center;">
+        <div id="inventory-slots-panel" class="inventory-panel" style="max-width: 900px; width: 95%; display: flex; flex-direction: row; gap: 30px; align-items: stretch; justify-content: center;">
             <!-- Left Side: Inventory & Hotbar -->
             <div style="display: flex; flex-direction: column; gap: 20px; flex: 1.2;">
                 <div style="display: flex; justify-content: space-between; align-items: center;">
@@ -371,6 +371,7 @@ export const gameShellHtml = `<div id="canvas-container"></div>
                         <div id="inventory-armor-row" style="display: flex; gap: 8px;"></div>
                     </div>
                 </div>
+                <button id="btn-admin-item-menu" class="btn btn-cyan" style="display: none;" onclick="openAdminItemMenu()">Item Menu</button>
                 <div id="inventory-grid" class="inventory-grid-container"></div>
                 <div class="inventory-divider"></div>
                 <div class="inventory-hotbar-label">Hotbar</div>
@@ -389,6 +390,18 @@ export const gameShellHtml = `<div id="canvas-container"></div>
                 </div>
             </div>
         </div>
+        <section id="admin-item-menu" class="inventory-panel admin-item-panel" style="display: none;" aria-labelledby="admin-item-title">
+            <div class="admin-item-heading">
+                <div><span class="admin-item-eyebrow">ADMIN ACCESS</span><h2 id="admin-item-title" class="inventory-title">Item Menu</h2></div>
+                <button id="btn-back-to-inventory" class="btn btn-cyan" onclick="closeAdminItemMenu()">← Back to Inventory</button>
+            </div>
+            <p class="admin-item-help">Every item, ready to take. Click for up to 64 items or one full-durability tool.</p>
+            <label class="admin-item-search-label" for="admin-item-search">Search items</label>
+            <input id="admin-item-search" type="search" placeholder="Search by item name…" autocomplete="off" oninput="renderAdminItemCatalog()" />
+            <div id="admin-item-count" class="admin-item-count" aria-live="polite"></div>
+            <div id="admin-item-catalog" class="admin-item-catalog"></div>
+            <div id="admin-item-feedback" role="status" aria-live="polite">Items go into your hotbar and inventory.</div>
+        </section>
     </div>
     <div id="toast"></div>
 

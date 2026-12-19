@@ -1648,6 +1648,92 @@ describe('Survivalism Game Tests', () => {
     };
     const tap = (code: string, repeat = false) => api.onKeyDown({code, repeat, preventDefault() {}});
 
+    it('gates the catalog, audits every recipe/drop/placeable, and resets access with the session', () => {
+      api.startNewWorld();
+      api.toggleInventoryOverlay();
+      const button = document.getElementById('btn-admin-item-menu')!;
+      const menu = document.getElementById('admin-item-menu')!;
+      expect(button.style.display).toBe('none');
+      api.openAdminItemMenu(); api.grantAdminItem('gold_block');
+      expect(menu.style.display).toBe('none');
+      expect(api.hotbarItems).not.toContain('gold_block');
+      unlock();
+      api.toggleInventoryOverlay(); api.toggleInventoryOverlay();
+      expect(button.style.display).not.toBe('none');
+      api.openAdminItemMenu();
+      const types = api.adminItemTypes;
+      expect(new Set(types).size).toBe(types.length);
+      for (const recipe of api.recipes) for (const item of [...recipe.inputs, ...recipe.outputs]) expect(types).toContain(item.type);
+      for (const type of ['raw_gold', 'gold_lump', 'gold_nugget', 'iron_block', 'gold_block', 'bricks', 'shield', 'elementium_ore', 'fishing_rod', 'string', 'coral', 'sand', 'yellow_mushroom', 'black_mushroom', 'red_mushroom', 'green_mushroom', 'turtle_shell', 'cooked_fish']) expect(types).toContain(type);
+      expect(document.querySelectorAll('.admin-item-card')).toHaveLength(types.length);
+      expect([...document.querySelectorAll('.admin-item-card img')].every(img => img.getAttribute('src'))).toBe(true);
+      api.autoSaveAndExit(true);
+      expect(api.adminUnlocked).toBe(false);
+      expect(menu.style.display).toBe('none');
+      expect(document.getElementById('large-inventory-overlay')!.style.display).toBe('none');
+      expect(button.style.display).toBe('none');
+      api.grantAdminItem('gold_block');
+      expect(api.hotbarItems).not.toContain('gold_block');
+    });
+
+    it('searches immediately without gameplay shortcuts, shows empty results, and navigates back', () => {
+      api.startNewWorld(); unlock(); api.toggleInventoryOverlay(); api.openAdminItemMenu();
+      const search = document.getElementById('admin-item-search') as HTMLInputElement;
+      expect(document.activeElement).toBe(search);
+      search.value = '  IrOn  '; api.renderAdminItemCatalog();
+      expect(document.querySelectorAll('.admin-item-card').length).toBeGreaterThan(0);
+      expect([...document.querySelectorAll('.admin-item-name')].every(el => el.textContent!.toLowerCase().includes('iron'))).toBe(true);
+      for (const code of ['KeyE', 'KeyT', 'KeyN', 'KeyQ', 'Space', 'Digit2']) tap(code);
+      expect(document.getElementById('large-inventory-overlay')!.style.display).toBe('flex');
+      expect(document.activeElement).toBe(search);
+      expect(api.adminFlying).toBe(false);
+      search.value = '<no matching item>'; api.renderAdminItemCatalog();
+      expect(document.querySelectorAll('.admin-item-card')).toHaveLength(0);
+      expect(document.getElementById('admin-item-catalog')!.textContent).toContain('No items found');
+      api.closeAdminItemMenu();
+      expect(document.getElementById('inventory-slots-panel')!.style.display).toBe('flex');
+      expect(document.getElementById('admin-item-menu')!.style.display).toBe('none');
+      expect(search.value).toBe('');
+      api.openAdminItemMenu(); search.blur(); tap('KeyE');
+      expect(document.getElementById('large-inventory-overlay')!.style.display).toBe('none');
+      tap('KeyE');
+      expect(document.getElementById('inventory-slots-panel')!.style.display).toBe('flex');
+    });
+
+    it('grants stacks and full-durability tools, preserves cursor items, and never overwrites a full inventory', () => {
+      api.startNewWorld(); unlock(); api.toggleInventoryOverlay();
+      api.onInventorySlotClick('hotbar', 0);
+      expect(api.heldItem.type).toBe('wooden_axe');
+      api.openAdminItemMenu();
+      expect(api.heldItem).toBeNull();
+      expect(api.hotbarItems).toContain('wooden_axe');
+      api.grantAdminItem('gold_block');
+      expect(api.hotbarCounts[api.hotbarItems.indexOf('gold_block')]).toBe(64);
+      api.grantAdminItem('iron_pickaxe');
+      const toolIndex = api.hotbarItems.indexOf('iron_pickaxe');
+      expect(api.hotbarCounts[toolIndex]).toBe(1);
+      expect(api.hotbarDurability[toolIndex]).toBe(250);
+      api.hotbarItems.fill('stone'); api.hotbarCounts.fill(64);
+      api.inventoryItems.fill('stone'); api.inventoryCounts.fill(64);
+      const before = JSON.stringify([api.hotbarItems, api.hotbarCounts, api.inventoryItems, api.inventoryCounts]);
+      const drops = api.droppedFoods.length;
+      api.grantAdminItem('iron_pickaxe');
+      expect(JSON.stringify([api.hotbarItems, api.hotbarCounts, api.inventoryItems, api.inventoryCounts])).toBe(before);
+      expect(document.getElementById('admin-item-feedback')!.textContent).toContain('Inventory full');
+      expect(api.droppedFoods).toHaveLength(drops);
+      api.hotbarCounts[0] = 60;
+      api.grantAdminItem('stone');
+      expect(api.hotbarCounts[0]).toBe(64);
+      expect(document.getElementById('admin-item-feedback')!.textContent).toContain('Added 4 × Stone');
+      api.inventoryItems[0] = null; api.inventoryCounts[0] = 0;
+      api.grantAdminItem('bow');
+      expect(api.inventoryItems[0]).toBe('bow');
+      expect(api.inventoryCounts[0]).toBe(1);
+      expect(api.inventoryDurability[0]).toBe(380);
+      api.grantAdminItem('made_up_item');
+      expect(api.inventoryItems).not.toContain('made_up_item');
+    });
+
     it('requires exact name and answers, resets wrong attempts and keeps the entire challenge private', () => {
       api.startNewWorld(); api.cheatsEnabled = false;
       const send = vi.fn(); api.isConnected = true; api.connection = {open: true, send};
