@@ -1,0 +1,13 @@
+
+> neon-bruiser@1.0.0 test
+> vitest run tests/game.test.ts tests/strongholdChest.test.ts -t stronghold
+
+
+ RUN  v4.1.10 /Users/isaac/Documents/GitHub/survival-game/.worktrees/bro-stronghold-chest-loot
+
+
+ Test Files  2 passed (2)
+      Tests  27 passed | 89 skipped (116)
+   Start at  09:33:34
+   Duration  7.33s (transform 778ms, setup 0ms, import 907ms, tests 5.54s, environment 1.77s)
+

@@ -3,6 +3,7 @@ import { updatePushableRagdoll, REMAINS_LIFETIME, captureRemainsPose, applyRemai
 import { animateZombieRagdoll } from './zombieRagdoll';
 import { prepareGuardRagdoll } from './guardRagdoll';
 import { strongholdRemainsFloor } from './strongholdFloor';
+import { STRONGHOLD_CHEST_ID, rollStrongholdLoot } from './strongholdChest';
 import * as ThreeLib from 'three';
 import { fallOutcome, recoveryPose } from './fallRecovery';
 import { createMountainTumble, shouldStartMountainTumble, stepMountainTumble, TUMBLE_RADIUS } from './mountainTumble';
@@ -1028,6 +1029,8 @@ export function initNeonBruiser(): Cleanup {
             }
             
             resetGameScene();
+            strongholdChestGenerated = false;
+            ensureStrongholdChest();
             
             // Reset spawn position in Plains
             const spawnZ = 20;
@@ -1758,6 +1761,9 @@ export function initNeonBruiser(): Cleanup {
         const placedObjects = [];
         let respawnPoint = null; // { x, y, z, inCave }
         let strongholdBaseY = 0;
+        let strongholdChestGenerated = false;
+        let remoteChestId = null;
+        let pendingChestId = null;
         let activeFurnace = null;
         let furnaceUIOpen = false;
         let furnaceInteraction = null;
@@ -5114,6 +5120,24 @@ export function initNeonBruiser(): Cleanup {
                 }
             });
             crystalLeviathans = crystalLeviathans.filter(lev => !lev.removed);
+        }
+
+        function ensureStrongholdChest() {
+            if (!isHost || strongholdChestGenerated) return false;
+            strongholdChestGenerated = true;
+            if (placedObjects.some(obj => obj.id === STRONGHOLD_CHEST_ID)) return true;
+            const chest = spawnPlacedObject('chest', new THREE.Vector3(524, strongholdBaseY + 8, 934), false, STRONGHOLD_CHEST_ID);
+            chest.inCave = false;
+            chest.mesh.visible = !isDimensionCave(playerInCave);
+            chest.chestInventoryItems = new Array(27).fill(null);
+            chest.chestInventoryCounts = new Array(27).fill(0);
+            chest.chestInventoryDurability = new Array(27).fill(null);
+            rollStrongholdLoot().forEach((stack, i) => {
+                chest.chestInventoryItems[i] = stack.type;
+                chest.chestInventoryCounts[i] = stack.count;
+                chest.chestInventoryDurability[i] = isTool(stack.type) ? getMaxDurability(stack.type) : null;
+            });
+            return true;
         }
 
         function spawnStronghold() {
@@ -10124,6 +10148,7 @@ export function initNeonBruiser(): Cleanup {
                 cheatsEnabled: cheatsEnabled,
                 physicsMode: physicsMode,
                 date: new Date().toLocaleString(),
+                strongholdChestGenerated,
                 savedCycleMs: savedCycleMs,
                 mpCode: mpCode,
                 
@@ -10330,6 +10355,9 @@ export function initNeonBruiser(): Cleanup {
                  });
              }
              
+             strongholdChestGenerated = !!save.strongholdChestGenerated;
+             const migratedStrongholdChest = ensureStrongholdChest();
+
              // Sync visibility based on whether the player is in a cave
              clientZombies.forEach(mesh => { mesh.visible = (isDimensionCave(mesh.inCave) === isDimensionCave(playerInCave)); });
              animals.forEach(a => a.mesh.visible = !isDimensionCave(playerInCave));
@@ -10349,6 +10377,7 @@ export function initNeonBruiser(): Cleanup {
              document.getElementById('hud').style.display = 'flex';
              
              gameActive = true;
+             if (migratedStrongholdChest) saveWorld(false);
              document.activeElement.blur();
              window.focus();
              
@@ -10684,7 +10713,8 @@ export function initNeonBruiser(): Cleanup {
 
                 if (!obj.falling) {
                     const terrainY = getTerrainHeight(obj.pos.x, obj.pos.z, obj.inCave);
-                    let supported = (obj.pos.y <= terrainY + 0.05);
+                    const floorY = isDimensionCave(obj.inCave) ? terrainY : strongholdRemainsFloor(obj.pos.x, obj.pos.z, obj.pos.y + 0.1, strongholdBaseY, terrainY);
+                    let supported = (obj.pos.y <= floorY + 0.05);
 
                     if (!supported) {
                         for (let i = 0; i < placedObjects.length; i++) {
@@ -10959,6 +10989,8 @@ export function initNeonBruiser(): Cleanup {
             activeBushId = null;
             if (opponentGroup) opponentGroup.visible = isConnected;
             
+            if (isHost) ensureStrongholdChest();
+
             const oppCard = document.querySelector('.opponent-card');
             if (oppCard) oppCard.style.display = isConnected ? 'flex' : 'none';
             
@@ -11181,6 +11213,7 @@ export function initNeonBruiser(): Cleanup {
                     }
                     break;
                 case 'init-map':
+                    strongholdChestGenerated = !!msg.strongholdChestGenerated;
                     // Clear guest's state
                     clearPlacedObjects();
                     minedStoneCoords.clear();
@@ -11390,6 +11423,57 @@ export function initNeonBruiser(): Cleanup {
                     if (spawned) {
                         spawned.inCave = msg.inCave !== undefined ? isDimensionCave(msg.inCave) : isDimensionCave(opponentInCave);
                         spawned.mesh.visible = (isDimensionCave(spawned.inCave) === isDimensionCave(playerInCave));
+                    }
+                    break;
+                case 'chest-open-request':
+                    if (isHost) {
+                        const requestedChest = placedObjects.find(o => o.type === 'chest' && o.id === msg.id);
+                        if (!requestedChest || activeChest === requestedChest || remoteChestId) {
+                            sendNetworkMessage({ type: 'chest-open-denied', id: msg.id });
+                        } else {
+                            remoteChestId = requestedChest.id;
+                            sendNetworkMessage({
+                                type: 'chest-open-granted', id: requestedChest.id,
+                                items: requestedChest.chestInventoryItems || new Array(27).fill(null),
+                                counts: requestedChest.chestInventoryCounts || new Array(27).fill(0),
+                                durabilities: requestedChest.chestInventoryDurability || new Array(27).fill(null)
+                            });
+                        }
+                    }
+                    break;
+                case 'chest-open-granted':
+                    if (!isHost) {
+                        const grantedChest = placedObjects.find(o => o.type === 'chest' && o.id === msg.id);
+                        if (pendingChestId === msg.id && grantedChest && gameActive) {
+                            pendingChestId = null;
+                            grantedChest.chestInventoryItems = [...msg.items];
+                            grantedChest.chestInventoryCounts = [...msg.counts];
+                            grantedChest.chestInventoryDurability = [...msg.durabilities];
+                            openChestUI(grantedChest, true);
+                            if (activeChest !== grantedChest) sendNetworkMessage({ type: 'chest-close', id: msg.id });
+                        } else sendNetworkMessage({ type: 'chest-close', id: msg.id });
+                    }
+                    break;
+                case 'chest-open-denied':
+                    if (pendingChestId === msg.id) {
+                        pendingChestId = null;
+                        addChatMessage('Chest is in use by the other player.', 'system');
+                    }
+                    break;
+                case 'chest-close':
+                    if (isHost && remoteChestId === msg.id) {
+                        remoteChestId = null;
+                        saveWorld(false);
+                    }
+                    break;
+                case 'chest-contents':
+                    const syncedChest = placedObjects.find(o => o.type === 'chest' && o.id === msg.id);
+                    if (syncedChest && (!isHost || remoteChestId === msg.id) && msg.items?.length === 27 && msg.counts?.length === 27 && msg.durabilities?.length === 27) {
+                        syncedChest.chestInventoryItems = [...msg.items];
+                        syncedChest.chestInventoryCounts = [...msg.counts];
+                        syncedChest.chestInventoryDurability = [...msg.durabilities];
+                        if (activeChest === syncedChest) updateChestUI();
+                        if (isHost) saveWorld(false);
                     }
                     break;
                 case 'sync-placed-object':
@@ -11882,6 +11966,7 @@ export function initNeonBruiser(): Cleanup {
             if (!isConnected) return;
             sendNetworkMessage({
                 type: 'init-map',
+                strongholdChestGenerated,
                 trashCans: trashCanCoords,
                 turretX: turretX,
                 turretZ: turretZ,
@@ -11889,6 +11974,7 @@ export function initNeonBruiser(): Cleanup {
                 weather: currentWeather,
                 timeOffset: timeOffset,
                 placedObjects: placedObjects.map(obj => ({
+                    id: obj.id,
                     type: obj.type,
                     x: obj.pos.x,
                     y: obj.pos.y,
@@ -11978,6 +12064,8 @@ export function initNeonBruiser(): Cleanup {
                 }
             }
             
+            if (isHost) ensureStrongholdChest();
+
             const oppCard = document.querySelector('.opponent-card');
             if (oppCard) oppCard.style.display = isConnected ? 'flex' : 'none';
 
@@ -15892,6 +15980,9 @@ export function initNeonBruiser(): Cleanup {
             wool: 'Wool',
             bed: 'Bed',
             iron_ingot: 'Iron Ingot',
+            bricks: 'Bricks',
+            shield: 'Shield',
+            elementium_ore: 'Elementium Ore',
             raw_iron: 'Raw Iron',
             coal: 'Coal',
             leather: 'Leather',
@@ -15934,7 +16025,19 @@ export function initNeonBruiser(): Cleanup {
             ctx.clearRect(0, 0, 64, 64);
             ctx.imageSmoothingEnabled = true;
 
-            if (type === 'porkchop') {
+            if (['bricks', 'shield', 'elementium_ore'].includes(type)) {
+                ctx.fillStyle = { bricks: '#b9694c', shield: '#63758b', elementium_ore: '#8666bb' }[type];
+                ctx.fillRect(8, 8, 48, 48);
+                ctx.strokeStyle = '#ffffff';
+                ctx.lineWidth = 2;
+                ctx.strokeRect(8, 8, 48, 48);
+                ctx.fillStyle = '#ffffff';
+                ctx.font = 'bold 34px monospace';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText({ bricks: 'B', shield: 'S', elementium_ore: 'E' }[type], 32, 34);
+            }
+            else if (type === 'porkchop') {
                 ctx.fillStyle = '#ff8a9e';
                 ctx.beginPath();
                 ctx.ellipse(32, 34, 16, 12, Math.PI / 6, 0, 2 * Math.PI);
@@ -19196,6 +19299,8 @@ export function initNeonBruiser(): Cleanup {
         }
 
         function clearPlacedObjects() {
+            remoteChestId = null;
+            pendingChestId = null;
             placedObjects.forEach(obj => {
                 scene.remove(obj.mesh);
             });
@@ -26489,9 +26594,23 @@ export function initNeonBruiser(): Cleanup {
             return false;
         }
 
-        function openChestUI(chest) {
+        function openChestUI(chest, granted = false) {
             if (!gameActive || myHealth <= 0 || mapOpen || chatOpen || inventoryOpen) return;
             
+            // A host-granted session prevents simultaneous players taking the same stack.
+            if (isConnected) {
+                if (isHost && remoteChestId === chest.id) {
+                    addChatMessage('Chest is in use by the other player.', 'system');
+                    return;
+                }
+                if (!isHost && !granted) {
+                    if (!pendingChestId) {
+                        pendingChestId = chest.id;
+                        sendNetworkMessage({ type: 'chest-open-request', id: chest.id });
+                    }
+                    return;
+                }
+            }
             activeChest = chest;
             chestUIOpen = true;
             
@@ -26533,7 +26652,7 @@ export function initNeonBruiser(): Cleanup {
             updateChestUI();
         }
 
-        function closeChestUI() {
+        function closeChestUI(relock = true) {
             const overlay = document.getElementById('chest-overlay');
             if (overlay) {
                 overlay.style.display = 'none';
@@ -26559,10 +26678,12 @@ export function initNeonBruiser(): Cleanup {
                 }
             }
             
+            if (isConnected && !isHost && activeChest) sendNetworkMessage({ type: 'chest-close', id: activeChest.id });
+            pendingChestId = null;
             activeChest = null;
             chestUIOpen = false;
             
-            requestPointerLock();
+            if (relock) requestPointerLock();
             saveWorld(false);
         }
 
@@ -26688,6 +26809,10 @@ export function initNeonBruiser(): Cleanup {
             updateChestUI();
             drawChestPlayerInventory();
             updateFloatingItemUI();
+            if (isConnected) sendNetworkMessage({
+                type: 'chest-contents', id: activeChest.id,
+                items: [...items], counts: [...counts], durabilities: [...durabilities]
+            });
         }
 
         function onChestInventoryClick(type, index) {
@@ -27018,6 +27143,7 @@ export function initNeonBruiser(): Cleanup {
             return;
         }
 
+        if (chestUIOpen) closeChestUI(false);
         saveWorld(false);
         gameActive = false;
         clearFallRecovery();
@@ -27112,6 +27238,10 @@ export function initNeonBruiser(): Cleanup {
             takeDamage,
             handleFallLanding,
             spawnPlacedObject,
+            rollStrongholdLoot, ensureStrongholdChest, openChestUI, closeChestUI,
+            onChestSlotClick, onChestInventoryClick, getChestAimTarget,
+            sendMapToPeer, updateFloatingBlocks, getItemIconDataURL,
+            get strongholdBaseY() { return strongholdBaseY; },
             updatePlayerPhysics,
             updateFirstPersonAnimations,
             get recoveryTime() { return recoveryTime; },

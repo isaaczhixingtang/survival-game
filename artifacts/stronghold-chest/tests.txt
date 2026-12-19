@@ -1,0 +1,13 @@
+
+> neon-bruiser@1.0.0 test
+> vitest run
+
+
+ RUN  v4.1.10 /Users/isaac/Documents/GitHub/survival-game/.worktrees/bro-stronghold-chest-loot
+
+
+ Test Files  12 passed (12)
+      Tests  169 passed (169)
+   Start at  09:34:20
+   Duration  44.05s (transform 4.23s, setup 0ms, import 6.92s, tests 39.81s, environment 28.76s)
+
