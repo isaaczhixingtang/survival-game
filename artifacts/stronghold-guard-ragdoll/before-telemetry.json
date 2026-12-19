@@ -1,0 +1,91 @@
+{
+  "errors": [],
+  "telemetry": [
+    {
+      "floor": 3.407744832608122,
+      "time": 3.9999999999999956,
+      "position": [
+        520.0351847099597,
+        4.296635730070906,
+        929.9579322534919
+      ],
+      "parts": 6,
+      "equipment": [
+        {
+          "name": "shield",
+          "detached": false,
+          "visible": true,
+          "position": [
+            521.0970354885808,
+            4.844843309778584,
+            930.0708519020791
+          ]
+        },
+        {
+          "name": "spearGroup",
+          "detached": false,
+          "visible": true,
+          "position": [
+            520.9302615224601,
+            3.775400060521672,
+            930.0606891163866
+          ]
+        },
+        {
+          "name": "swordGroup",
+          "detached": false,
+          "visible": false,
+          "position": [
+            520.9302615224601,
+            3.775400060521672,
+            930.0606891163866
+          ]
+        }
+      ],
+      "removed": true
+    },
+    {
+      "floor": 11.407744832608122,
+      "time": 3.9999999999999956,
+      "position": [
+        520.0277897617918,
+        4.2967623101803305,
+        929.9668332833885
+      ],
+      "parts": 6,
+      "equipment": [
+        {
+          "name": "shield",
+          "detached": false,
+          "visible": true,
+          "position": [
+            521.0896405655882,
+            4.8449698898880085,
+            930.0797529404811
+          ]
+        },
+        {
+          "name": "spearGroup",
+          "detached": false,
+          "visible": true,
+          "position": [
+            520.9228664970651,
+            3.7755266406310963,
+            930.0695899922727
+          ]
+        },
+        {
+          "name": "swordGroup",
+          "detached": false,
+          "visible": false,
+          "position": [
+            520.9228664970651,
+            3.7755266406310963,
+            930.0695899922727
+          ]
+        }
+      ],
+      "removed": true
+    }
+  ]
+}
