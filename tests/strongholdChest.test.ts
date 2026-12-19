@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { rollStrongholdLoot, STONE_TOOLS } from '../src/game/strongholdChest';
+import { rollStrongholdRewards as rollStrongholdLoot, rollStrongholdLoot as filledLoot, STONE_TOOLS } from '../src/game/strongholdChest';
 
 function rolls(...values: number[]) {
     let i = 0;
@@ -41,5 +41,23 @@ describe('independent stronghold chest loot', () => {
                 { type: 'bricks', count: 10 + bucket }, { type: 'iron_ingot', count: 7 + bucket }
             ]);
         }
+    });
+});
+
+describe('minimum occupied stronghold loot slots', () => {
+    it('fills failed rolls with five separate brick stacks using the original quantity range', () => {
+        expect(filledLoot(rolls(1, 1, 1, 1, 1, 1, 0, 0.34, 0.99, 0, 0.99))).toEqual([
+            { type: 'bricks', count: 10 }, { type: 'bricks', count: 11 },
+            { type: 'bricks', count: 12 }, { type: 'bricks', count: 10 },
+            { type: 'bricks', count: 12 }
+        ]);
+    });
+    it('preserves all six successful rewards without extra rolls', () => {
+        expect(filledLoot(rolls(...new Array(9).fill(0)))).toEqual(rollStrongholdLoot(() => 0));
+    });
+    it('fills around successful rare rewards without rolling them again', () => {
+        const loot = filledLoot(rolls(0, 1, 1, 1, 1, 0, 0, 0, 0));
+        expect(loot).toHaveLength(5);
+        expect(loot.map(s => s.type)).toEqual(['iron_sword', 'elementium_ore', 'bricks', 'bricks', 'bricks']);
     });
 });

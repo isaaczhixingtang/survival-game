@@ -3,7 +3,7 @@ import { updatePushableRagdoll, REMAINS_LIFETIME, captureRemainsPose, applyRemai
 import { animateZombieRagdoll } from './zombieRagdoll';
 import { prepareGuardRagdoll } from './guardRagdoll';
 import { strongholdRemainsFloor } from './strongholdFloor';
-import { STRONGHOLD_CHEST_ID, rollStrongholdLoot } from './strongholdChest';
+import { STRONGHOLD_SECOND_FLOOR_CHEST_ID, STRONGHOLD_CHEST_ID, rollStrongholdLoot } from './strongholdChest';
 import * as ThreeLib from 'three';
 import { fallOutcome, recoveryPose } from './fallRecovery';
 import { createMountainTumble, shouldStartMountainTumble, stepMountainTumble, TUMBLE_RADIUS } from './mountainTumble';
@@ -1030,6 +1030,7 @@ export function initNeonBruiser(): Cleanup {
             
             resetGameScene();
             strongholdChestGenerated = false;
+            strongholdSecondFloorChestGenerated = false;
             ensureStrongholdChest();
             
             // Reset spawn position in Plains
@@ -1762,6 +1763,7 @@ export function initNeonBruiser(): Cleanup {
         let respawnPoint = null; // { x, y, z, inCave }
         let strongholdBaseY = 0;
         let strongholdChestGenerated = false;
+        let strongholdSecondFloorChestGenerated = false;
         let remoteChestId = null;
         let pendingChestId = null;
         let activeFurnace = null;
@@ -5123,21 +5125,31 @@ export function initNeonBruiser(): Cleanup {
         }
 
         function ensureStrongholdChest() {
-            if (!isHost || strongholdChestGenerated) return false;
-            strongholdChestGenerated = true;
-            if (placedObjects.some(obj => obj.id === STRONGHOLD_CHEST_ID)) return true;
-            const chest = spawnPlacedObject('chest', new THREE.Vector3(524, strongholdBaseY + 8, 934), false, STRONGHOLD_CHEST_ID);
-            chest.inCave = false;
-            chest.mesh.visible = !isDimensionCave(playerInCave);
-            chest.chestInventoryItems = new Array(27).fill(null);
-            chest.chestInventoryCounts = new Array(27).fill(0);
-            chest.chestInventoryDurability = new Array(27).fill(null);
-            rollStrongholdLoot().forEach((stack, i) => {
-                chest.chestInventoryItems[i] = stack.type;
-                chest.chestInventoryCounts[i] = stack.count;
-                chest.chestInventoryDurability[i] = isTool(stack.type) ? getMaxDurability(stack.type) : null;
-            });
-            return true;
+            if (!isHost) return false;
+            let changed = false;
+            for (const floor of [3, 2]) {
+                const generated = floor === 3 ? strongholdChestGenerated : strongholdSecondFloorChestGenerated;
+                if (generated) continue;
+                const id = floor === 3 ? STRONGHOLD_CHEST_ID : STRONGHOLD_SECOND_FLOOR_CHEST_ID;
+                if (!placedObjects.some(obj => obj.id === id)) {
+                    const chest = spawnPlacedObject('chest', new THREE.Vector3(524, strongholdBaseY + (floor - 1) * 4, 934), false, id);
+                    chest.inCave = false;
+                    chest.mesh.visible = !isDimensionCave(playerInCave);
+                    chest.chestInventoryItems = new Array(27).fill(null);
+                    chest.chestInventoryCounts = new Array(27).fill(0);
+                    chest.chestInventoryDurability = new Array(27).fill(null);
+                    rollStrongholdLoot().forEach((stack, i) => {
+                        chest.chestInventoryItems[i] = stack.type;
+                        chest.chestInventoryCounts[i] = stack.count;
+                        chest.chestInventoryDurability[i] = isTool(stack.type) ? getMaxDurability(stack.type) : null;
+                    });
+                }
+                // Also mark existing objects without rerolling their contents during migration.
+                if (floor === 3) strongholdChestGenerated = true;
+                else strongholdSecondFloorChestGenerated = true;
+                changed = true;
+            }
+            return changed;
         }
 
         function spawnStronghold() {
@@ -10149,6 +10161,7 @@ export function initNeonBruiser(): Cleanup {
                 physicsMode: physicsMode,
                 date: new Date().toLocaleString(),
                 strongholdChestGenerated,
+                strongholdSecondFloorChestGenerated,
                 savedCycleMs: savedCycleMs,
                 mpCode: mpCode,
                 
@@ -10356,6 +10369,7 @@ export function initNeonBruiser(): Cleanup {
              }
              
              strongholdChestGenerated = !!save.strongholdChestGenerated;
+             strongholdSecondFloorChestGenerated = !!save.strongholdSecondFloorChestGenerated;
              const migratedStrongholdChest = ensureStrongholdChest();
 
              // Sync visibility based on whether the player is in a cave
@@ -11214,6 +11228,7 @@ export function initNeonBruiser(): Cleanup {
                     break;
                 case 'init-map':
                     strongholdChestGenerated = !!msg.strongholdChestGenerated;
+                    strongholdSecondFloorChestGenerated = !!msg.strongholdSecondFloorChestGenerated;
                     // Clear guest's state
                     clearPlacedObjects();
                     minedStoneCoords.clear();
@@ -11967,6 +11982,7 @@ export function initNeonBruiser(): Cleanup {
             sendNetworkMessage({
                 type: 'init-map',
                 strongholdChestGenerated,
+                strongholdSecondFloorChestGenerated,
                 trashCans: trashCanCoords,
                 turretX: turretX,
                 turretZ: turretZ,

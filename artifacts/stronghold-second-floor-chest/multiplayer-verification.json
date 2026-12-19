@@ -1,0 +1,10 @@
+{
+  "transport": "Two isolated browser contexts; captured PeerJS JSON messages routed through the actual game network handler",
+  "guestOpened": true,
+  "hostBlocked": true,
+  "hostCanOpenAfterRelease": true,
+  "hostEmpty": true,
+  "guestCount": 1,
+  "resyncedEmpty": true,
+  "errors": []
+}
