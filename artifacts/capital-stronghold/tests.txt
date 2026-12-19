@@ -1,0 +1,13 @@
+
+> neon-bruiser@1.0.0 test
+> vitest run
+
+
+ RUN  v4.1.10 /Users/isaac/Documents/GitHub/survival-game/.worktrees/bro-capital-stronghold-island
+
+
+ Test Files  14 passed (14)
+      Tests  220 passed (220)
+   Start at  21:12:18
+   Duration  150.52s (transform 9.23s, setup 0ms, import 13.79s, tests 141.04s, environment 64.20s)
+

@@ -2,6 +2,7 @@
 import { updatePushableRagdoll, REMAINS_LIFETIME, captureRemainsPose, applyRemainsPose } from './pushableRagdoll';
 import { animateZombieRagdoll } from './zombieRagdoll';
 import { prepareGuardRagdoll } from './guardRagdoll';
+import { CAPITAL, CAPITAL_WALLS, CAPITAL_LADDERS, CAPITAL_OBJECTS, CAPITAL_TREES, CAPITAL_GUARDS, capitalDistance, capitalTerrainHeight } from './capitalStronghold';
 import { strongholdRemainsFloor } from './strongholdFloor';
 import { STRONGHOLD_SECOND_FLOOR_CHEST_ID, STRONGHOLD_CHEST_ID, rollStrongholdLoot } from './strongholdChest';
 import * as ThreeLib from 'three';
@@ -1033,6 +1034,8 @@ export function initNeonBruiser(): Cleanup {
             resetGameScene();
             strongholdChestGenerated = false;
             strongholdSecondFloorChestGenerated = false;
+            capitalObjectsGenerated = false;
+            ensureCapitalObjects();
             ensureStrongholdChest();
             
             // Reset spawn position in Plains
@@ -1832,6 +1835,7 @@ export function initNeonBruiser(): Cleanup {
         };
         const placedObjects = [];
         let respawnPoint = null; // { x, y, z, inCave }
+        let capitalObjectsGenerated = false;
         let strongholdBaseY = 0;
         let strongholdChestGenerated = false;
         let strongholdSecondFloorChestGenerated = false;
@@ -2373,6 +2377,8 @@ export function initNeonBruiser(): Cleanup {
                 }
             }
 
+            h = capitalTerrainHeight(x, z, h);
+
             // Edge mountain boundaries only at the very limit of the infinitely large world (3,000,000 coordinates)
             if (r > 2999950) {
                 const factor = (r - 2999950) / 45;
@@ -2585,6 +2591,9 @@ export function initNeonBruiser(): Cleanup {
                 skipOceanBlend = true;
             }
             
+            if (capitalDistance(x, z) < CAPITAL.radius && y > -0.5) {
+                r_col = forestR; g_col = forestG; b_col = forestB;
+            }
             if (y < -0.5 && !skipOceanBlend) {
                 const depthFactor = Math.min(1.0, (-0.5 - y) / 5.0);
                 r_col = r_col * (1 - depthFactor) + 0.25 * depthFactor;
@@ -2814,11 +2823,13 @@ export function initNeonBruiser(): Cleanup {
             sunLight.shadow.camera.top = d;
             sunLight.shadow.camera.bottom = -d;
             scene.add(sunLight);
+            scene.add(sunLight.target);
 
             // Moon directional light
             moonLight = new THREE.DirectionalLight(0x7090ff, 0.0);
             moonLight.castShadow = false; // moon doesn't need high-res shadows
             scene.add(moonLight);
+            scene.add(moonLight.target);
 
             // Celestial sphere indicators (Visual sun & moon spheres)
             const sunGeo = new THREE.SphereGeometry(6, 16, 16);
@@ -5197,6 +5208,75 @@ export function initNeonBruiser(): Cleanup {
             crystalLeviathans = crystalLeviathans.filter(lev => !lev.removed);
         }
 
+        // Host-owned generated objects use the same save/network path as player furniture.
+        function ensureCapitalObjects() {
+            if (!isHost || capitalObjectsGenerated) return false;
+            const previousRespawn = respawnPoint;
+            for (const item of CAPITAL_OBJECTS) {
+                if (placedObjects.some(obj => obj.id === item.id)) continue;
+                const obj = spawnPlacedObject(item.type, new THREE.Vector3(item.x, CAPITAL.baseY, item.z), false, item.id);
+                obj.inCave = false;
+                obj.initialRotationY = item.rotation;
+                obj.mesh.rotation.y = item.rotation;
+                obj.mesh.visible = !isDimensionCave(playerInCave);
+            }
+            // Generating beds must not move the player's chosen spawn point.
+            respawnPoint = previousRespawn;
+            capitalObjectsGenerated = true;
+            return true;
+        }
+
+        function spawnCapitalStronghold() {
+            if (scene.getObjectByName('capitalStronghold')) return;
+            const group = new THREE.Group();
+            group.name = 'capitalStronghold';
+            const texture = createBrickTexture();
+            texture.repeat.set(1, 1);
+            const wallMat = new THREE.MeshStandardMaterial({ map: texture, color: 0xb7b0a5, roughness: .9 });
+            const geo = new THREE.BoxGeometry(1, 1, 1);
+            // Individual block courses make the five-block height visible.
+            const count = CAPITAL_WALLS.reduce((n, box) => n + box.maxY - box.minY, 0);
+            const walls = new THREE.InstancedMesh(geo, wallMat, count);
+            const matrix = new THREE.Matrix4();
+            let index = 0;
+            for (const box of CAPITAL_WALLS) for (let y = box.minY; y < box.maxY; y++) {
+                matrix.makeTranslation((box.minX + box.maxX) / 2, y + .5, (box.minZ + box.maxZ) / 2);
+                walls.setMatrixAt(index++, matrix);
+            }
+            walls.castShadow = walls.receiveShadow = true;
+            group.add(walls);
+            const floorMat = new THREE.MeshStandardMaterial({ color: 0x777570, roughness: .95, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
+            const floor = new THREE.Mesh(new THREE.BoxGeometry(37, .3, 41), floorMat);
+            floor.position.set(CAPITAL.x, CAPITAL.baseY - .15, CAPITAL.z);
+            floor.receiveShadow = true; group.add(floor);
+            for (const side of [-1, 1]) {
+                const towerFloor = new THREE.Mesh(new THREE.CylinderGeometry(4.6, 4.6, .3, 32), floorMat);
+                towerFloor.position.set(CAPITAL.x + side * 18, CAPITAL.baseY - .15, CAPITAL.z + 20);
+                towerFloor.receiveShadow = true; group.add(towerFloor);
+            }
+            const wood = new THREE.MeshStandardMaterial({ color: 0x9b693c, roughness: .9 });
+            for (const ladder of CAPITAL_LADDERS) {
+                const g = new THREE.Group();
+                for (const x of [-.3, .3]) {
+                    const rail = new THREE.Mesh(new THREE.BoxGeometry(.08, 5, .08), wood);
+                    rail.position.set(x, 2.5, 0); g.add(rail);
+                }
+                for (let y = .2; y < 5; y += .25) {
+                    const rung = new THREE.Mesh(new THREE.BoxGeometry(.65, .06, .08), wood);
+                    rung.position.y = y; g.add(rung);
+                }
+                g.rotation.y = ladder.rotation;
+                g.position.set(ladder.x, ladder.bottom, ladder.z); group.add(g);
+            }
+            scene.add(group);
+            // The original ocean plane stops at 1400; give this distant island real water.
+            const ocean = new THREE.Mesh(new THREE.PlaneGeometry(2400, 2400), new THREE.MeshStandardMaterial({ color: 0x0f3060, roughness: .15, metalness: .85, transparent: true, opacity: .7, side: THREE.DoubleSide }));
+            ocean.rotation.x = -Math.PI / 2;
+            ocean.position.set(CAPITAL.x, WATER_Y, CAPITAL.z);
+            ocean.name = 'capitalOcean'; scene.add(ocean);
+            for (const tree of CAPITAL_TREES) spawnSinglePineTree(tree.x, tree.z);
+        }
+
         function ensureStrongholdChest() {
             if (!isHost) return false;
             let changed = false;
@@ -6331,6 +6411,7 @@ export function initNeonBruiser(): Cleanup {
             // Spawn Stronghold Island resources and building (center 520, 930)
             spawnStrongholdIslandResources();
             spawnStronghold();
+            spawnCapitalStronghold();
 
             // 11b. Spawn 50 more pine trees at the main spawn island (Plains: x > 20, d1 < 210)
             for (let i = 0; i < 50; i++) {
@@ -6498,6 +6579,9 @@ export function initNeonBruiser(): Cleanup {
             }
 
             // Ocean bed sand blend
+            if (capitalDistance(x, z) < CAPITAL.radius && y > -0.5) {
+                r_col = forestR; g_col = forestG; b_col = forestB;
+            }
             if (y < -0.5 && !skipOceanBlend) {
                 const depthFactor = Math.min(1.0, (-0.5 - y) / 5.0);
                 r_col = r_col * (1 - depthFactor) + 0.25 * depthFactor;
@@ -6539,6 +6623,8 @@ export function initNeonBruiser(): Cleanup {
             });
             installMimicBurrowMask(mat);
             const mesh = new THREE.Mesh(geo, mat);
+            mesh.name = `overworldChunk:${cx},${cz}`;
+            mesh.position.set(chunkCenterX, 0, chunkCenterZ);
             mesh.receiveShadow = true;
             mesh.matrixAutoUpdate = false;
             mesh.updateMatrix();
@@ -6978,7 +7064,7 @@ export function initNeonBruiser(): Cleanup {
                                 const tz = chunkCenterZ + (hashCoords(c.cx, c.cz + t) - 0.5) * 360;
                                 const ty = getTerrainHeight(tx, tz, false);
                                 
-                                if (ty > 0.0) {
+                                if (ty > 0.0 && capitalDistance(tx, tz) > CAPITAL.blendRadius) {
                                     const treeKey = `${tx.toFixed(1)},${tz.toFixed(1)}`;
                                     if (choppedTreeCoords.has(treeKey)) continue;
                                     const treeGroup = new THREE.Group();
@@ -7031,6 +7117,11 @@ export function initNeonBruiser(): Cleanup {
                 }
             });
 
+            if (staticOcean && capitalDistance(camera.position.x, camera.position.z) < CAPITAL.oceanRadius) staticOcean.visible = false;
+            for (const name of ['capitalStronghold', 'capitalOcean']) {
+                const mesh = scene.getObjectByName(name);
+                if (mesh) mesh.visible = !isDimensionCave(playerInCave);
+            }
             // Sync visibility of all placed blocks with player's dimension
             placedObjects.forEach(obj => {
                 if (obj.mesh) {
@@ -8255,6 +8346,8 @@ export function initNeonBruiser(): Cleanup {
                         secondpinecone: { x: 350, z: 650 },
                         mushroom: { x: 520, z: 650 },
                         mushroomisland: { x: 520, z: 650 },
+                        capital: { x: CAPITAL.x, z: CAPITAL.z + 30 },
+                        capitalstronghold: { x: CAPITAL.x, z: CAPITAL.z + 30 },
                         stronghold: { x: 508, z: 930 },
                         stronghold3: { x: 520, y: () => strongholdBaseY + 8.0, z: 930 },
                         strongholdroof: { x: 520, y: () => strongholdBaseY + 12.0, z: 930 },
@@ -9308,6 +9401,9 @@ export function initNeonBruiser(): Cleanup {
                         child.material.opacity = 1.0;
                     }
                 });
+                if (choppedTreeCoords.has(`${tree.x.toFixed(1)},${tree.z.toFixed(1)}`)) {
+                    tree.isChopped = true; tree.logsLeft = 0; tree.group.visible = false;
+                }
             });
         }
 
@@ -10256,6 +10352,7 @@ export function initNeonBruiser(): Cleanup {
                 cheatsEnabled: cheatsEnabled,
                 physicsMode: physicsMode,
                 date: new Date().toLocaleString(),
+                capitalObjectsGenerated,
                 strongholdChestGenerated,
                 strongholdSecondFloorChestGenerated,
                 savedCycleMs: savedCycleMs,
@@ -10465,6 +10562,8 @@ export function initNeonBruiser(): Cleanup {
                  });
              }
              
+             capitalObjectsGenerated = !!save.capitalObjectsGenerated;
+             const migratedCapital = ensureCapitalObjects();
              strongholdChestGenerated = !!save.strongholdChestGenerated;
              strongholdSecondFloorChestGenerated = !!save.strongholdSecondFloorChestGenerated;
              const migratedStrongholdChest = ensureStrongholdChest();
@@ -10488,7 +10587,7 @@ export function initNeonBruiser(): Cleanup {
              document.getElementById('hud').style.display = 'flex';
              
              gameActive = true;
-             if (migratedStrongholdChest) saveWorld(false);
+             if (migratedStrongholdChest || migratedCapital) saveWorld(false);
              document.activeElement.blur();
              window.focus();
              
@@ -11100,7 +11199,7 @@ export function initNeonBruiser(): Cleanup {
             activeBushId = null;
             if (opponentGroup) opponentGroup.visible = isConnected;
             
-            if (isHost) ensureStrongholdChest();
+            if (isHost) { ensureStrongholdChest(); ensureCapitalObjects(); }
 
             const oppCard = document.querySelector('.opponent-card');
             if (oppCard) oppCard.style.display = isConnected ? 'flex' : 'none';
@@ -11109,6 +11208,7 @@ export function initNeonBruiser(): Cleanup {
         }
 
         function resetGameScene() {
+            capitalObjectsGenerated = false;
             resetAdmin();
             timeOffset = 30000 - (Date.now() % (CYCLE_DURATION * 1000));
             respawnPoint = null;
@@ -11325,6 +11425,7 @@ export function initNeonBruiser(): Cleanup {
                     }
                     break;
                 case 'init-map':
+                    capitalObjectsGenerated = !!msg.capitalObjectsGenerated;
                     strongholdChestGenerated = !!msg.strongholdChestGenerated;
                     strongholdSecondFloorChestGenerated = !!msg.strongholdSecondFloorChestGenerated;
                     // Clear guest's state
@@ -12079,6 +12180,7 @@ export function initNeonBruiser(): Cleanup {
             if (!isConnected) return;
             sendNetworkMessage({
                 type: 'init-map',
+                capitalObjectsGenerated,
                 strongholdChestGenerated,
                 strongholdSecondFloorChestGenerated,
                 trashCans: trashCanCoords,
@@ -12179,7 +12281,7 @@ export function initNeonBruiser(): Cleanup {
                 }
             }
             
-            if (isHost) ensureStrongholdChest();
+            if (isHost) { ensureStrongholdChest(); ensureCapitalObjects(); }
 
             const oppCard = document.querySelector('.opponent-card');
             if (oppCard) oppCard.style.display = isConnected ? 'flex' : 'none';
@@ -12889,6 +12991,9 @@ export function initNeonBruiser(): Cleanup {
             // Position celestial body spheres relative to player
             const px = camera ? camera.position.x : 0;
             const pz = camera ? camera.position.z : 0;
+            // Keep directional lighting and its shadow frustum over distant terrain.
+            sunLight.target.position.set(px, 0, pz);
+            moonLight.target.position.set(px, 0, pz);
 
             if (cycleTime < 540) {
                 sunLight.intensity = finalSunIntensity;
@@ -13697,6 +13802,7 @@ export function initNeonBruiser(): Cleanup {
                 { x: 513.4, z: 930, bottom: strongholdBaseY + 4, top: strongholdBaseY + 8 },
                 { x: 520, z: 923.4, bottom: strongholdBaseY + 8, top: strongholdBaseY + 12 }
             );
+            if (!playerInCave) ladders.push(...CAPITAL_LADDERS);
             const candidate = ladders.find(l => Math.hypot(camera.position.x - l.x, camera.position.z - l.z) < 0.8 && feetY >= l.bottom - 0.2 && feetY <= l.top + 0.2);
             ladderReleaseTimer = Math.max(0, ladderReleaseTimer - delta);
             const facingX = -Math.sin(camera.rotation.y), facingZ = -Math.cos(camera.rotation.y);
@@ -13806,7 +13912,7 @@ export function initNeonBruiser(): Cleanup {
             }
 
             // Stronghold horizontal collision resolution
-            if (camera.position.x >= 508 && camera.position.x <= 532 && camera.position.z >= 918 && camera.position.z <= 942) {
+            if (!playerInCave && (capitalDistance(camera.position.x, camera.position.z) < 40 || (camera.position.x >= 508 && camera.position.x <= 532 && camera.position.z >= 918 && camera.position.z <= 942))) {
                 const playerRadius = 0.4;
                 const px = camera.position.x;
                 const pz = camera.position.z;
@@ -13829,7 +13935,8 @@ export function initNeonBruiser(): Cleanup {
                     { minX: 512, maxX: 528, minY: strongholdBaseY + 4, maxY: strongholdBaseY + 12, minZ: 937, maxZ: 938 }
                 ];
                 
-                strongholdAABBs.forEach(box => {
+                const collisionBoxes = capitalDistance(px, pz) < 40 ? CAPITAL_WALLS : strongholdAABBs;
+                collisionBoxes.forEach(box => {
                     const cx = Math.max(box.minX, Math.min(px, box.maxX));
                     const cz = Math.max(box.minZ, Math.min(pz, box.maxZ));
                     const dx = px - cx;
@@ -14122,6 +14229,18 @@ export function initNeonBruiser(): Cleanup {
                         }
                     }
                 });
+            }
+
+            if (!playerInCave && capitalDistance(camera.position.x, camera.position.z) < 40) {
+                const feet = camera.position.y - 1.6;
+                for (const box of CAPITAL_WALLS) {
+                    if (camera.position.x < box.minX - .3 || camera.position.x > box.maxX + .3 || camera.position.z < box.minZ - .3 || camera.position.z > box.maxZ + .3) continue;
+                    if (velocity.y <= 0 && feet >= box.maxY - .35 && feet <= box.maxY) {
+                        camera.position.y = box.maxY + 1.6; velocity.y = 0; groundedThisFrame = true;
+                    } else if (velocity.y > 0 && feet + 1.8 >= box.minY && feet + 1.8 <= box.minY + .3) {
+                        camera.position.y = box.minY - .201; velocity.y = 0;
+                    }
+                }
             }
 
             // The mimic's back is a moving platform.
@@ -19476,7 +19595,7 @@ export function initNeonBruiser(): Cleanup {
                     burnTimeLeft: type === 'campfire' ? 60.0 : 0
                 };
                 placedObjects.push(newObj);
-                if (type === 'bed') {
+                if (type === 'bed' && !existingId?.startsWith('capital_')) {
                     respawnPoint = {
                         x: pos.x,
                         y: pos.y,
@@ -22522,7 +22641,8 @@ export function initNeonBruiser(): Cleanup {
                 { id: 'stronghold_guard_lvl2_1', x: 516.5, z: 926.5, levelY: strongholdBaseY + 4.0 },
                 { id: 'stronghold_guard_lvl2_2', x: 520.5, z: 934.5, levelY: strongholdBaseY + 4.0 },
                 { id: 'stronghold_guard_lvl3_1', x: 523.5, z: 926.5, levelY: strongholdBaseY + 8.0 },
-                { id: 'stronghold_guard_lvl3_2', x: 520.5, z: 934.5, levelY: strongholdBaseY + 8.0 }
+                { id: 'stronghold_guard_lvl3_2', x: 520.5, z: 934.5, levelY: strongholdBaseY + 8.0 },
+                ...CAPITAL_GUARDS
             ];
             
             guardsData.forEach(gd => {
@@ -27535,6 +27655,8 @@ export function initNeonBruiser(): Cleanup {
             takeDamage,
             handleFallLanding,
             spawnPlacedObject,
+            CAPITAL, CAPITAL_WALLS, CAPITAL_LADDERS, CAPITAL_OBJECTS, CAPITAL_TREES, ensureCapitalObjects, updateChunks, updateDayNightCycle,
+            get capitalObjectsGenerated() { return capitalObjectsGenerated; },
             rollStrongholdLoot, ensureStrongholdChest, openChestUI, closeChestUI,
             onChestSlotClick, onChestInventoryClick, getChestAimTarget,
             sendMapToPeer, updateFloatingBlocks, getItemIconDataURL,

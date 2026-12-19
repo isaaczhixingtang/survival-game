@@ -1367,7 +1367,7 @@ describe('Survivalism Game Tests', () => {
       api.saveWorld(false); api.loadWorld(id);
       expect(api.countItem('gold_nugget')).toBe(7);
       for (const [type, color] of [['iron_block',0xd4dce6], ['gold_block',0xffcf22]]) {
-        const obj = api.placedObjects.find((o: any) => o.type === type);
+        const obj = api.placedObjects.find((o: any) => o.type === type && !o.id.startsWith('capital_'));
         expect(obj.mesh.material.color.getHex()).toBe(color);
         const drops = api.droppedFoods.length;
         api.minePlacedObject(obj);
@@ -1376,7 +1376,7 @@ describe('Survivalism Game Tests', () => {
         expect(api.droppedFoods.at(-1).type).toBe(type);
       }
       api.saveWorld(false); api.loadWorld(id);
-      expect(api.placedObjects.some((o: any) => ['iron_block','gold_block'].includes(o.type))).toBe(false);
+      expect(api.placedObjects.some((o: any) => ['iron_block','gold_block'].includes(o.type) && !o.id.startsWith('capital_'))).toBe(false);
     });
   });
 
@@ -1973,15 +1973,107 @@ describe('Survivalism Game Tests', () => {
     });
   });
 
+  describe('Capital stronghold integration', () => {
+    it('generates furnishings once, keeps the chosen respawn, and migrates old saves', () => {
+      api.startNewWorld();
+      expect(api.placedObjects.filter((o: any) => o.id.startsWith('capital_'))).toHaveLength(20);
+      expect(api.respawnPoint).toBeNull();
+      expect(api.ensureCapitalObjects()).toBe(false);
+      api.saveWorld(false);
+      const save = api.getSavedWorlds()[0];
+      delete save.capitalObjectsGenerated;
+      save.placedObjects = save.placedObjects.filter((o: any) => !o.id.startsWith('capital_'));
+      api.saveWorldsList([save]);
+      api.loadWorld(save.id);
+      expect(api.capitalObjectsGenerated).toBe(true);
+      expect(api.placedObjects.filter((o: any) => o.id.startsWith('capital_'))).toHaveLength(20);
+      expect(api.getSavedWorlds()[0].capitalObjectsGenerated).toBe(true);
+    });
+    it('persists looted chests, removed stockpile blocks, furnace state and bed rotation', () => {
+      api.startNewWorld();
+      const chest = api.placedObjects.find((o: any) => o.id === 'capital_chest_west');
+      api.openChestUI(chest); api.closeChestUI();
+      chest.chestInventoryItems[0] = 'gold_ingot'; chest.chestInventoryCounts[0] = 9;
+      const furnace = api.placedObjects.find((o: any) => o.id === 'capital_furnace');
+      furnace.furnaceState = { inputType: 'iron_ore', inputCount: 2, progress: 3 };
+      const idx = api.placedObjects.findIndex((o: any) => o.id === 'capital_gold_0');
+      api.scene.remove(api.placedObjects[idx].mesh); api.placedObjects.splice(idx, 1);
+      api.respawnPoint = { x: 60, y: 3, z: 20, inCave: false };
+      api.saveWorld(false); const save = api.getSavedWorlds()[0];
+      api.loadWorld(save.id); api.ensureCapitalObjects();
+      expect(api.placedObjects.find((o: any) => o.id === 'capital_gold_0')).toBeUndefined();
+      expect(api.placedObjects.find((o: any) => o.id === chest.id).chestInventoryCounts[0]).toBe(9);
+      expect(api.placedObjects.find((o: any) => o.id === furnace.id).furnaceState.progress).toBe(3);
+      expect(api.placedObjects.filter((o: any) => o.id.startsWith('capital_bed')).every((o: any) => o.mesh.rotation.y === 0)).toBe(true);
+      expect(api.respawnPoint.x).toBe(60);
+    });
+    it('replays the host snapshot without duplicating or regenerating guest objects', () => {
+      api.startNewWorld();
+      const messages: any[] = []; api.isConnected = true;
+      api.connection = { open: true, send: (s: string) => messages.push(JSON.parse(s)) };
+      api.sendMapToPeer(0, 0, []);
+      const snapshot = messages.find(m => m.type === 'init-map');
+      expect(snapshot.capitalObjectsGenerated).toBe(true);
+      api.isHost = false;
+      api.handleNetworkMessage(JSON.stringify(snapshot)); api.handleNetworkMessage(JSON.stringify(snapshot));
+      expect(api.ensureCapitalObjects()).toBe(false);
+      const objects = api.placedObjects.filter((o: any) => o.id.startsWith('capital_'));
+      expect(objects).toHaveLength(20); expect(new Set(objects.map((o: any) => o.id)).size).toBe(20);
+      expect(api.respawnPoint).toBeNull();
+    });
+    it('renders distant terrain at the same world coordinates used by physics and preserves felled trees', () => {
+      api.startNewWorld();
+      api.camera.position.set(-3480, 4.6, 3930); api.updateChunks();
+      const mesh = api.scene.getObjectByName('overworldChunk:-9,10');
+      expect(mesh.position.x).toBe(-3600); expect(mesh.position.z).toBe(4000);
+      expect(mesh.matrix.elements[12]).toBe(-3600);
+      expect(mesh.matrix.elements[14]).toBe(4000);
+      const pos = mesh.geometry.attributes.position;
+      for (let i = 0; i < pos.count; i += 41) {
+        expect(pos.getY(i)).toBeCloseTo(api.getTerrainHeight(pos.getX(i) - 3600, pos.getZ(i) + 4000), 4);
+      }
+      const tree = api.CAPITAL_TREES[0];
+      api.handleNetworkMessage(JSON.stringify({ type: 'chop-tree', x: tree.x, z: tree.z }));
+      api.saveWorld(false); const save = api.getSavedWorlds()[0];
+      expect(save.choppedTreeCoords).toContain(`${tree.x.toFixed(1)},${tree.z.toFixed(1)}`);
+      api.loadWorld(save.id);
+      const renderedTree = api.scene.children.find((o: any) => Math.abs(o.position.x - tree.x) < .01 && Math.abs(o.position.z - tree.z) < .01);
+      expect(renderedTree.visible).toBe(false);
+    });
+    it('allows entrance and tower traversal, blocks walls and climbs each first-level ladder', () => {
+      api.startNewWorld();
+      api.camera.position.set(-3480, 4.6, 3950); api.updatePlayerPhysics(.016);
+      expect(api.camera.position.z).toBeCloseTo(3950);
+      api.camera.position.set(-3462, 4.6, 3930); api.updatePlayerPhysics(.016);
+      expect(Math.abs(api.camera.position.x - -3462)).toBeGreaterThan(.5);
+      for (const side of [-1, 1]) {
+        api.camera.position.set(-3480 + side * 16, 4.6, 3947); api.updatePlayerPhysics(.016);
+        expect(api.camera.position.x).toBeCloseTo(-3480 + side * 16);
+      }
+      for (const ladder of api.CAPITAL_LADDERS) {
+        api.onKeyUp({ code: 'KeyW' });
+        api.camera.position.set(ladder.x - .5, 4.6, ladder.z); api.camera.rotation.set(0, -Math.PI / 2, 0);
+        api.onKeyDown({ code: 'KeyW', preventDefault() {} });
+        api.updatePlayerPhysics(.1);
+        expect(api.camera.position.y).toBeGreaterThan(4.6);
+        api.onKeyUp({ code: 'KeyW' });
+        api.onKeyDown({ code: 'KeyA', preventDefault() {} }); api.updatePlayerPhysics(.1);
+        api.onKeyUp({ code: 'KeyA' });
+        for (let i = 0; i < 10; i++) api.updatePlayerPhysics(.1);
+      }
+    });
+  });
+
   // ----------------------------------------------------
   // Feature Group 8: Stronghold Guards Mechanics
   // ----------------------------------------------------
   describe('Stronghold Guards Mechanics', () => {
-    it('should spawn six stronghold guards on startup', () => {
+    it('should preserve six original guards and add two capital guards on startup', () => {
       api.startNewWorld();
       
       const guards = api.zombies.filter((z: any) => z.type === 'stronghold_guard');
-      expect(guards.length).toBe(6);
+      expect(guards.filter((z: any) => z.id.startsWith('stronghold_'))).toHaveLength(6);
+      expect(guards.filter((z: any) => z.id.startsWith('capital_'))).toHaveLength(2);
       expect(guards[0].health).toBe(150);
       expect(guards[1].health).toBe(150);
     });
@@ -2078,14 +2170,14 @@ describe('Survivalism Game Tests', () => {
       
       // Verify we have guards
       const initialGuardCount = api.zombies.filter((z: any) => z.type === 'stronghold_guard').length;
-      expect(initialGuardCount).toBe(6);
+      expect(initialGuardCount).toBe(8);
 
       // Perform a general night clear (forceAll = false)
       api.clearZombies(false);
       
       // Guards should still be there!
       const afterClearCount = api.zombies.filter((z: any) => z.type === 'stronghold_guard').length;
-      expect(afterClearCount).toBe(6);
+      expect(afterClearCount).toBe(8);
 
       // Perform a hard force clear (forceAll = true)
       api.clearZombies(true);
@@ -2100,7 +2192,7 @@ describe('Survivalism Game Tests', () => {
       api.cheatsEnabled = true;
       
       const initialGuardCount = api.zombies.filter((z: any) => z.type === 'stronghold_guard').length;
-      expect(initialGuardCount).toBe(6);
+      expect(initialGuardCount).toBe(8);
       
       // Execute /kill command
       const chatInput = document.getElementById('chat-input') as HTMLInputElement;
@@ -2113,7 +2205,7 @@ describe('Survivalism Game Tests', () => {
       const mimicCount = api.zombies.filter((z: any) => z.type === 'house_mimic').length;
       
       expect(aliveGuardCount).toBe(0);
-      expect(deadGuardCount).toBe(6);
+      expect(deadGuardCount).toBe(8);
       expect(mimicCount).toBe(4);
       
       // Verify house mimic fields are set

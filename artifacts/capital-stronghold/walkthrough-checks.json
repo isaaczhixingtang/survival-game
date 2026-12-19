@@ -1,0 +1,61 @@
+{
+  "steps": [
+    {
+      "label": "Main entrance · two guards · open front towers",
+      "x": -3480,
+      "y": 4.6,
+      "z": 3950.0242214532864
+    },
+    {
+      "label": "Walk-in west tower · ladder stops at level-one height",
+      "x": -3498.623836592813,
+      "y": 4.6,
+      "z": 3948.579216778634
+    },
+    {
+      "label": "West tower ladder · reserved for future floors",
+      "x": -3500.75,
+      "y": 6.579999999999997,
+      "z": 3950
+    },
+    {
+      "label": "West tower ladder · reserved for future floors",
+      "x": -3500.75,
+      "y": 5.479999999999999,
+      "z": 3950
+    },
+    {
+      "label": "East tower ladder · reserved for future floors",
+      "x": -3459.25,
+      "y": 6.579999999999997,
+      "z": 3950
+    },
+    {
+      "label": "East tower ladder · reserved for future floors",
+      "x": -3459.25,
+      "y": 5.479999999999999,
+      "z": 3950
+    },
+    {
+      "label": "Rear-right ladder · reserved for future floors",
+      "x": -3463.25,
+      "y": 6.579999999999997,
+      "z": 3925
+    },
+    {
+      "label": "Rear-right ladder · reserved for future floors",
+      "x": -3463.25,
+      "y": 5.479999999999999,
+      "z": 3925
+    },
+    {
+      "label": "Rear-room doorway",
+      "x": -3490,
+      "y": 4.6,
+      "z": 3920.4359861591583
+    }
+  ],
+  "errors": [],
+  "objects": 20,
+  "benchOverlay": "flex"
+}
