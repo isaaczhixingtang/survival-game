@@ -801,11 +801,74 @@ describe('Survivalism Game Tests', () => {
     expect(api.getSavedWorlds()[0].worldName).toBe('First');
   });
 
-  describe('stronghold third-floor chest', () => {
-    const chestId = 'stronghold_third_floor_chest';
+  describe('two-floor stronghold chest generation', () => {
+    it('rolls each new chest independently and fills at least five occupied slots', () => {
+      const lootRoll = vi.spyOn(strongholdLoot, 'rollStrongholdLoot');
+      api.startNewWorld();
+      expect(lootRoll).toHaveBeenCalledTimes(2);
+      const chests = api.placedObjects.filter((o: any) => o.id.startsWith('stronghold_'));
+      expect(chests).toHaveLength(2);
+      for (const chest of chests) {
+        expect(chest.chestInventoryItems.filter(Boolean).length).toBeGreaterThanOrEqual(5);
+        expect(chest.chestInventoryCounts.filter((n: number) => n > 0).length).toBeGreaterThanOrEqual(5);
+      }
+      expect(chests[0].chestInventoryItems).not.toBe(chests[1].chestInventoryItems);
+      api.ensureStrongholdChest();
+      api.loadWorld(api.getSavedWorlds()[0].id);
+      expect(lootRoll).toHaveBeenCalledTimes(2);
+    });
+
+    it.each([true, false])('preserves legacy third-floor contents with generation flag %s', generated => {
+      const items = new Array(27).fill(null); items[8] = 'iron_ingot';
+      const counts = new Array(27).fill(0); counts[8] = 3;
+      const durability = new Array(27).fill(null);
+      api.saveWorldsList([{
+        id: 'legacy', worldName: 'Old world', mpCode: 'OLD', strongholdChestGenerated: generated,
+        placedObjects: [{ id: 'stronghold_third_floor_chest', type: 'chest', x: 524,
+          y: api.strongholdBaseY + 8, z: 934, chestInventoryItems: items,
+          chestInventoryCounts: counts, chestInventoryDurability: durability }]
+      }]);
+      const lootRoll = vi.spyOn(strongholdLoot, 'rollStrongholdLoot');
+      api.loadWorld('legacy');
+      api.loadWorld('legacy');
+      expect(lootRoll).toHaveBeenCalledTimes(1);
+      const saved = api.getSavedWorlds()[0];
+      const third = saved.placedObjects.find((o: any) => o.id === 'stronghold_third_floor_chest');
+      expect(third.chestInventoryItems).toEqual(items);
+      expect(third.chestInventoryCounts).toEqual(counts);
+      expect(third.chestInventoryDurability).toEqual(durability);
+      const second = saved.placedObjects.filter((o: any) => o.id === 'stronghold_second_floor_chest');
+      expect(second).toHaveLength(1);
+      expect(second[0].chestInventoryItems.filter(Boolean).length).toBeGreaterThanOrEqual(5);
+    });
+
+    it('keeps an empty legacy third-floor chest empty during migration', () => {
+      api.saveWorldsList([{ id: 'legacy', worldName: 'Old world', mpCode: 'OLD',
+        strongholdChestGenerated: true, placedObjects: [{ id: 'stronghold_third_floor_chest',
+          type: 'chest', x: 524, y: api.strongholdBaseY + 8, z: 934,
+          chestInventoryItems: new Array(27).fill(null), chestInventoryCounts: new Array(27).fill(0) }]
+      }]);
+      api.loadWorld('legacy');
+      api.loadWorld('legacy');
+      const third = api.placedObjects.find((o: any) => o.id === 'stronghold_third_floor_chest');
+      expect(third.chestInventoryItems.every((item: any) => item === null)).toBe(true);
+      expect(api.placedObjects.filter((o: any) => o.id === 'stronghold_second_floor_chest')).toHaveLength(1);
+    });
+
+    it('adds only the second-floor chest when the legacy third-floor chest was removed', () => {
+      api.saveWorldsList([{ id: 'legacy', worldName: 'Old world', mpCode: 'OLD',
+        strongholdChestGenerated: true, placedObjects: [] }]);
+      api.loadWorld('legacy');
+      expect(api.placedObjects.some((o: any) => o.id === 'stronghold_third_floor_chest')).toBe(false);
+      expect(api.placedObjects.filter((o: any) => o.id === 'stronghold_second_floor_chest')).toHaveLength(1);
+    });
+  });
+
+  describe.each([2, 3])('stronghold floor %s chest', floor => {
+    const chestId = floor === 3 ? 'stronghold_third_floor_chest' : 'stronghold_second_floor_chest';
     const getChest = () => api.placedObjects.find((o: any) => o.id === chestId);
 
-    it('places one accessible chest on the third floor with initialized loot and durability', () => {
+    it('places one accessible chest with initialized loot and durability', () => {
       vi.spyOn(strongholdLoot, 'rollStrongholdLoot').mockReturnValue([
         { type: 'iron_sword', count: 1 }, { type: 'stone_axe', count: 1 },
         { type: 'bricks', count: 10 }, { type: 'shield', count: 1 },
@@ -813,7 +876,7 @@ describe('Survivalism Game Tests', () => {
       ]);
       api.startNewWorld();
       const chest = getChest();
-      expect(chest.pos.toArray()).toEqual([524, api.strongholdBaseY + 8, 934]);
+      expect(chest.pos.toArray()).toEqual([524, api.strongholdBaseY + (floor - 1) * 4, 934]);
       expect(chest.inCave).toBe(false);
       expect(chest.chestInventoryItems.slice(0, 6)).toEqual(['iron_sword', 'stone_axe', 'bricks', 'shield', 'iron_ingot', 'elementium_ore']);
       expect(chest.chestInventoryCounts.slice(0, 6)).toEqual([1, 1, 10, 1, 7, 1]);
@@ -826,7 +889,7 @@ describe('Survivalism Game Tests', () => {
       expect(api.placedObjects.filter((o: any) => o.id === chestId)).toHaveLength(1);
       api.physicsMode = 'moon';
       api.updateFloatingBlocks(1);
-      expect(chest.pos.y).toBe(api.strongholdBaseY + 8);
+      expect(chest.pos.y).toBe(api.strongholdBaseY + (floor - 1) * 4);
     });
 
     it('migrates an old world once and immediately persists the rolled contents', () => {
@@ -834,6 +897,7 @@ describe('Survivalism Game Tests', () => {
       api.loadWorld('legacy');
       const saved = api.getSavedWorlds()[0];
       expect(saved.strongholdChestGenerated).toBe(true);
+      expect(saved.strongholdSecondFloorChestGenerated).toBe(true);
       const contents = JSON.stringify(getChest().chestInventoryItems);
       api.loadWorld('legacy');
       expect(JSON.stringify(getChest().chestInventoryItems)).toBe(contents);
@@ -931,6 +995,8 @@ describe('Survivalism Game Tests', () => {
       api.isConnected = true;
       api.sendMapToPeer(-78, -78, []);
       const snapshot = send.mock.calls.map((call: any) => JSON.parse(call[0])).find((msg: any) => msg.type === 'init-map');
+      expect(snapshot.strongholdChestGenerated).toBe(true);
+      expect(snapshot.strongholdSecondFloorChestGenerated).toBe(true);
       expect(snapshot.placedObjects.find((o: any) => o.id === chestId).chestInventoryItems[5]).toBe('elementium_ore');
       api.isHost = false;
       api.handleNetworkMessage(JSON.stringify(snapshot));

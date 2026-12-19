@@ -1,0 +1,13 @@
+
+> neon-bruiser@1.0.0 test
+> vitest run tests/strongholdChest.test.ts tests/game.test.ts
+
+
+ RUN  v4.1.10 /Users/isaac/Documents/GitHub/survival-game/.worktrees/bro-stronghold-second-floor-chest
+
+
+ Test Files  2 passed (2)
+      Tests  130 passed (130)
+   Start at  09:54:43
+   Duration  33.59s (transform 694ms, setup 0ms, import 792ms, tests 32.19s, environment 1.36s)
+
