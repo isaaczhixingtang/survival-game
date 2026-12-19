@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { initNeonBruiser } from '@/game/neonBruiser';
+import { captureRemainsPose } from '../src/game/pushableRagdoll';
 import { gameShellHtml } from '@/game/gameShell';
 
 // Mock WebRTC APIs to prevent PeerJS from throwing browser incompatibility errors
@@ -506,6 +507,173 @@ describe('Survivalism Game Tests', () => {
     api.handleMimicSettle(tree);
     expect(tree.isDead).toBe(false);
     expect(tree.health).toBe(50);
+  });
+
+  it('routes every remaining hostile through pushable remains, preserves lethal-hit loot and cleans up', () => {
+    api.startNewWorld(); api.isHost = true; api.gameActive = true;
+    api.zombies.splice(0); api.animals.splice(0); api.villagers.splice(0);
+    api.camera.position.set(100, 20, 100);
+    const types = ['creeper', 'stronghold_guard', 'house_mimic'];
+    const makers = ['createCreeperMesh', 'createStrongholdGuardMesh', 'createHouseMimicMesh'];
+    const mobs = types.map((type, i) => {
+      const mesh = api[makers[i]]();
+      mesh.position.set(60 + i * 10, api.getTerrainHeight(60 + i * 10, 20), 20);
+      api.scene.add(mesh);
+      const mob = { id: type, type, mesh, health: 1, isDead: false, ry: 0 };
+      api.zombies.push(mob);
+      return mob;
+    });
+    const random = vi.spyOn(Math, 'random').mockReturnValue(0.8);
+    const before = api.droppedFoods.length;
+    mobs.forEach(mob => api.handleNetworkMessage(JSON.stringify({ type: 'damage-zombie', id: mob.id, damage: 100, kx: 0, kz: 0 })));
+    expect(api.droppedFoods.slice(before).map((d: any) => d.type)).toEqual(['gunpowder', 'gunpowder']);
+    random.mockRestore();
+    expect(mobs.every(m => m.isDead)).toBe(true);
+    for (let i = 0; i < 120; i++) api.updateZombies(1 / 60);
+    for (const mob of mobs) {
+      expect(mob.mesh.userData.pushableRagdoll).toBeDefined();
+      expect(new THREE.Box3().setFromObject(mob.mesh).min.y).toBeGreaterThanOrEqual(api.getTerrainHeight(mob.mesh.position.x, mob.mesh.position.z) - 0.1);
+    }
+    api.clearZombies();
+    expect(mobs.every(m => api.zombies.includes(m))).toBe(true);
+    api.updateZombies(27);
+    expect(mobs.every(m => api.zombies.includes(m))).toBe(true);
+    api.updateZombies(1.01);
+    expect(mobs.every(m => !api.zombies.includes(m) && !m.mesh.parent)).toBe(true);
+  });
+
+  it('leaves a pushable creeper body after its explosion without duplicating combat loot', () => {
+    api.startNewWorld(); api.isHost = true; api.gameActive = true;
+    api.zombies.splice(0); api.animals.splice(0); api.villagers.splice(0);
+    const mesh = api.createCreeperMesh(); mesh.position.set(60, api.getTerrainHeight(60, 20), 20); api.scene.add(mesh);
+    const creeper = { id: 'exploding', type: 'creeper', mesh, health: 20, isDead: false, ry: 0,
+      isHissing: true, hissStartTime: Date.now() - 2100, burnTime: 0 };
+    api.zombies.push(creeper); api.camera.position.copy(mesh.position).add(new THREE.Vector3(0, 1.6, 1.5));
+    api.myHealth = 1000;
+    const before = api.droppedFoods.filter((d: any) => d.type === 'gunpowder').length;
+    api.updateZombies(1 / 60);
+    expect(creeper.isDead).toBe(true); expect(api.zombies).toContain(creeper);
+    api.updateZombies(1 / 60);
+    expect(mesh.userData.pushableRagdoll).toBeDefined(); expect(mesh.scale.x).toBe(1);
+    expect(api.droppedFoods.filter((d: any) => d.type === 'gunpowder')).toHaveLength(before);
+    api.updateZombies(30);
+    expect(mesh.parent).toBeNull(); expect(api.zombies).not.toContain(creeper);
+  });
+
+  it('keeps bee, cactus snake and chunk mimic bodies for 30 seconds and cleans all scene roots', () => {
+    api.startNewWorld(); api.isHost = true; api.gameActive = true;
+    api.bees.splice(0); api.cactusSnakes.splice(0); api.animals.splice(0);
+    api.camera.position.set(100, 20, 100);
+    const bee = { id: 'dead-bee', mesh: api.createBeeMesh(), hp: 0, pos: new THREE.Vector3(60, 4, 20) };
+    bee.mesh.position.copy(bee.pos); api.scene.add(bee.mesh); api.bees.push(bee);
+    const cactus = new THREE.Group(); cactus.position.set(65, api.getTerrainHeight(65, 20), 20);
+    api.createCactusSnake(cactus, new THREE.MeshStandardMaterial());
+    const snake = api.cactusSnakes[0]; api.hurtCactusSnake(snake, 100);
+    const mimic = api.createChunkMimic({ id: 'dead-chunk', x: 70, y: 3, z: 20, width: 3, depth: 4, color: 0x558750, phase: 'standing', extension: 1 });
+    mimic.isDead = true; mimic.health = 0;
+    const tick = (dt: number) => { api.updateBees(dt); api.updateCactusSnakes(dt); api.updateAnimals(dt); };
+    for (let i = 0; i < 120; i++) tick(1 / 60);
+    for (const mesh of [bee.mesh, snake.mesh, mimic.mesh]) expect(mesh.userData.pushableRagdoll).toBeDefined();
+    expect(snake.neck.parent).toBeNull();
+    expect(api.serializeChunkMimics()).toHaveLength(0); // Saves still exclude dead mobs.
+    expect(api.serializeChunkMimics(true)[0].remains).toBeDefined();
+    tick(27);
+    expect([bee.mesh, snake.mesh, mimic.mesh].every(m => m.parent === api.scene)).toBe(true);
+    tick(1.01);
+    expect([bee.mesh, snake.mesh, mimic.mesh].every(m => m.parent === null)).toBe(true);
+    expect(api.bees).not.toContain(bee); expect(api.cactusSnakes).not.toContain(snake); expect(api.animals).not.toContain(mimic);
+  });
+
+  it('preserves the leviathan fall and crash before its full-size pushable 30-second body', () => {
+    api.startNewWorld(); api.gameActive = true; api.isHost = true;
+    const lev = api.crystalLeviathans[0];
+    lev.pos.set(60, api.getTerrainHeight(60, 20) + 9, 20); lev.mesh.position.copy(lev.pos);
+    api.killCrystalLeviathan(lev);
+    expect(lev.state).toBe('falling');
+    for (let i = 0; i < 120 && lev.state === 'falling'; i++) api.updateCrystalLeviathans(1 / 60);
+    expect(lev.state).toBe('crashed');
+    expect(lev.mesh.userData.pushableRagdoll).toBeUndefined();
+    for (let i = 0; i < 74; i++) api.updateCrystalLeviathans(1 / 60);
+    expect(lev.state).toBe('dead');
+    expect(lev.mesh.userData.pushableRagdoll).toBeDefined();
+    expect(lev.mesh.scale.toArray()).toEqual([2.5, 2.5, 2.5]);
+    api.updateCrystalLeviathans(28);
+    expect(lev.mesh.parent).toBe(api.scene);
+    api.updateCrystalLeviathans(2);
+    expect(lev.mesh.parent).toBeNull(); expect(api.crystalLeviathans).not.toContain(lev);
+  });
+
+  it('replicates hostile and bee body transforms, including guest contact and removal', () => {
+    api.startNewWorld(); api.gameActive = true; api.isHost = true;
+    api.zombies.splice(0); api.bees.splice(0);
+    const mesh = api.createStrongholdGuardMesh(); mesh.position.set(60, api.getTerrainHeight(60, 20), 20); api.scene.add(mesh);
+    const mob = { id: 'sync-guard', type: 'stronghold_guard', mesh, isDead: true, health: 0, ry: 0 };
+    api.zombies.push(mob);
+    for (let i = 0; i < 120; i++) api.updateZombies(1 / 60);
+    const center = new THREE.Box3().setFromObject(mesh).getCenter(new THREE.Vector3());
+    const guest = new THREE.Group(); guest.position.set(center.x - 0.2, api.getTerrainHeight(center.x, center.z), center.z);
+    api.opponentGroup = guest; api.isConnected = true;
+    api.camera.position.set(100, 20, 100);
+    const before = mesh.position.x;
+    const packets: any[] = []; api.connection = { open: true, send: (packet: string) => packets.push(JSON.parse(packet)) };
+    for (let i = 0; i < 30; i++) api.updateZombies(1 / 60);
+    expect(mesh.position.x).toBeGreaterThan(before + 0.1);
+    // Force a fresh host packet after contact.
+    vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 1000);
+    api.updateZombies(0);
+    const packet = packets.filter(p => p.type === 'zombies-sync').at(-1);
+    api.isHost = false; api.handleNetworkMessage(JSON.stringify(packet));
+    const remote = api.clientZombies.get(mob.id);
+    expect(remote.position.toArray()).toEqual(mesh.position.toArray());
+    expect(remote.rotation.toArray()).toEqual(mesh.rotation.toArray());
+    expect(remote.children.map((p: any) => p.rotation.toArray())).toEqual(mesh.children.map((p: any) => p.rotation.toArray()));
+    api.handleNetworkMessage(JSON.stringify({ type: 'zombies-clear' }));
+    expect(api.clientZombies.get(mob.id)).toBe(remote);
+    api.handleNetworkMessage(JSON.stringify({ type: 'zombies-sync', zombies: [] }));
+    expect(remote.parent).toBeNull();
+    const beeMesh = api.createBeeMesh(); beeMesh.position.set(60, 2, 20); api.scene.add(beeMesh);
+    api.bees.push({ id: 'sync-bee', mesh: beeMesh, pos: beeMesh.position.clone(), hp: 0 });
+    api.isHost = true; api.updateBees(0.2);
+    const beePacket = packets.filter(p => p.type === 'bees-sync').at(-1);
+    api.isHost = false; api.handleNetworkMessage(JSON.stringify(beePacket));
+    expect(captureRemainsPose(api.clientBees.get('sync-bee'))).toEqual(captureRemainsPose(beeMesh));
+    api.handleNetworkMessage(JSON.stringify({ type: 'bees-sync', bees: [] }));
+    expect(api.clientBees.size).toBe(0);
+  });
+
+  it('replicates special nested poses and tombstones without client-side re-simulation', () => {
+    api.startNewWorld(); api.gameActive = true; api.isHost = true;
+    const snake = api.cactusSnakes[0];
+    api.updateCactusSnakes(1 / 60); // A retracted neck has hidden segments with zero length.
+    api.hurtCactusSnake(snake, 100); api.updateCactusSnakes(0.2);
+    snake.mesh.traverse((part: any) => expect([...part.position.toArray(), ...part.quaternion.toArray(), ...part.scale.toArray()].every(Number.isFinite)).toBe(true));
+    const lev = api.crystalLeviathans[0]; lev.state = 'dead'; lev.hp = 0; lev.type = 'crystal_leviathan';
+    api.updateCrystalLeviathans(0.2);
+    const mimic = api.animals.find((a: any) => a.type === 'chunk_mimic'); mimic.isDead = true;
+    api.updateAnimals(0.2);
+    const chunkPacket = { type: 'chunk-sync', mimics: api.serializeChunkMimics(true) };
+    const packets: any[] = []; api.connection = { open: true, send: (p: string) => packets.push(JSON.parse(p)) }; api.isConnected = true;
+    api.syncSpecialRemains();
+    const packet = packets.find(p => p.type === 'special-remains-sync');
+    const levPose = JSON.parse(JSON.stringify(captureRemainsPose(lev.mesh))), snakePose = JSON.parse(JSON.stringify(captureRemainsPose(snake.mesh))), mimicPose = JSON.parse(JSON.stringify(captureRemainsPose(mimic.mesh)));
+    lev.mesh.position.y += 50; snake.mesh.position.y += 50; mimic.mesh.position.y += 50;
+    api.isHost = false;
+    api.handleNetworkMessage(JSON.stringify(packet)); api.handleNetworkMessage(JSON.stringify(chunkPacket));
+    expect(captureRemainsPose(lev.mesh)).toEqual(levPose); expect(captureRemainsPose(snake.mesh)).toEqual(snakePose); expect(captureRemainsPose(mimic.mesh)).toEqual(mimicPose);
+    api.updateCrystalLeviathans(1); api.updateCactusSnakes(1); api.updateAnimals(1);
+    expect(captureRemainsPose(lev.mesh)).toEqual(levPose); expect(captureRemainsPose(snake.mesh)).toEqual(snakePose); expect(captureRemainsPose(mimic.mesh)).toEqual(mimicPose);
+    api.isHost = true; api.updateCrystalLeviathans(30); api.updateCactusSnakes(30); api.updateAnimals(30);
+    vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 1000); api.syncSpecialRemains();
+    const removed = packets.at(-1);
+    expect(removed.snakes).toContainEqual({ id: snake.id, removed: true });
+    expect(removed.leviathans).toContainEqual({ id: lev.id, removed: true });
+    // Recreate client entities to exercise the actual removal handler.
+    api.createCactusSnake(new THREE.Group(), new THREE.MeshStandardMaterial());
+    const clientSnake = api.cactusSnakes.at(-1); clientSnake.id = snake.id;
+    api.crystalLeviathans.push(lev); api.scene.add(lev.mesh);
+    api.isHost = false; api.handleNetworkMessage(JSON.stringify(removed));
+    expect(clientSnake.head.parent).toBeNull(); expect(clientSnake.neck.parent).toBeNull();
+    expect(api.crystalLeviathans).not.toContain(lev); expect(api.cactusSnakes).not.toContain(clientSnake);
   });
 
   it('requires a separate confirmation and deletes only the selected world', () => {

@@ -1,0 +1,151 @@
+
+> neon-bruiser@1.0.0 test
+> vitest run --reporter=verbose
+
+
+ RUN  v4.1.10 /Users/isaac/Documents/GitHub/survival-game/.worktrees/bro-all-mob-ragdolls
+
+ ✓ tests/fallRecovery.test.ts > fall landing policy > recovers from 8 through exactly 20 blocks and kills above 20 2ms
+ ✓ tests/fallRecovery.test.ts > fall landing policy > only exempts bouncy physics from the new behavior 0ms
+ ✓ tests/fallRecovery.test.ts > recovery sequence > blacks out, blinks, opens facing down, pushes up and stands 5ms
+ ✓ tests/walkSwing.test.ts > walking hand swing > moves through alternating strides and settles after stopping 10ms
+ ✓ tests/walkSwing.test.ts > walking hand swing > takes each hand behind the camera on alternating strides 3ms
+ ✓ tests/walkSwing.test.ts > walking hand swing > swings on a constant-length arc without a forward thrust 28ms
+ ✓ tests/walkSwing.test.ts > walking hand swing > blends consistently at different frame rates 1ms
+ ✓ tests/mountainTumble.test.ts > mountain tumble > starts on any descent within the mountain footprint in eligible modes 5ms
+ ✓ tests/mountainTumble.test.ts > mountain tumble > never settles on a flat ledge halfway up and keeps rolling off it 29ms
+ ✓ tests/mountainTumble.test.ts > mountain tumble > crosses successive terraces and bumps and only settles on low ground at the base 209ms
+ ✓ tests/mountainTumble.test.ts > mountain tumble > scales injury with closing force 0ms
+ ✓ tests/mountainTumble.test.ts > mountain tumble > bounces on separate contacts, rolls downhill, then settles on flat ground 3ms
+ ✓ tests/mountainTumble.test.ts > mountain tumble > keeps rolling across a flat shelf halfway down instead of blacking out 12ms
+ ✓ tests/mountainTumble.test.ts > mountain tumble > water cushions entry and settles the body afloat instead of under the sea 1ms
+ ✓ tests/mountainTumble.test.ts > mountain tumble > resting contact causes no repeated injuries and settles across frame rates 1ms
+ ✓ tests/cactusSnake.test.ts > cactus snake poison > ticks once per second exactly ten times, even across a long frame 5ms
+ ✓ tests/cactusSnake.test.ts > cactus snake poison > keeps bites independent so their damage stacks 0ms
+ ✓ tests/cactusSnake.test.ts > cactus snake ambush > extends within range, bites on cooldown, and retracts outside range 3ms
+ ✓ tests/cactusSnake.test.ts > cactus snake ambush > closes completely before retracting and can resume an attack while closing 0ms
+ ✓ tests/skeletonBones.test.ts > skeleton bone death visual > scatters farther than the compact pile and hides the bow 13ms
+ ✓ tests/skeletonBones.test.ts > skeleton bone death visual > reproduces the same poses for the same host seed and fades away 2ms
+ ✓ tests/pushableRagdoll.test.ts > pushable remains > pig collapses, settles and responds to repeated contact 33ms
+ ✓ tests/pushableRagdoll.test.ts > pushable remains > cow collapses, settles and responds to repeated contact 16ms
+ ✓ tests/pushableRagdoll.test.ts > pushable remains > sheep collapses, settles and responds to repeated contact 7ms
+ ✓ tests/pushableRagdoll.test.ts > pushable remains > chicken collapses, settles and responds to repeated contact 8ms
+ ✓ tests/pushableRagdoll.test.ts > pushable remains > turtle collapses, settles and responds to repeated contact 4ms
+ ✓ tests/pushableRagdoll.test.ts > pushable remains > horse collapses, settles and responds to repeated contact 7ms
+ ✓ tests/pushableRagdoll.test.ts > pushable remains > villager collapses, settles and responds to repeated contact 6ms
+ ✓ tests/pushableRagdoll.test.ts > pushable remains > mimic_mushroom collapses, settles and responds to repeated contact 105ms
+ ✓ tests/pushableRagdoll.test.ts > pushable remains > zombie collapses, settles and responds to repeated contact 51ms
+ ✓ tests/pushableRagdoll.test.ts > pushable remains > creeper collapses, settles and responds to repeated contact 8ms
+ ✓ tests/pushableRagdoll.test.ts > pushable remains > stronghold_guard collapses, settles and responds to repeated contact 5ms
+ ✓ tests/pushableRagdoll.test.ts > pushable remains > house_mimic collapses, settles and responds to repeated contact 17ms
+ ✓ tests/pushableRagdoll.test.ts > pushable remains > bee collapses, settles and responds to repeated contact 18ms
+ ✓ tests/pushableRagdoll.test.ts > pushable remains > cactus_snake collapses, settles and responds to repeated contact 11ms
+ ✓ tests/pushableRagdoll.test.ts > pushable remains > chunk_mimic collapses, settles and responds to repeated contact 7ms
+ ✓ tests/pushableRagdoll.test.ts > pushable remains > crystal_leviathan collapses, settles and responds to repeated contact 6ms
+ ✓ tests/pushableRagdoll.test.ts > pushable remains > preserves large and nonuniform model scale and accepts contact at the outer edge 6ms
+ ✓ tests/pushableRagdoll.test.ts > pushable remains > pushes only the contacted skeleton bone and retains its displacement 21ms
+ ✓ tests/pushableRagdoll.test.ts > pushable remains > falls onto lower terrain, settles on slopes, and ignores a player on another floor 59ms
+ ✓ tests/pushableRagdoll.test.ts > pushable remains > stays visible past the old timeout and fades only in the last second 1ms
+ ✓ tests/benchCraftLayout.test.ts > bench crafting visual layouts > shows Minecraft-style layouts for the requested recipes 2ms
+ ✓ tests/benchCraftLayout.test.ts > bench crafting visual layouts > shows a single plank for other recipes 1ms
+ ✓ tests/zombieRagdoll.test.ts > zombie death pose > collapses into a settled pose with independently angled limbs 9ms
+ ✓ tests/zombieRagdoll.test.ts > zombie death pose > produces identical host and client poses and fades before cleanup 2ms
+ ✓ tests/game.test.ts > Survivalism Game Tests > does not restart network timers after cleanup during the lazy PeerJS import 1675ms
+ ✓ tests/ladderClimbing.test.ts > ladder controls > climbs in either direction and holds without input 4ms
+ ✓ tests/ladderClimbing.test.ts > ladder controls > releases on sideways movement, turning away, or loss of the ladder 1ms
+ ✓ tests/game.test.ts > Survivalism Game Tests > renders camera-mounted hands in the scene while gripping a ladder 1510ms
+ ✓ tests/game.test.ts > Survivalism Game Tests > a normal Space jump starts ragdoll at any mountain height (250, 350; tower 0) 576ms
+ ✓ tests/game.test.ts > Survivalism Game Tests > a normal Space jump starts ragdoll at any mountain height (300, 350; tower 0) 529ms
+ ✓ tests/game.test.ts > Survivalism Game Tests > a normal Space jump starts ragdoll at any mountain height (250, 400; tower 0) 386ms
+ ✓ tests/game.test.ts > Survivalism Game Tests > a normal Space jump starts ragdoll at any mountain height (390, 350; tower 0) 353ms
+ ✓ tests/game.test.ts > Survivalism Game Tests > a normal Space jump starts ragdoll at any mountain height (300, 350; tower 2) 344ms
+ ✓ tests/game.test.ts > Survivalism Game Tests > starts ragdoll from even a tiny mountain drop 414ms
+ ✓ tests/game.test.ts > Survivalism Game Tests > flops the first-person arms during a tumble and restores them after respawn 350ms
+ ✓ tests/game.test.ts > Survivalism Game Tests > routes a mountain landing into tumbling instead of the old immediate blackout 385ms
+ ✓ tests/game.test.ts > Survivalism Game Tests > never blacks out above the base from the summit or any side of the mountain 462ms
+ ✓ tests/game.test.ts > Survivalism Game Tests > mountain falls reach the bottom before recovery (direction 0, start radius 70) 535ms
+ ✓ tests/game.test.ts > Survivalism Game Tests > mountain falls reach the bottom before recovery (direction 0.7853981633974483, start radius 70) 738ms
+ ✓ tests/game.test.ts > Survivalism Game Tests > mountain falls reach the bottom before recovery (direction 1.5707963267948966, start radius 70) 398ms
+ ✓ tests/game.test.ts > Survivalism Game Tests > mountain falls reach the bottom before recovery (direction 3.141592653589793, start radius 70) 345ms
+ ✓ tests/game.test.ts > Survivalism Game Tests > mountain falls reach the bottom before recovery (direction -1.5707963267948966, start radius 70) 454ms
+ ✓ tests/game.test.ts > Survivalism Game Tests > mountain falls reach the bottom before recovery (direction 0, start radius 1) 390ms
+ ✓ tests/game.test.ts > Survivalism Game Tests > mountain falls reach the bottom before recovery (direction 3.141592653589793, start radius 1) 806ms
+ ✓ tests/game.test.ts > Survivalism Game Tests > mountain tumbling dies from impact health loss and resets on respawn 561ms
+ ✓ tests/game.test.ts > Survivalism Game Tests > does not tumble in moon, bouncy, freedom, caves or outside Mountain Peak 714ms
+ ✓ tests/game.test.ts > Survivalism Game Tests > applies fall damage before recovery and restores movement after standing 613ms
+ ✓ tests/game.test.ts > Survivalism Game Tests > honors damage exemptions independently of recovery and fatal falls 774ms
+ ✓ tests/game.test.ts > Survivalism Game Tests > does not start recovery when fall damage kills, and bouncy mode is exempt 613ms
+ ✓ tests/game.test.ts > Survivalism Game Tests > removes a regular zombie after its corpse lifetime 620ms
+ ✓ tests/game.test.ts > Survivalism Game Tests > keeps every passive death for 30 seconds, then removes it from the scene and entity list 1160ms
+ ✓ tests/game.test.ts > Survivalism Game Tests > keeps existing animal loot on actual lethal hits without duplicating drops 483ms
+ ✓ tests/game.test.ts > Survivalism Game Tests > kills mushroom mimics while retaining the crawling tree settle behavior 525ms
+ ✓ tests/game.test.ts > Survivalism Game Tests > routes every remaining hostile through pushable remains, preserves lethal-hit loot and cleans up 497ms
+ ✓ tests/game.test.ts > Survivalism Game Tests > leaves a pushable creeper body after its explosion without duplicating combat loot 573ms
+ ✓ tests/game.test.ts > Survivalism Game Tests > keeps bee, cactus snake and chunk mimic bodies for 30 seconds and cleans all scene roots 990ms
+ ✓ tests/game.test.ts > Survivalism Game Tests > preserves the leviathan fall and crash before its full-size pushable 30-second body 507ms
+ ✓ tests/game.test.ts > Survivalism Game Tests > replicates hostile and bee body transforms, including guest contact and removal 417ms
+ ✓ tests/game.test.ts > Survivalism Game Tests > replicates special nested poses and tombstones without client-side re-simulation 399ms
+ ✓ tests/game.test.ts > Survivalism Game Tests > requires a separate confirmation and deletes only the selected world 37ms
+ ✓ tests/game.test.ts > Survivalism Game Tests > renames a selected saved world without changing its other data 353ms
+ ✓ tests/game.test.ts > Survivalism Game Tests > persists an in-game rename through a later save and reload 418ms
+ ✓ tests/game.test.ts > Survivalism Game Tests > cancels a rename without changing the world 27ms
+ ✓ tests/game.test.ts > Survivalism Game Tests > Game Initialization & Starting World > keeps new worlds independent when created in the same millisecond 491ms
+ ✓ tests/game.test.ts > Survivalism Game Tests > Game Initialization & Starting World > should initialize with correct default state 26ms
+ ✓ tests/game.test.ts > Survivalism Game Tests > Game Initialization & Starting World > should successfully start a new world with settings 259ms
+ ✓ tests/game.test.ts > Survivalism Game Tests > Game Initialization & Starting World > should start game directly when clicking enter game button on title screen 252ms
+ ✓ tests/game.test.ts > Survivalism Game Tests > Game Initialization & Starting World > should start game directly when clicking quick play button on lobby screen 250ms
+ ✓ tests/game.test.ts > Survivalism Game Tests > Chunk mimics > spawns concealed with a fitted opening and a flush top 277ms
+ ✓ tests/game.test.ts > Survivalism Game Tests > Chunk mimics > keeps the ground at the corners outside the round burrow 260ms
+ ✓ tests/game.test.ts > Survivalism Game Tests > Chunk mimics > adapts underside growth to sand and swings vines only while moving 250ms
+ ✓ tests/game.test.ts > Survivalism Game Tests > Chunk mimics > rises, flees, leaves its original hole, digs and lowers into a new one 240ms
+ ✓ tests/game.test.ts > Survivalism Game Tests > Chunk mimics > clears previous burrows when starting another world 280ms
+ ✓ tests/game.test.ts > Survivalism Game Tests > Chunk mimics > saves and reloads empty holes and a partially raised mimic 322ms
+ ✓ tests/game.test.ts > Survivalism Game Tests > Chunk mimics > applies host burrows and animation state on a multiplayer guest 257ms
+ ✓ tests/game.test.ts > Survivalism Game Tests > Chunk mimics > approaches food after rising and preserves state across serialization 334ms
+ ✓ tests/game.test.ts > Survivalism Game Tests > Player Health & Damage Dynamics > should reduce player health when taking damage 268ms
+ ✓ tests/game.test.ts > Survivalism Game Tests > Player Health & Damage Dynamics > should trigger death screen when health falls to 0 340ms
+ ✓ tests/game.test.ts > Survivalism Game Tests > Player Respawn System > should respawn player at spawn position when bed is absent 279ms
+ ✓ tests/game.test.ts > Survivalism Game Tests > Player Respawn System > should respawn player at bed position when bed is active 294ms
+ ✓ tests/game.test.ts > Survivalism Game Tests > Inventory & Crafting Mechanics > should count items in inventory correctly 266ms
+ ✓ tests/game.test.ts > Survivalism Game Tests > Inventory & Crafting Mechanics > smelts a batch sequentially, preserves progress on fuel exhaustion and resumes 358ms
+ ✓ tests/game.test.ts > Survivalism Game Tests > Inventory & Crafting Mechanics > shows each furnace input, output and coal piece as the batch changes 262ms
+ ✓ tests/game.test.ts > Survivalism Game Tests > Inventory & Crafting Mechanics > crafts torches and uses one to start and resume a furnace without consuming it 315ms
+ ✓ tests/game.test.ts > Survivalism Game Tests > Inventory & Crafting Mechanics > defers bench crafting until completion and preserves ingredients on interruption 279ms
+ ✓ tests/game.test.ts > Survivalism Game Tests > Inventory & Crafting Mechanics > places stick recipe planks one at a time before consuming the original recipe cost 288ms
+ ✓ tests/game.test.ts > Survivalism Game Tests > Inventory & Crafting Mechanics > should craft planks from logs and consume input materials 262ms
+ ✓ tests/game.test.ts > Survivalism Game Tests > Chat Commands & Admin Cheats > should allow teleportation commands when cheats are enabled 254ms
+ ✓ tests/game.test.ts > Survivalism Game Tests > Chat Commands & Admin Cheats > should allow teleportation to floating islands and obsidian ring 300ms
+ ✓ tests/game.test.ts > Survivalism Game Tests > Chat Commands & Admin Cheats > should block teleportation and night commands when cheats are disabled 241ms
+ ✓ tests/game.test.ts > Survivalism Game Tests > Joseph Mode Custom Mechanics > should correctly configure the myAppearance object and detect Joseph mode 258ms
+ ✓ tests/game.test.ts > Survivalism Game Tests > isaacT Mob Zero Damage Mechanic > should deal 0 damage from mobs when player name is isaacT or contains isaacT 270ms
+ ✓ tests/game.test.ts > Survivalism Game Tests > isaacT Mob Zero Damage Mechanic > should still take damage from non-mob sources even when name contains isaacT 260ms
+ ✓ tests/game.test.ts > Survivalism Game Tests > isaacT Mob Zero Damage Mechanic > should take mob damage normally when name does not contain isaacT 267ms
+ ✓ tests/game.test.ts > Survivalism Game Tests > Wooden Axe Preservation & Mimic Settle Down Mechanics > should not drop wooden axe on death but drop other items 272ms
+ ✓ tests/game.test.ts > Survivalism Game Tests > Wooden Axe Preservation & Mimic Settle Down Mechanics > should settle mimic tree on defeat and go dormant for 2 days 306ms
+ ✓ tests/game.test.ts > Survivalism Game Tests > Stronghold Guards Mechanics > should spawn six stronghold guards on startup 323ms
+ ✓ tests/game.test.ts > Survivalism Game Tests > Stronghold Guards Mechanics > should change state based on player distance and jab when within 4 units 345ms
+ ✓ tests/game.test.ts > Survivalism Game Tests > Stronghold Guards Mechanics > should apply half damage blocking except when jabbing 395ms
+ ✓ tests/game.test.ts > Survivalism Game Tests > Stronghold Guards Mechanics > should not be cleared by general zombie clears 306ms
+ ✓ tests/game.test.ts > Survivalism Game Tests > Stronghold Guards Mechanics > should support /kill command to clear stronghold guards and spawn house mimics 283ms
+ ✓ tests/game.test.ts > Survivalism Game Tests > Stronghold Guards Mechanics > Upgraded House Mimics Stats & Behaviors > should spawn 2 house mimics on startup/reset with 300 HP 340ms
+ ✓ tests/game.test.ts > Survivalism Game Tests > Stronghold Guards Mechanics > Upgraded House Mimics Stats & Behaviors > should become hostile when a nearby villager is attacked 308ms
+ ✓ tests/game.test.ts > Survivalism Game Tests > Stronghold Guards Mechanics > Upgraded House Mimics Stats & Behaviors > should become hostile when the house mimic itself is attacked 299ms
+ ✓ tests/game.test.ts > Survivalism Game Tests > Stronghold Guards Mechanics > Upgraded House Mimics Stats & Behaviors > should wander around and settle at a new spot 319ms
+ ✓ tests/game.test.ts > Survivalism Game Tests > Stronghold Guards Mechanics > Player Movement Stop Behavior > should immediately stop horizontal movement when movement keys are not pressed 321ms
+ ✓ tests/game.test.ts > Survivalism Game Tests > Stronghold Guards Mechanics > Crystal Leviathans > should spawn 3 Crystal Leviathans with 200 health in Floating Islands 351ms
+ ✓ tests/game.test.ts > Survivalism Game Tests > Stronghold Guards Mechanics > Crystal Leviathans > should kill all Crystal Leviathans when /kill crystal is typed and keep meshes 260ms
+ ✓ tests/game.test.ts > Survivalism Game Tests > Stronghold Guards Mechanics > Crystal Leviathans > should stretch tentacles forward slowly and allow player to hit tentacle to break grab 268ms
+ ✓ tests/game.test.ts > Survivalism Game Tests > Stronghold Guards Mechanics > Crystal Leviathans > should lock grab altitude and not rise up when grabbing player 297ms
+ ✓ tests/game.test.ts > Survivalism Game Tests > Stronghold Guards Mechanics > Crystal Leviathans > should consolidate duplicate stackable inventory items so each occupies one slot 256ms
+ ✓ tests/game.test.ts > Survivalism Game Tests > Stronghold Guards Mechanics > Crystal Leviathans > should expand floating islands to 13 and crystal islands to 15 258ms
+ ✓ tests/game.test.ts > Survivalism Game Tests > Stronghold Guards Mechanics > Crystal Leviathans > should prevent ground creatures from dealing damage when player is taller than them 243ms
+ ✓ tests/game.test.ts > Survivalism Game Tests > Stronghold Guards Mechanics > Crystal Leviathans > should trigger healing particle signals and recovery when Crystal Leviathan is hit 259ms
+ ✓ tests/game.test.ts > Survivalism Game Tests > Stronghold Guards Mechanics > Pause Menu & Save & Quit (ESC Key) > should open save and quit menu when pressing ESC 2 times from active gameplay 248ms
+ ✓ tests/game.test.ts > Survivalism Game Tests > Stronghold Guards Mechanics > Pause Menu & Save & Quit (ESC Key) > should save world and return to lobby when clicking Save & Quit button 289ms
+ ✓ tests/game.test.ts > Survivalism Game Tests > Stronghold Guards Mechanics > Pause Menu & Save & Quit (ESC Key) > should resume game when pressing ESC a 3rd time while pause menu is open 281ms
+
+ Test Files  10 passed (10)
+      Tests  138 passed (138)
+   Start at  08:42:24
+   Duration  42.94s (transform 6.83s, setup 0ms, import 9.12s, tests 37.14s, environment 32.45s)
+
