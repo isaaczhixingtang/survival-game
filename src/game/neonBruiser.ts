@@ -5426,6 +5426,17 @@ export function initNeonBruiser(): Cleanup {
             // L3 Ladder: North Wall (x = 520, z = 923.4)
             addLadder(520, 923.4, baseY + 8, baseY + 12);
             
+            // Permanent wall decorations are built on every client, including in old worlds.
+            // Keep them away from the doorway, chests, and the north-wall roof ladder.
+            for (let floor = 0; floor < 3; floor++) {
+                for (const x of [516, 524]) {
+                    const torch = createPlacedTorchMesh({ x: 0, y: 0, z: 1 }, true);
+                    torch.name = `strongholdWallTorch_${floor + 1}_${x}`;
+                    torch.position.set(x, baseY + floor * 4 + 1.7, 923.02);
+                    strongholdGroup.add(torch);
+                }
+            }
+
             scene.add(strongholdGroup);
             
             if (isHost) {

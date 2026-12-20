@@ -847,6 +847,30 @@ describe('Survivalism Game Tests', () => {
     expect(api.getSavedWorlds()[0].worldName).toBe('First');
   });
 
+  it('builds the same lit wall torches in new, legacy, and guest worlds', () => {
+    const checkTorches = () => {
+      const building = api.scene.getObjectByName('stronghold');
+      const torches = building.children.filter((child: any) => child.name.startsWith('strongholdWallTorch_'));
+      expect(torches).toHaveLength(6);
+      for (const [index, torch] of torches.entries()) {
+        expect(torch.position.toArray()).toEqual([index % 2 ? 524 : 516, api.strongholdBaseY + Math.floor(index / 2) * 4 + 1.7, 923.02]);
+        const flame = torch.getObjectByName('torchFlame');
+        expect(flame.visible).toBe(true);
+        expect(flame.children.some((child: any) => child.isPointLight && child.color.getHex() === 0xffa23b)).toBe(true);
+      }
+    };
+    api.startNewWorld();
+    checkTorches();
+    api.saveWorldsList([{ id: 'legacy-torches', worldName: 'Old world', mpCode: 'OLD', placedObjects: [] }]);
+    api.loadWorld('legacy-torches');
+    checkTorches();
+    api.isHost = false;
+    api.loadWorld('legacy-torches');
+    api.setWeather('rain');
+    api.updatePlacedTorches();
+    checkTorches();
+  });
+
   describe('two-floor stronghold chest generation', () => {
     it('rolls each new chest independently and fills at least five occupied slots', () => {
       const lootRoll = vi.spyOn(strongholdLoot, 'rollStrongholdLoot');
