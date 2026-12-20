@@ -71,3 +71,59 @@ export const CAPITAL_METALS = [
     object(type, x, z, suffix);
     return { id: `capital_${suffix}`, type, x: CAPITAL.x + x, z: CAPITAL.z + z, legacyX: CAPITAL.x - x };
 });
+
+export const CAPITAL_HORSE_PEN = { x: CAPITAL.x - 14, z: CAPITAL.z + 2 };
+export const CAPITAL_PREVIOUS_COURTYARD_PEN = { x: CAPITAL.x - 13, z: CAPITAL.z - 3 };
+export const CAPITAL_LEGACY_HORSE_PEN = { x: CAPITAL.x - 26, z: CAPITAL.z + 23 };
+const penEdges = { west: -3, east: 6, north: -2, south: 12 };
+// The long side runs east-west, with the gate opening toward the courtyard aisle.
+export const capitalPenPoint = (across: number, along: number) => ({
+    x: CAPITAL_HORSE_PEN.x + along, z: CAPITAL_HORSE_PEN.z - across
+});
+export const CAPITAL_PEN_BOUNDS = {
+    minX: capitalPenPoint(0, penEdges.north).x, maxX: capitalPenPoint(0, penEdges.south).x,
+    minZ: capitalPenPoint(penEdges.east, 0).z, maxZ: capitalPenPoint(penEdges.west, 0).z
+};
+const hayAlong = -1.18;
+export const CAPITAL_PEN_FEEDERS = [
+    { id: 'capital_pen_hay_0', across: 0, along: hayAlong, ...capitalPenPoint(0, hayAlong) },
+    { id: 'capital_pen_hay_east_0', across: 4, along: hayAlong, ...capitalPenPoint(4, hayAlong) }
+];
+
+type PenObject = {
+    id: string; type: string; x: number; y: number; z: number; rotation: number;
+    expandedLocation: { x: number; z: number }; previous?: { x: number; z: number }; supportId?: string;
+};
+const previousFenceSlots = new Map<string, { x: number; z: number }>();
+for (let z = -2; z <= 2; z++) for (let x = -2; x <= 2; x++) {
+    if (Math.max(Math.abs(x), Math.abs(z)) !== 2) continue;
+    const newX = x === -2 ? penEdges.west : x === 2 ? penEdges.east : x;
+    const newZ = z === 2 ? penEdges.south : z;
+    previousFenceSlots.set(`${newX},${newZ}`, { x, z });
+}
+
+export const CAPITAL_PEN_OBJECTS: PenObject[] = [];
+for (let z = penEdges.north; z <= penEdges.south; z++) for (let x = penEdges.west; x <= penEdges.east; x++) {
+    if (x !== penEdges.west && x !== penEdges.east && z !== penEdges.north && z !== penEdges.south) continue;
+    const gate = x === 0 && z === penEdges.south;
+    const old = previousFenceSlots.get(`${x},${z}`);
+    const id = old ? `capital_pen_fence_${old.x}_${old.z}` : `capital_pen_extension_${x}_${z}`;
+    CAPITAL_PEN_OBJECTS.push({
+        id: gate ? 'capital_pen_gate' : id,
+        type: gate ? 'fence_gate' : 'fence',
+        ...capitalPenPoint(x, z), y: CAPITAL.baseY, rotation: gate ? Math.PI / 2 : 0,
+        expandedLocation: { x: CAPITAL_PREVIOUS_COURTYARD_PEN.x + x, z: CAPITAL_PREVIOUS_COURTYARD_PEN.z + z },
+        previous: old && { x: CAPITAL_PREVIOUS_COURTYARD_PEN.x + old.x, z: CAPITAL_PREVIOUS_COURTYARD_PEN.z + old.z }
+    });
+}
+for (const feeder of CAPITAL_PEN_FEEDERS) {
+    const expandedLocation = { x: CAPITAL_PREVIOUS_COURTYARD_PEN.x + feeder.across, z: CAPITAL_PREVIOUS_COURTYARD_PEN.z + feeder.along };
+    for (const [index, height] of [0, .76].entries()) {
+        CAPITAL_PEN_OBJECTS.push({
+            id: index === 0 ? feeder.id : feeder.id.replace(/0$/, '1'),
+            type: 'hay_bale', x: feeder.x, y: CAPITAL.baseY + height, z: feeder.z, rotation: Math.PI,
+            expandedLocation, previous: feeder.across === 0 ? expandedLocation : undefined,
+            supportId: index === 1 ? feeder.id : undefined
+        });
+    }
+}

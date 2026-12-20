@@ -1,0 +1,29 @@
+{
+  "legacyWorld": {
+    "uniquePenObjects": 50,
+    "horses": 6,
+    "migrationSaved": true,
+    "courtyardGate": [
+      -2,
+      2
+    ],
+    "nearestFenceToEntrance": 5
+  },
+  "desktop": {
+    "rightClickOpened": true,
+    "rightClickClosed": true
+  },
+  "mobile": {
+    "tapOpened": true,
+    "tapClosed": true,
+    "coarsePointer": true
+  },
+  "feeding": {
+    "approached": true,
+    "ate": true,
+    "resumed": true,
+    "distance": 2.45,
+    "jawPoses": 44
+  },
+  "pageErrors": []
+}

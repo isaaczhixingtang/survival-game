@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CAPITAL, CAPITAL_WALLS, CAPITAL_TREES, CAPITAL_OBJECTS, CAPITAL_LADDERS, CAPITAL_ENTRANCE_BANNERS, CAPITAL_METALS, capitalTerrainHeight } from '../src/game/capitalStronghold';
+import { CAPITAL, CAPITAL_WALLS, CAPITAL_TREES, CAPITAL_OBJECTS, CAPITAL_LADDERS, CAPITAL_ENTRANCE_BANNERS, CAPITAL_METALS, CAPITAL_HORSE_PEN, CAPITAL_PEN_BOUNDS, CAPITAL_PEN_OBJECTS, capitalTerrainHeight } from '../src/game/capitalStronghold';
 
 describe('capital island blueprint', () => {
     it('is exactly 5000 blocks from Stronghold 1 and leaves all existing islands untouched', () => {
@@ -49,6 +49,49 @@ describe('capital island blueprint', () => {
         expect(new Set(CAPITAL_OBJECTS.map(o => o.id)).size).toBe(58);
         expect(CAPITAL_TREES).toHaveLength(64);
         expect(CAPITAL_TREES.every(t => Math.hypot(t.x - CAPITAL.x, t.z - CAPITAL.z) >= 48.99)).toBe(true);
+    });
+    it('fits a 15-by-10 pen inside the courtyard across from the metal blocks', () => {
+        const perimeter = CAPITAL_PEN_OBJECTS.filter(o => o.type !== 'hay_bale');
+        const { minX, maxX, minZ, maxZ } = CAPITAL_PEN_BOUNDS;
+        expect(maxX - minX + 1).toBe(15);
+        expect(maxZ - minZ + 1).toBe(10);
+        // Keep a clear north aisle to the rear door and pull the south edge back.
+        expect(minZ - (CAPITAL.z - 7)).toBeGreaterThanOrEqual(3);
+        expect((CAPITAL.z + 20) - maxZ).toBeGreaterThanOrEqual(15);
+        expect(maxX).toBeLessThanOrEqual(CAPITAL.x - 2);
+        expect(perimeter.filter(o => o.type === 'fence')).toHaveLength(45);
+        expect(perimeter.filter(o => o.type === 'fence_gate')).toEqual([
+            expect.objectContaining({ x: maxX, z: CAPITAL_HORSE_PEN.z, rotation: Math.PI / 2 })
+        ]);
+        expect(new Set(perimeter.map(o => `${o.x},${o.z}`)).size).toBe(46);
+        for (const piece of perimeter) {
+            expect(piece.x).toBeGreaterThan(CAPITAL.x - 18);
+            expect(piece.x).toBeLessThan(CAPITAL.x);
+            expect(piece.z).toBeGreaterThan(CAPITAL.z - 7);
+            expect(piece.z).toBeLessThan(CAPITAL.z + 15);
+            expect(piece.x === minX || piece.x === maxX || piece.z === minZ || piece.z === maxZ).toBe(true);
+            expect(CAPITAL_WALLS.some(w => Math.abs(piece.x - (w.minX + .5)) < 1 &&
+                Math.abs(piece.z - (w.minZ + .5)) < 1)).toBe(false);
+            expect(capitalTerrainHeight(piece.x, piece.z, 20)).toBe(piece.y);
+        }
+        for (const metal of CAPITAL_METALS) {
+            expect(metal.x).toBeGreaterThan(CAPITAL.x);
+            expect(metal.z).toBeGreaterThanOrEqual(minZ);
+            expect(metal.z).toBeLessThan(maxZ);
+        }
+        const hay = CAPITAL_PEN_OBJECTS.filter(o => o.type === 'hay_bale');
+        expect(hay).toHaveLength(4);
+        for (const bale of hay) {
+            expect(bale.x).toBeGreaterThan(minX);
+            expect(bale.x).toBeLessThan(maxX);
+            expect(bale.z).toBeGreaterThan(minZ);
+            expect(bale.z).toBeLessThan(maxZ);
+            if (bale.supportId) {
+                const support = hay.find(o => o.id === bale.supportId)!;
+                expect([support.x, support.z]).toEqual([bale.x, bale.z]);
+                expect(bale.y - support.y).toBeCloseTo(.76);
+            }
+        }
     });
     it('flanks the exterior doorway and groups all ten metal blocks on the right in the courtyard', () => {
         expect(CAPITAL_ENTRANCE_BANNERS.map(banner => banner.x - CAPITAL.x)).toEqual([-4, 4]);

@@ -11,6 +11,10 @@ export function benchCraftLayout(recipeId: string): BenchPiece[] {
     case 'banner': return Array.from({ length: 9 }, (_, i) => ({
       row: Math.floor(i / 3), column: i % 3, material: i < 6 ? 'wool' : 'stick'
     }));
+    case 'fence':
+    case 'fence_gate': return [0, 1].flatMap(row => [0, 1, 2].map(column =>
+      (column === 1) === (recipeId === 'fence') ? stick(row, column) : plank(row, column)
+    ));
     case 'sticks': return [plank(0, 1), plank(1, 1)];
     case 'wooden_sword': return [plank(0, 1), plank(1, 1), stick(2, 1)];
     case 'wooden_pickaxe': return [plank(0, 0), plank(0, 1), plank(0, 2), stick(1, 1), stick(2, 1)];

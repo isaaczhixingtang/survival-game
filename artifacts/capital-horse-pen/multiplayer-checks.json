@@ -1,0 +1,17 @@
+{
+  "transport": "Local WebRTC data channel between two isolated Chromium contexts",
+  "snapshot": {
+    "objectCount": 50,
+    "uniqueObjectIds": 50,
+    "courtyardGate": [
+      -2,
+      2
+    ],
+    "horseCount": 6,
+    "uniqueHorseIds": 6
+  },
+  "guestOpenedOnBoth": true,
+  "hostClosedOnBoth": true,
+  "hostSavedBothStates": true,
+  "guestPlacedGateOnBoth": true
+}
