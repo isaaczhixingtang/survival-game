@@ -17,5 +17,5 @@ const path = require('path');
   });
   await page.screenshot({path:path.join(__dirname,'bed-rows.png')});
   console.log(JSON.stringify({beds:count, errors}));
-  await browser.close(); if(errors.length || count !== 22) process.exitCode = 1;
+  await browser.close(); if(errors.length || count !== 44) process.exitCode = 1;
 })().catch(e => { console.error(e); process.exit(1); });

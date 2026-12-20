@@ -56,5 +56,9 @@ for (let row = 0; row < 2; row++) for (let i = 0; i < 3; i++) object('bed', 11 +
 for (let row = 0; row < 2; row++) for (let i = 3; i < 8; i++) object('bed', 11 - (i - 2) * 1.1, -17.8 + row * 7, `bed_${row}_${i}`);
 // Fill the original gaps and extend each row beside its rightmost bed.
 for (let row = 0; row < 2; row++) [12.1, 14.3, 16.5].forEach((x, i) => object('bed', x, -17.8 + row * 7, `bed_${row}_${8 + i}`));
+// Two matching rows, evenly spaced between the original rows.
+for (let row = 0; row < 2; row++) for (let i = 0; i < 11; i++) {
+    object('bed', 5.5 + i * 1.1, -17.8 + (row + 1) * 7 / 3, `bed_middle_${row}_${i}`);
+}
 for (let i = 0; i < 3; i++) object('gold_block', -16, -4 + i, `gold_${i}`);
 for (let i = 0; i < 7; i++) object('iron_block', -15 + (i % 2), -4 + Math.floor(i / 2), `iron_${i}`);

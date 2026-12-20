@@ -1037,6 +1037,7 @@ export function initNeonBruiser(): Cleanup {
             capitalObjectsGenerated = false;
             capitalExtraBedsGenerated = false;
             capitalGapBedsGenerated = false;
+            capitalMiddleBedsGenerated = false;
             ensureCapitalObjects();
             ensureStrongholdChest();
             
@@ -1844,6 +1845,7 @@ export function initNeonBruiser(): Cleanup {
         let capitalObjectsGenerated = false;
         let capitalExtraBedsGenerated = false;
         let capitalGapBedsGenerated = false;
+        let capitalMiddleBedsGenerated = false;
         let strongholdBaseY = 0;
         let strongholdChestGenerated = false;
         let strongholdSecondFloorChestGenerated = false;
@@ -5220,15 +5222,16 @@ export function initNeonBruiser(): Cleanup {
 
         // Host-owned generated objects use the same save/network path as player furniture.
         function ensureCapitalObjects() {
-            if (!isHost || (capitalObjectsGenerated && capitalExtraBedsGenerated && capitalGapBedsGenerated)) return false;
+            if (!isHost || (capitalObjectsGenerated && capitalExtraBedsGenerated && capitalGapBedsGenerated && capitalMiddleBedsGenerated)) return false;
             const previousRespawn = respawnPoint;
             for (const item of CAPITAL_OBJECTS) {
                 const extraBed = /^capital_bed_[01]_[3-7]$/.test(item.id);
                 const gapBed = /^capital_bed_[01]_(8|9|10)$/.test(item.id);
-                if (gapBed ? capitalGapBedsGenerated : extraBed ? capitalExtraBedsGenerated : capitalObjectsGenerated) continue;
+                const middleBed = item.id.startsWith('capital_bed_middle_');
+                if (middleBed ? capitalMiddleBedsGenerated : gapBed ? capitalGapBedsGenerated : extraBed ? capitalExtraBedsGenerated : capitalObjectsGenerated) continue;
                 if (placedObjects.some(obj => obj.id === item.id)) continue;
                 // Never replace player furniture in a legacy world's new bed spaces.
-                if ((extraBed || gapBed) && placedObjects.some(obj => !obj.inCave &&
+                if ((extraBed || gapBed || middleBed) && placedObjects.some(obj => !obj.inCave &&
                     Math.abs(obj.pos.x - item.x) < 0.95 && Math.abs(obj.pos.z - item.z) < 1.4 &&
                     Math.abs(obj.pos.y - CAPITAL.baseY) < 1.5)) continue;
                 const obj = spawnPlacedObject(item.type, new THREE.Vector3(item.x, CAPITAL.baseY, item.z), false, item.id);
@@ -5241,6 +5244,7 @@ export function initNeonBruiser(): Cleanup {
             capitalObjectsGenerated = true;
             capitalExtraBedsGenerated = true;
             capitalGapBedsGenerated = true;
+            capitalMiddleBedsGenerated = true;
             return true;
         }
 
@@ -10466,6 +10470,7 @@ export function initNeonBruiser(): Cleanup {
                 capitalObjectsGenerated,
                 capitalExtraBedsGenerated,
                 capitalGapBedsGenerated,
+                capitalMiddleBedsGenerated,
                 strongholdChestGenerated,
                 strongholdSecondFloorChestGenerated,
                 savedCycleMs: savedCycleMs,
@@ -10678,6 +10683,7 @@ export function initNeonBruiser(): Cleanup {
              capitalObjectsGenerated = !!save.capitalObjectsGenerated;
              capitalExtraBedsGenerated = !!save.capitalExtraBedsGenerated;
              capitalGapBedsGenerated = !!save.capitalGapBedsGenerated;
+             capitalMiddleBedsGenerated = !!save.capitalMiddleBedsGenerated;
              const migratedCapital = ensureCapitalObjects();
              strongholdChestGenerated = !!save.strongholdChestGenerated;
              strongholdSecondFloorChestGenerated = !!save.strongholdSecondFloorChestGenerated;
@@ -11326,6 +11332,7 @@ export function initNeonBruiser(): Cleanup {
             capitalObjectsGenerated = false;
             capitalExtraBedsGenerated = false;
             capitalGapBedsGenerated = false;
+            capitalMiddleBedsGenerated = false;
             resetAdmin();
             timeOffset = 30000 - (Date.now() % (CYCLE_DURATION * 1000));
             respawnPoint = null;
@@ -11545,6 +11552,7 @@ export function initNeonBruiser(): Cleanup {
                     capitalObjectsGenerated = !!msg.capitalObjectsGenerated;
                     capitalExtraBedsGenerated = !!msg.capitalExtraBedsGenerated;
                     capitalGapBedsGenerated = !!msg.capitalGapBedsGenerated;
+                    capitalMiddleBedsGenerated = !!msg.capitalMiddleBedsGenerated;
                     strongholdChestGenerated = !!msg.strongholdChestGenerated;
                     strongholdSecondFloorChestGenerated = !!msg.strongholdSecondFloorChestGenerated;
                     // Clear guest's state
@@ -12307,6 +12315,7 @@ export function initNeonBruiser(): Cleanup {
                 capitalObjectsGenerated,
                 capitalExtraBedsGenerated,
                 capitalGapBedsGenerated,
+                capitalMiddleBedsGenerated,
                 strongholdChestGenerated,
                 strongholdSecondFloorChestGenerated,
                 trashCans: trashCanCoords,
