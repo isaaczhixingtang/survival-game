@@ -2,7 +2,7 @@
 import { updatePushableRagdoll, REMAINS_LIFETIME, captureRemainsPose, applyRemainsPose } from './pushableRagdoll';
 import { animateZombieRagdoll } from './zombieRagdoll';
 import { prepareGuardRagdoll } from './guardRagdoll';
-import { CAPITAL, CAPITAL_WALLS, CAPITAL_LADDERS, CAPITAL_OBJECTS, CAPITAL_TREES, CAPITAL_GUARDS, CAPITAL_ENTRANCE_BANNERS, CAPITAL_METALS, CAPITAL_HORSE_PEN, CAPITAL_LEGACY_HORSE_PEN, CAPITAL_PEN_OBJECTS, capitalDistance, capitalTerrainHeight } from './capitalStronghold';
+import { CAPITAL, CAPITAL_WALLS, CAPITAL_LADDERS, CAPITAL_OBJECTS, CAPITAL_TREES, CAPITAL_GUARDS, CAPITAL_ENTRANCE_BANNERS, CAPITAL_METALS, CAPITAL_HORSE_PEN, CAPITAL_LEGACY_HORSE_PEN, CAPITAL_PEN_BOUNDS, CAPITAL_PEN_FEEDERS, CAPITAL_PEN_OBJECTS, capitalDistance, capitalTerrainHeight } from './capitalStronghold';
 import { FENCE_HEIGHT, FENCE_POST, FENCE_RAIL_DEPTH, GATE_DEPTH, HAY_WIDTH, FENCE_DIRECTIONS,
     isFencePiece, createFenceMesh, createFenceGateMesh, poseFenceGate, createHayBaleMesh } from './horsePen';
 import { BANNER_SIZE, createBannerMesh, updateBannerWind } from './banner';
@@ -1042,6 +1042,7 @@ export function initNeonBruiser(): Cleanup {
             capitalGapBedsGenerated = false;
             capitalMiddleBedsGenerated = false;
             capitalPenGenerated = false;
+            capitalPenExpanded = false;
             ensureCapitalObjects();
             ensureStrongholdChest();
             
@@ -1852,6 +1853,7 @@ export function initNeonBruiser(): Cleanup {
         let capitalGapBedsGenerated = false;
         let capitalMiddleBedsGenerated = false;
         let capitalPenGenerated = false;
+        let capitalPenExpanded = false;
         let strongholdBaseY = 0;
         let strongholdChestGenerated = false;
         let strongholdSecondFloorChestGenerated = false;
@@ -5275,19 +5277,22 @@ export function initNeonBruiser(): Cleanup {
         }
 
         function ensureCapitalPen() {
-            const dx = CAPITAL_HORSE_PEN.x - CAPITAL_LEGACY_HORSE_PEN.x;
-            const dz = CAPITAL_HORSE_PEN.z - CAPITAL_LEGACY_HORSE_PEN.z;
-            let changed = !capitalPenGenerated;
+            const legacyX = CAPITAL_LEGACY_HORSE_PEN.x - CAPITAL_HORSE_PEN.x;
+            const legacyZ = CAPITAL_LEGACY_HORSE_PEN.z - CAPITAL_HORSE_PEN.z;
+            let changed = !capitalPenGenerated || !capitalPenExpanded;
             for (const item of CAPITAL_PEN_OBJECTS) {
                 const existing = placedObjects.find(obj => obj.id === item.id);
                 if (existing) {
-                    if (existing.type !== item.type || existing.inCave || existing.pos.x !== item.x - dx ||
-                        Math.abs(existing.pos.z - (item.z - dz)) > .001 || existing.pos.y !== item.y) continue;
-                } else if (capitalPenGenerated) continue;
+                    if (!item.previous || existing.type !== item.type || existing.inCave || existing.pos.y !== item.y) continue;
+                    const matches = (x, z) => existing.pos.x === x && Math.abs(existing.pos.z - z) < .001;
+                    if (matches(item.x, item.z)) continue;
+                    if (!matches(item.previous.x, item.previous.z) &&
+                        !matches(item.previous.x + legacyX, item.previous.z + legacyZ)) continue;
+                } else if (item.previous ? capitalPenGenerated : capitalPenExpanded) continue;
 
-                if (item.id === 'capital_pen_hay_1') {
-                    const lowerBale = placedObjects.find(obj => obj.id === 'capital_pen_hay_0');
-                    if ((!existing && !lowerBale) || (lowerBale && lowerBale.pos.z !== item.z)) continue;
+                if (item.supportId) {
+                    const lowerBale = placedObjects.find(obj => obj.id === item.supportId);
+                    if ((!existing && !lowerBale) || (lowerBale && (lowerBale.pos.x !== item.x || lowerBale.pos.z !== item.z))) continue;
                 }
                 // Preserve player construction and retry a blocked move on a later load.
                 if (placedObjects.some(obj => obj !== existing && !obj.inCave &&
@@ -5308,6 +5313,7 @@ export function initNeonBruiser(): Cleanup {
                 changed = true;
             }
             capitalPenGenerated = true;
+            capitalPenExpanded = true;
             return changed;
         }
 
@@ -10594,6 +10600,7 @@ export function initNeonBruiser(): Cleanup {
                 capitalGapBedsGenerated,
                 capitalMiddleBedsGenerated,
                 capitalPenGenerated,
+                capitalPenExpanded,
                 strongholdChestGenerated,
                 strongholdSecondFloorChestGenerated,
                 savedCycleMs: savedCycleMs,
@@ -10809,6 +10816,7 @@ export function initNeonBruiser(): Cleanup {
              capitalGapBedsGenerated = !!save.capitalGapBedsGenerated;
              capitalMiddleBedsGenerated = !!save.capitalMiddleBedsGenerated;
              capitalPenGenerated = !!save.capitalPenGenerated;
+             capitalPenExpanded = !!save.capitalPenExpanded;
              const migratedCapital = ensureCapitalObjects();
              strongholdChestGenerated = !!save.strongholdChestGenerated;
              strongholdSecondFloorChestGenerated = !!save.strongholdSecondFloorChestGenerated;
@@ -11466,6 +11474,7 @@ export function initNeonBruiser(): Cleanup {
             capitalGapBedsGenerated = false;
             capitalMiddleBedsGenerated = false;
             capitalPenGenerated = false;
+            capitalPenExpanded = false;
             resetAdmin();
             timeOffset = 30000 - (Date.now() % (CYCLE_DURATION * 1000));
             respawnPoint = null;
@@ -11687,6 +11696,7 @@ export function initNeonBruiser(): Cleanup {
                     capitalGapBedsGenerated = !!msg.capitalGapBedsGenerated;
                     capitalMiddleBedsGenerated = !!msg.capitalMiddleBedsGenerated;
                     capitalPenGenerated = !!msg.capitalPenGenerated;
+                    capitalPenExpanded = !!msg.capitalPenExpanded;
                     strongholdChestGenerated = !!msg.strongholdChestGenerated;
                     strongholdSecondFloorChestGenerated = !!msg.strongholdSecondFloorChestGenerated;
                     // Clear guest's state
@@ -12470,6 +12480,7 @@ export function initNeonBruiser(): Cleanup {
                 capitalGapBedsGenerated,
                 capitalMiddleBedsGenerated,
                 capitalPenGenerated,
+                capitalPenExpanded,
                 strongholdChestGenerated,
                 strongholdSecondFloorChestGenerated,
                 trashCans: trashCanCoords,
@@ -25656,35 +25667,38 @@ export function initNeonBruiser(): Cleanup {
         }
 
         function spawnCapitalPenHorses() {
-            const { x, z } = CAPITAL_HORSE_PEN;
-            const coats = [0xa36238, 0x754831, 0xc69664];
-            for (let i = 0; i < 3; i++) {
+            const coats = [0xa36238, 0x754831, 0xc69664, 0x454043, 0xb77b39, 0x9c8c7d];
+            const restingRows = [1.8, 3.65, 6.4, 3.15, 6.95, 1.15];
+            for (let i = 0; i < coats.length; i++) {
                 const id = `capital_pen_horse_${i + 1}`;
                 if (animals.some(animal => animal.id === id)) continue;
-                const lane = (i - 1) * 1.09;
+                const feeder = CAPITAL_PEN_FEEDERS[Math.floor(i / 3)];
+                const lane = (i % 3 - 1) * 1.09;
                 const mesh = createHorseMesh(coats[i]);
-                const spawnX = x + lane;
-                const spawnZ = z + [.78, .54, .88][i];
+                const spawnX = feeder.x + lane;
+                const spawnZ = CAPITAL_HORSE_PEN.z + restingRows[i];
                 mesh.position.set(spawnX, CAPITAL.baseY, spawnZ);
                 mesh.rotation.y = Math.PI + (i - 1) * .13;
                 mesh.visible = !isDimensionCave(playerInCave);
                 scene.add(mesh);
                 animals.push({
                     id, type: 'horse', mesh, x: spawnX, y: CAPITAL.baseY, z: spawnZ, spawnX, spawnZ,
-                    targetX: spawnX, targetZ: spawnZ, waitTime: .8 + i * .7, speed: .72 + i * .04,
+                    targetX: spawnX, targetZ: spawnZ, waitTime: .8 + i * .7, speed: .92 + i * .04,
                     health: 50, maxHealth: 50, isDead: false, deathTime: 0, kx: 0, kz: 0,
                     isRidden: false, rider: null, hasSaddle: false,
-                    pen: { lane, phase: 'roam', untilFeed: 4 + i * 5, eatingTime: 0, walkTime: 0 }
+                    pen: { lane, feeder, phase: 'roam', untilFeed: 4 + i * 4, eatingTime: 0, walkTime: 0 }
                 });
             }
         }
 
         function updateCapitalPenHorse(horse, delta) {
-            const { x, z } = CAPITAL_HORSE_PEN;
+            const { z } = CAPITAL_HORSE_PEN;
             const { pen, mesh } = horse;
+            const laneX = pen.feeder.x + pen.lane;
             const pos = mesh.position;
             const rig = mesh.userData;
-            const hay = placedObjects.find(obj => obj.id === 'capital_pen_hay_0' && !obj.inCave);
+            const hay = placedObjects.find(obj => obj.id === pen.feeder.id && !obj.inCave &&
+                obj.pos.x === pen.feeder.x && obj.pos.z === pen.feeder.z);
             pen.untilFeed -= delta;
             if (!hay && pen.phase !== 'roam') {
                 pen.phase = 'roam';
@@ -25697,11 +25711,11 @@ export function initNeonBruiser(): Cleanup {
                 mesh.rotation.y += shortestTurn * Math.min(1, delta * 8);
             };
 
-            // Three lanes give each horse a clear approach to a different side of the stack.
+            // Each stack serves three lanes, with room for the horses to pass in adjacent lanes.
             if (pen.phase === 'roam' && pen.untilFeed <= 0 && hay) {
                 pen.phase = 'approach';
-                horse.targetX = x + pen.lane;
-                horse.targetZ = z + (pen.lane === 0 ? -.02 : -.46);
+                horse.targetX = laneX;
+                horse.targetZ = hay.pos.z + (pen.lane === 0 ? 1.16 : .72);
                 horse.waitTime = 0;
             }
             horse.waitTime -= delta;
@@ -25723,15 +25737,15 @@ export function initNeonBruiser(): Cleanup {
                         pen.phase = 'eat';
                         pen.eatingTime = 0;
                     } else {
-                        horse.targetX = x + pen.lane + (Math.random() - .5) * .12;
-                        horse.targetZ = z + (pos.z > z + .46 ? .24 + Math.random() * .14 : .66 + Math.random() * .23);
+                        horse.targetX = laneX + (Math.random() - .5) * .18;
+                        horse.targetZ = z + (pos.z > z + 3.4 ? 1 + Math.random() * 2 : 4.2 + Math.random() * 3);
                         horse.waitTime = 1 + Math.random() * 2;
                     }
                 } else {
                     turnToward(dx, dz);
                     const step = Math.min(distance, horse.speed * delta);
-                    pos.x = THREE.MathUtils.clamp(pos.x + dx / distance * step, x - 1.28, x + 1.28);
-                    pos.z = THREE.MathUtils.clamp(pos.z + dz / distance * step, z - .48, z + .91);
+                    pos.x = THREE.MathUtils.clamp(pos.x + dx / distance * step, CAPITAL_PEN_BOUNDS.minX + .8, CAPITAL_PEN_BOUNDS.maxX - .8);
+                    pos.z = THREE.MathUtils.clamp(pos.z + dz / distance * step, CAPITAL_PEN_BOUNDS.minZ + .8, CAPITAL_PEN_BOUNDS.maxZ - .8);
                     moving = true;
                     pen.walkTime += step * 12;
                 }
@@ -25850,8 +25864,9 @@ export function initNeonBruiser(): Cleanup {
                         a.mesh.userData.neckPivot.rotation.x = 0;
                         a.mesh.userData.head.rotation.x = 0;
                         a.mesh.userData.jaw.rotation.x = 0;
-                        if (Math.abs(a.mesh.position.x - CAPITAL_HORSE_PEN.x) > 2 ||
-                            Math.abs(a.mesh.position.z - CAPITAL_HORSE_PEN.z) > 2) {
+                        const { x, z } = a.mesh.position;
+                        if (x < CAPITAL_PEN_BOUNDS.minX || x > CAPITAL_PEN_BOUNDS.maxX ||
+                            z < CAPITAL_PEN_BOUNDS.minZ || z > CAPITAL_PEN_BOUNDS.maxZ) {
                             a.pen.released = true;
                             a.targetX = a.spawnX = a.mesh.position.x;
                             a.targetZ = a.spawnZ = a.mesh.position.z;

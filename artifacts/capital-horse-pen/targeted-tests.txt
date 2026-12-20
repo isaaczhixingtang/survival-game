@@ -7,7 +7,12 @@
 
 
  Test Files  3 passed (3)
-      Tests  17 passed | 144 skipped (161)
-   Start at  15:12:35
-   Duration  5.02s (transform 850ms, setup 0ms, import 1.04s, tests 3.41s, environment 2.44s)
+      Tests  18 passed | 144 skipped (162)
+   Start at  18:56:50
+   Duration  5.56s (transform 933ms, setup 0ms, import 1.08s, tests 3.86s, environment 2.61s)
 
+npm notice
+npm notice New minor version of npm available! 11.12.0 -> 11.21.3
+npm notice Changelog: https://github.com/npm/cli/releases/tag/v11.21.3
+npm notice To update run: npm install -g npm@11.21.3
+npm notice

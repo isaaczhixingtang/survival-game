@@ -1,13 +1,13 @@
 {
   "legacyWorld": {
-    "uniquePenObjects": 18,
-    "horses": 3,
+    "uniquePenObjects": 50,
+    "horses": 6,
     "migrationSaved": true,
     "courtyardGate": [
       -13,
-      -1
+      9
     ],
-    "piecesRemainingOutside": 0
+    "fencesInsideOldPerimeter": 0
   },
   "desktop": {
     "rightClickOpened": true,
@@ -22,30 +22,8 @@
     "approached": true,
     "ate": true,
     "resumed": true,
-    "distance": 0.71,
+    "distance": 3.91,
     "jawPoses": 44
-  },
-  "fence": {
-    "layout": [
-      "plank",
-      "stick",
-      "plank",
-      "plank",
-      "stick",
-      "plank"
-    ],
-    "yielded": 3
-  },
-  "fence_gate": {
-    "layout": [
-      "stick",
-      "plank",
-      "stick",
-      "stick",
-      "plank",
-      "stick"
-    ],
-    "yielded": 1
   },
   "pageErrors": []
 }

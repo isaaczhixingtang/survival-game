@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CAPITAL, CAPITAL_WALLS, CAPITAL_TREES, CAPITAL_OBJECTS, CAPITAL_LADDERS, CAPITAL_ENTRANCE_BANNERS, CAPITAL_METALS, CAPITAL_HORSE_PEN, CAPITAL_PEN_OBJECTS, capitalTerrainHeight } from '../src/game/capitalStronghold';
+import { CAPITAL, CAPITAL_WALLS, CAPITAL_TREES, CAPITAL_OBJECTS, CAPITAL_LADDERS, CAPITAL_ENTRANCE_BANNERS, CAPITAL_METALS, CAPITAL_HORSE_PEN, CAPITAL_PEN_BOUNDS, CAPITAL_PEN_OBJECTS, capitalTerrainHeight } from '../src/game/capitalStronghold';
 
 describe('capital island blueprint', () => {
     it('is exactly 5000 blocks from Stronghold 1 and leaves all existing islands untouched', () => {
@@ -50,31 +50,44 @@ describe('capital island blueprint', () => {
         expect(CAPITAL_TREES).toHaveLength(64);
         expect(CAPITAL_TREES.every(t => Math.hypot(t.x - CAPITAL.x, t.z - CAPITAL.z) >= 48.99)).toBe(true);
     });
-    it('puts a five-by-five pen inside the courtyard across from the metal blocks', () => {
+    it('fits a 15-by-10 pen inside the courtyard across from the metal blocks', () => {
         const perimeter = CAPITAL_PEN_OBJECTS.filter(o => o.type !== 'hay_bale');
-        expect(perimeter.filter(o => o.type === 'fence')).toHaveLength(15);
-        const gate = perimeter.find(o => o.type === 'fence_gate')!;
-        expect(perimeter).toHaveLength(16);
-        expect(gate).toMatchObject({ x: CAPITAL_HORSE_PEN.x, z: CAPITAL_HORSE_PEN.z + 2, rotation: 0 });
+        const { minX, maxX, minZ, maxZ } = CAPITAL_PEN_BOUNDS;
+        expect(maxZ - minZ + 1).toBe(15);
+        expect(maxX - minX + 1).toBe(10);
+        expect(perimeter.filter(o => o.type === 'fence')).toHaveLength(45);
+        expect(perimeter.filter(o => o.type === 'fence_gate')).toEqual([
+            expect.objectContaining({ x: CAPITAL_HORSE_PEN.x, z: maxZ, rotation: 0 })
+        ]);
+        expect(new Set(perimeter.map(o => `${o.x},${o.z}`)).size).toBe(46);
         for (const piece of perimeter) {
-            expect(Math.max(Math.abs(piece.x - CAPITAL_HORSE_PEN.x), Math.abs(piece.z - CAPITAL_HORSE_PEN.z))).toBe(2);
-            expect(piece.x).toBeGreaterThan(CAPITAL.x - 17);
-            expect(piece.x).toBeLessThan(CAPITAL.x - 10);
+            expect(piece.x).toBeGreaterThan(CAPITAL.x - 18);
+            expect(piece.x).toBeLessThan(CAPITAL.x);
             expect(piece.z).toBeGreaterThan(CAPITAL.z - 7);
             expect(piece.z).toBeLessThan(CAPITAL.z + 15);
+            expect(piece.x === minX || piece.x === maxX || piece.z === minZ || piece.z === maxZ).toBe(true);
             expect(CAPITAL_WALLS.some(w => Math.abs(piece.x - (w.minX + .5)) < 1 &&
                 Math.abs(piece.z - (w.minZ + .5)) < 1)).toBe(false);
             expect(capitalTerrainHeight(piece.x, piece.z, 20)).toBe(piece.y);
         }
         for (const metal of CAPITAL_METALS) {
             expect(metal.x).toBeGreaterThan(CAPITAL.x);
-            expect(Math.abs(metal.z - CAPITAL_HORSE_PEN.z)).toBeLessThanOrEqual(2);
+            expect(metal.z).toBeGreaterThan(minZ);
+            expect(metal.z).toBeLessThan(maxZ);
         }
         const hay = CAPITAL_PEN_OBJECTS.filter(o => o.type === 'hay_bale');
-        expect(hay).toHaveLength(2);
-        expect(hay[0].x).toBe(hay[1].x);
-        expect(hay[0].z).toBe(hay[1].z);
-        expect(hay[1].y - hay[0].y).toBeCloseTo(.76);
+        expect(hay).toHaveLength(4);
+        for (const bale of hay) {
+            expect(bale.x).toBeGreaterThan(minX);
+            expect(bale.x).toBeLessThan(maxX);
+            expect(bale.z).toBeGreaterThan(minZ);
+            expect(bale.z).toBeLessThan(maxZ);
+            if (bale.supportId) {
+                const support = hay.find(o => o.id === bale.supportId)!;
+                expect([support.x, support.z]).toEqual([bale.x, bale.z]);
+                expect(bale.y - support.y).toBeCloseTo(.76);
+            }
+        }
     });
     it('flanks the exterior doorway and groups all ten metal blocks on the right in the courtyard', () => {
         expect(CAPITAL_ENTRANCE_BANNERS.map(banner => banner.x - CAPITAL.x)).toEqual([-4, 4]);

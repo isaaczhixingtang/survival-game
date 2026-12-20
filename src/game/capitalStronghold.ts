@@ -74,19 +74,48 @@ export const CAPITAL_METALS = [
 
 export const CAPITAL_HORSE_PEN = { x: CAPITAL.x - 13, z: CAPITAL.z - 3 };
 export const CAPITAL_LEGACY_HORSE_PEN = { x: CAPITAL.x - 26, z: CAPITAL.z + 23 };
-export const CAPITAL_PEN_OBJECTS: { id: string; type: string; x: number; y: number; z: number; rotation: number }[] = [];
+const penEdges = { west: -3, east: 6, north: -2, south: 12 };
+export const CAPITAL_PEN_BOUNDS = {
+    minX: CAPITAL_HORSE_PEN.x + penEdges.west, maxX: CAPITAL_HORSE_PEN.x + penEdges.east,
+    minZ: CAPITAL_HORSE_PEN.z + penEdges.north, maxZ: CAPITAL_HORSE_PEN.z + penEdges.south
+};
+export const CAPITAL_PEN_FEEDERS = [
+    { id: 'capital_pen_hay_0', x: CAPITAL_HORSE_PEN.x, z: CAPITAL_HORSE_PEN.z - 1.18 },
+    { id: 'capital_pen_hay_east_0', x: CAPITAL_HORSE_PEN.x + 4, z: CAPITAL_HORSE_PEN.z - 1.18 }
+];
+
+type PenObject = {
+    id: string; type: string; x: number; y: number; z: number; rotation: number;
+    previous?: { x: number; z: number }; supportId?: string;
+};
+const previousFenceSlots = new Map<string, { x: number; z: number }>();
 for (let z = -2; z <= 2; z++) for (let x = -2; x <= 2; x++) {
     if (Math.max(Math.abs(x), Math.abs(z)) !== 2) continue;
-    const gate = x === 0 && z === 2;
+    const newX = x === -2 ? penEdges.west : x === 2 ? penEdges.east : x;
+    const newZ = z === 2 ? penEdges.south : z;
+    previousFenceSlots.set(`${newX},${newZ}`, { x, z });
+}
+
+export const CAPITAL_PEN_OBJECTS: PenObject[] = [];
+for (let z = penEdges.north; z <= penEdges.south; z++) for (let x = penEdges.west; x <= penEdges.east; x++) {
+    if (x !== penEdges.west && x !== penEdges.east && z !== penEdges.north && z !== penEdges.south) continue;
+    const gate = x === 0 && z === penEdges.south;
+    const old = previousFenceSlots.get(`${x},${z}`);
+    const id = old ? `capital_pen_fence_${old.x}_${old.z}` : `capital_pen_extension_${x}_${z}`;
     CAPITAL_PEN_OBJECTS.push({
-        id: gate ? 'capital_pen_gate' : `capital_pen_fence_${x}_${z}`,
+        id: gate ? 'capital_pen_gate' : id,
         type: gate ? 'fence_gate' : 'fence',
-        x: CAPITAL_HORSE_PEN.x + x, y: CAPITAL.baseY, z: CAPITAL_HORSE_PEN.z + z, rotation: 0
+        x: CAPITAL_HORSE_PEN.x + x, y: CAPITAL.baseY, z: CAPITAL_HORSE_PEN.z + z, rotation: 0,
+        previous: old && { x: CAPITAL_HORSE_PEN.x + old.x, z: CAPITAL_HORSE_PEN.z + old.z }
     });
 }
-for (const [index, height] of [0, .76].entries()) {
-    CAPITAL_PEN_OBJECTS.push({
-        id: `capital_pen_hay_${index}`, type: 'hay_bale', x: CAPITAL_HORSE_PEN.x,
-        y: CAPITAL.baseY + height, z: CAPITAL_HORSE_PEN.z - 1.18, rotation: Math.PI / 2
-    });
+for (const feeder of CAPITAL_PEN_FEEDERS) {
+    for (const [index, height] of [0, .76].entries()) {
+        CAPITAL_PEN_OBJECTS.push({
+            id: index === 0 ? feeder.id : feeder.id.replace(/0$/, '1'),
+            type: 'hay_bale', x: feeder.x, y: CAPITAL.baseY + height, z: feeder.z, rotation: Math.PI / 2,
+            previous: feeder.x === CAPITAL_HORSE_PEN.x ? { x: feeder.x, z: feeder.z } : undefined,
+            supportId: index === 1 ? feeder.id : undefined
+        });
+    }
 }
