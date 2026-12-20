@@ -53,11 +53,15 @@ describe('capital island blueprint', () => {
     it('fits a 15-by-10 pen inside the courtyard across from the metal blocks', () => {
         const perimeter = CAPITAL_PEN_OBJECTS.filter(o => o.type !== 'hay_bale');
         const { minX, maxX, minZ, maxZ } = CAPITAL_PEN_BOUNDS;
-        expect(maxZ - minZ + 1).toBe(15);
-        expect(maxX - minX + 1).toBe(10);
+        expect(maxX - minX + 1).toBe(15);
+        expect(maxZ - minZ + 1).toBe(10);
+        // Keep a clear north aisle to the rear door and pull the south edge back.
+        expect(minZ - (CAPITAL.z - 7)).toBeGreaterThanOrEqual(3);
+        expect((CAPITAL.z + 20) - maxZ).toBeGreaterThanOrEqual(15);
+        expect(maxX).toBeLessThanOrEqual(CAPITAL.x - 2);
         expect(perimeter.filter(o => o.type === 'fence')).toHaveLength(45);
         expect(perimeter.filter(o => o.type === 'fence_gate')).toEqual([
-            expect.objectContaining({ x: CAPITAL_HORSE_PEN.x, z: maxZ, rotation: 0 })
+            expect.objectContaining({ x: maxX, z: CAPITAL_HORSE_PEN.z, rotation: Math.PI / 2 })
         ]);
         expect(new Set(perimeter.map(o => `${o.x},${o.z}`)).size).toBe(46);
         for (const piece of perimeter) {
@@ -72,7 +76,7 @@ describe('capital island blueprint', () => {
         }
         for (const metal of CAPITAL_METALS) {
             expect(metal.x).toBeGreaterThan(CAPITAL.x);
-            expect(metal.z).toBeGreaterThan(minZ);
+            expect(metal.z).toBeGreaterThanOrEqual(minZ);
             expect(metal.z).toBeLessThan(maxZ);
         }
         const hay = CAPITAL_PEN_OBJECTS.filter(o => o.type === 'hay_bale');

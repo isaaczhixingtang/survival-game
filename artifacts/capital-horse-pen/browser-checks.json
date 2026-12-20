@@ -4,10 +4,10 @@
     "horses": 6,
     "migrationSaved": true,
     "courtyardGate": [
-      -13,
-      9
+      -2,
+      2
     ],
-    "fencesInsideOldPerimeter": 0
+    "nearestFenceToEntrance": 5
   },
   "desktop": {
     "rightClickOpened": true,
@@ -22,7 +22,7 @@
     "approached": true,
     "ate": true,
     "resumed": true,
-    "distance": 3.91,
+    "distance": 2.45,
     "jawPoses": 44
   },
   "pageErrors": []

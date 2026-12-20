@@ -3,7 +3,7 @@ import { initNeonBruiser } from '@/game/neonBruiser';
 import { captureRemainsPose } from '../src/game/pushableRagdoll';
 import { gameShellHtml } from '@/game/gameShell';
 import * as strongholdLoot from '@/game/strongholdChest';
-import { CAPITAL_HORSE_PEN, CAPITAL_LEGACY_HORSE_PEN, CAPITAL_PEN_BOUNDS, CAPITAL_PEN_OBJECTS, CAPITAL_METALS } from '@/game/capitalStronghold';
+import { CAPITAL_HORSE_PEN, CAPITAL_LEGACY_HORSE_PEN, CAPITAL_PREVIOUS_COURTYARD_PEN, CAPITAL_PEN_BOUNDS, CAPITAL_PEN_OBJECTS, CAPITAL_METALS } from '@/game/capitalStronghold';
 
 // Mock WebRTC APIs to prevent PeerJS from throwing browser incompatibility errors
 global.RTCPeerConnection = class MockRTCPeerConnection {
@@ -1373,7 +1373,7 @@ describe('Survivalism Game Tests', () => {
     const penObjects = (api: any) => api.placedObjects.filter((o: any) => o.id.startsWith('capital_pen_'));
     const horses = (api: any) => api.animals.filter((animal: any) => animal.id.startsWith('capital_pen_horse_'));
     const aimAt = (x: number, y: number, z: number) => {
-      api.camera.position.set(x, y + 1.6, z + 1.9);
+      api.camera.position.set(x + 1.9, y + 1.6, z);
       api.camera.lookAt(x, y + .7, z);
       api.isLocked = true;
     };
@@ -1408,34 +1408,37 @@ describe('Survivalism Game Tests', () => {
       expect(api.ensureCapitalObjects()).toBe(false);
     });
 
-    it.each(['courtyard', 'exterior'])('expands an old %s pen without rebuilding mined pieces or overwriting player blocks', location => {
+    it.each(['courtyard', 'exterior', 'expanded'])('moves an old %s pen without rebuilding mined pieces or overwriting player blocks', location => {
       api.startNewWorld();
       const save = api.getSavedWorlds()[0];
-      delete save.capitalPenExpanded;
-      const dx = location === 'exterior' ? CAPITAL_LEGACY_HORSE_PEN.x - CAPITAL_HORSE_PEN.x : 0;
-      const dz = location === 'exterior' ? CAPITAL_LEGACY_HORSE_PEN.z - CAPITAL_HORSE_PEN.z : 0;
-      const missing = 'capital_pen_fence_1_-2';
+      if (location !== 'expanded') delete save.capitalPenExpanded;
+      const dx = location === 'exterior' ? CAPITAL_LEGACY_HORSE_PEN.x - CAPITAL_PREVIOUS_COURTYARD_PEN.x : 0;
+      const dz = location === 'exterior' ? CAPITAL_LEGACY_HORSE_PEN.z - CAPITAL_PREVIOUS_COURTYARD_PEN.z : 0;
+      const missing = location === 'expanded' ? 'capital_pen_extension_-2_12' : 'capital_pen_fence_1_-2';
       const blocked = CAPITAL_PEN_OBJECTS.find(obj => obj.id === 'capital_pen_fence_-2_1')!;
       save.placedObjects = save.placedObjects.flatMap((obj: any) => {
         if (!obj.id.startsWith('capital_pen_')) return [obj];
-        const original = CAPITAL_PEN_OBJECTS.find(item => item.id === obj.id)?.previous;
+        const target = CAPITAL_PEN_OBJECTS.find(item => item.id === obj.id);
+        const original = location === 'expanded' ? target?.expandedLocation : target?.previous;
         if (!original || obj.id === missing) return [];
-        return [{ ...obj, x: original.x + dx, z: original.z + dz, isOpen: obj.id === 'capital_pen_gate' }];
+        return [{ ...obj, x: original.x + dx, z: original.z + dz, initialRotationY: obj.type === 'hay_bale' ? Math.PI / 2 : 0, isOpen: obj.id === 'capital_pen_gate' }];
       });
       save.placedObjects.push({ ...blocked, id: 'courtyard-build', type: 'stone', inCave: false });
       api.saveWorldsList([save]);
       api.loadWorld(save.id);
       expect(penObjects(api)).toHaveLength(49);
+      const blockedOrigin = location === 'expanded' ? blocked.expandedLocation : blocked.previous!;
       for (const obj of penObjects(api)) {
         const target = CAPITAL_PEN_OBJECTS.find(item => item.id === obj.id)!;
         expect(obj.pos.toArray()).toEqual(obj.id === blocked.id
-          ? [target.previous!.x + dx, target.y, target.previous!.z + dz] : [target.x, target.y, target.z]);
+          ? [blockedOrigin.x + dx, target.y, blockedOrigin.z + dz] : [target.x, target.y, target.z]);
       }
       const gate = penObjects(api).find((obj: any) => obj.id === 'capital_pen_gate');
       expect(gate.isOpen).toBe(true);
       expect(Math.abs(gate.mesh.userData.leaves[0].rotation.y)).toBeCloseTo(Math.PI / 2);
       const besideGate = penObjects(api).find((obj: any) => obj.id === 'capital_pen_fence_-1_2');
-      expect(besideGate.mesh.userData.arms[0].visible).toBe(true);
+      expect(gate.initialRotationY).toBeCloseTo(Math.PI / 2);
+      expect(besideGate.mesh.userData.arms[3].visible).toBe(true);
       expect(horses(api)).toHaveLength(6);
       expect(horses(api).every((horse: any) => horse.x > CAPITAL_PEN_BOUNDS.minX && horse.x < CAPITAL_PEN_BOUNDS.maxX)).toBe(true);
       expect(api.getSavedWorlds()[0].capitalPenExpanded).toBe(true);
@@ -1477,11 +1480,11 @@ describe('Survivalism Game Tests', () => {
         return api.placedObjects.at(-1);
       };
       const { x, z } = CAPITAL_HORSE_PEN;
-      const fence = place('fence', x + 9, z);
-      const another = place('fence', x + 9, z + 2);
-      const gate = place('fence_gate', x + 9, z + 1);
+      const fence = place('fence', x + 17, z);
+      const another = place('fence', x + 17, z + 2);
+      const gate = place('fence_gate', x + 17, z + 1);
       expect(gate.initialRotationY).toBeCloseTo(Math.PI / 2);
-      expect(gate.pos.toArray()).toEqual([x + 9, 3, z + 1]);
+      expect(gate.pos.toArray()).toEqual([x + 17, 3, z + 1]);
       expect(fence.mesh.userData.arms[2].visible).toBe(true);
       expect(another.mesh.userData.arms[3].visible).toBe(true);
       api.minePlacedObject(gate);
@@ -1492,23 +1495,23 @@ describe('Survivalism Game Tests', () => {
       api.startNewWorld();
       const gate = api.placedObjects.find((o: any) => o.id === 'capital_pen_gate');
       const { x, y, z } = gate.pos;
-      const walk = (atX: number) => {
-        api.camera.position.set(atX, y + 1.6, z + 1.2);
-        api.camera.rotation.set(0, 0, 0);
+      const walk = (atZ: number) => {
+        api.camera.position.set(x + 1.2, y + 1.6, atZ);
+        api.camera.rotation.set(0, Math.PI / 2, 0);
         api.velocity.set(0, 0, 0);
         api.isGrounded = true;
         api.isLocked = true;
         api.onKeyDown({ code: 'KeyW', preventDefault() {} });
         for (let i = 0; i < 36; i++) api.updatePlayerPhysics(.016);
         api.onKeyUp({ code: 'KeyW' });
-        return api.camera.position.z;
+        return api.camera.position.x;
       };
-      expect(walk(x)).toBeGreaterThan(z + .38);
-      expect(walk(x + 1.5)).toBeGreaterThan(z + .38);
+      expect(walk(z)).toBeGreaterThan(x + .38);
+      expect(walk(z + 1.5)).toBeGreaterThan(x + .38);
       aimAt(x, y, z);
       rightClick();
       expect(gate.isOpen).toBe(true);
-      expect(walk(x)).toBeLessThan(z - .25);
+      expect(walk(z)).toBeLessThan(x - .25);
       aimAt(x, y, z);
       rightClick();
       expect(gate.isOpen).toBe(false);
@@ -1518,7 +1521,7 @@ describe('Survivalism Game Tests', () => {
       api.startNewWorld();
       const residents = horses(api);
       expect(residents).toHaveLength(6);
-      const observed = residents.map(() => ({ approachZ: [] as number[], jaw: new Set<number>(), finished: false }));
+      const observed = residents.map(() => ({ approachX: [] as number[], jaw: new Set<number>(), finished: false }));
       for (let frame = 0; frame < 440; frame++) {
         api.updateAnimals(.1);
         residents.forEach((horse: any, i: number) => {
@@ -1528,7 +1531,7 @@ describe('Survivalism Game Tests', () => {
           expect(x).toBeLessThan(CAPITAL_PEN_BOUNDS.maxX);
           expect(z).toBeGreaterThan(CAPITAL_PEN_BOUNDS.minZ);
           expect(z).toBeLessThan(CAPITAL_PEN_BOUNDS.maxZ);
-          if (horse.pen.phase === 'approach') record.approachZ.push(z);
+          if (horse.pen.phase === 'approach') record.approachX.push(x);
           if (horse.pen.phase === 'eat' && horse.mesh.userData.neckPivot.rotation.x > .6) {
             record.jaw.add(horse.mesh.userData.jaw.rotation.x);
             const hay = penObjects(api).find((o: any) => o.id === horse.pen.feeder.id);
@@ -1539,7 +1542,7 @@ describe('Survivalism Game Tests', () => {
         });
       }
       for (const record of observed) {
-        expect(Math.max(...record.approachZ) - Math.min(...record.approachZ)).toBeGreaterThan(.1);
+        expect(Math.max(...record.approachX) - Math.min(...record.approachX)).toBeGreaterThan(.1);
         expect(record.jaw.size).toBeGreaterThan(8);
         expect(record.finished).toBe(true);
       }

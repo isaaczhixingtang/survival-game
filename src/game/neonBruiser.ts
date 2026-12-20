@@ -2,7 +2,7 @@
 import { updatePushableRagdoll, REMAINS_LIFETIME, captureRemainsPose, applyRemainsPose } from './pushableRagdoll';
 import { animateZombieRagdoll } from './zombieRagdoll';
 import { prepareGuardRagdoll } from './guardRagdoll';
-import { CAPITAL, CAPITAL_WALLS, CAPITAL_LADDERS, CAPITAL_OBJECTS, CAPITAL_TREES, CAPITAL_GUARDS, CAPITAL_ENTRANCE_BANNERS, CAPITAL_METALS, CAPITAL_HORSE_PEN, CAPITAL_LEGACY_HORSE_PEN, CAPITAL_PEN_BOUNDS, CAPITAL_PEN_FEEDERS, CAPITAL_PEN_OBJECTS, capitalDistance, capitalTerrainHeight } from './capitalStronghold';
+import { CAPITAL, CAPITAL_WALLS, CAPITAL_LADDERS, CAPITAL_OBJECTS, CAPITAL_TREES, CAPITAL_GUARDS, CAPITAL_ENTRANCE_BANNERS, CAPITAL_METALS, CAPITAL_HORSE_PEN, CAPITAL_LEGACY_HORSE_PEN, CAPITAL_PREVIOUS_COURTYARD_PEN, CAPITAL_PEN_BOUNDS, CAPITAL_PEN_FEEDERS, CAPITAL_PEN_OBJECTS, capitalPenPoint, capitalDistance, capitalTerrainHeight } from './capitalStronghold';
 import { FENCE_HEIGHT, FENCE_POST, FENCE_RAIL_DEPTH, GATE_DEPTH, HAY_WIDTH, FENCE_DIRECTIONS,
     isFencePiece, createFenceMesh, createFenceGateMesh, poseFenceGate, createHayBaleMesh } from './horsePen';
 import { BANNER_SIZE, createBannerMesh, updateBannerWind } from './banner';
@@ -5277,17 +5277,19 @@ export function initNeonBruiser(): Cleanup {
         }
 
         function ensureCapitalPen() {
-            const legacyX = CAPITAL_LEGACY_HORSE_PEN.x - CAPITAL_HORSE_PEN.x;
-            const legacyZ = CAPITAL_LEGACY_HORSE_PEN.z - CAPITAL_HORSE_PEN.z;
+            const legacyX = CAPITAL_LEGACY_HORSE_PEN.x - CAPITAL_PREVIOUS_COURTYARD_PEN.x;
+            const legacyZ = CAPITAL_LEGACY_HORSE_PEN.z - CAPITAL_PREVIOUS_COURTYARD_PEN.z;
             let changed = !capitalPenGenerated || !capitalPenExpanded;
+            const relocatedFences = [];
             for (const item of CAPITAL_PEN_OBJECTS) {
                 const existing = placedObjects.find(obj => obj.id === item.id);
                 if (existing) {
-                    if (!item.previous || existing.type !== item.type || existing.inCave || existing.pos.y !== item.y) continue;
+                    if (existing.type !== item.type || existing.inCave || existing.pos.y !== item.y) continue;
                     const matches = (x, z) => existing.pos.x === x && Math.abs(existing.pos.z - z) < .001;
                     if (matches(item.x, item.z)) continue;
-                    if (!matches(item.previous.x, item.previous.z) &&
-                        !matches(item.previous.x + legacyX, item.previous.z + legacyZ)) continue;
+                    const previous = item.previous;
+                    if (!matches(item.expandedLocation.x, item.expandedLocation.z) && !(previous &&
+                        (matches(previous.x, previous.z) || matches(previous.x + legacyX, previous.z + legacyZ)))) continue;
                 } else if (item.previous ? capitalPenGenerated : capitalPenExpanded) continue;
 
                 if (item.supportId) {
@@ -5302,9 +5304,9 @@ export function initNeonBruiser(): Cleanup {
                     const oldLocation = { pos: existing.pos.clone(), inCave: false };
                     existing.pos.set(item.x, item.y, item.z);
                     existing.mesh.position.copy(existing.pos);
+                    existing.initialRotationY = existing.mesh.rotation.y = item.rotation;
                     if (isFencePiece(existing.type)) {
-                        refreshFenceConnections(oldLocation);
-                        refreshFenceConnections(existing);
+                        relocatedFences.push(oldLocation, existing);
                     }
                 } else {
                     spawnPlacedObject(item.type, new THREE.Vector3(item.x, item.y, item.z),
@@ -5312,6 +5314,7 @@ export function initNeonBruiser(): Cleanup {
                 }
                 changed = true;
             }
+            for (const fence of relocatedFences) refreshFenceConnections(fence);
             capitalPenGenerated = true;
             capitalPenExpanded = true;
             return changed;
@@ -25675,10 +25678,9 @@ export function initNeonBruiser(): Cleanup {
                 const feeder = CAPITAL_PEN_FEEDERS[Math.floor(i / 3)];
                 const lane = (i % 3 - 1) * 1.09;
                 const mesh = createHorseMesh(coats[i]);
-                const spawnX = feeder.x + lane;
-                const spawnZ = CAPITAL_HORSE_PEN.z + restingRows[i];
+                const { x: spawnX, z: spawnZ } = capitalPenPoint(feeder.across + lane, restingRows[i]);
                 mesh.position.set(spawnX, CAPITAL.baseY, spawnZ);
-                mesh.rotation.y = Math.PI + (i - 1) * .13;
+                mesh.rotation.y = Math.PI * 1.5 + (i - 1) * .13;
                 mesh.visible = !isDimensionCave(playerInCave);
                 scene.add(mesh);
                 animals.push({
@@ -25692,9 +25694,8 @@ export function initNeonBruiser(): Cleanup {
         }
 
         function updateCapitalPenHorse(horse, delta) {
-            const { z } = CAPITAL_HORSE_PEN;
             const { pen, mesh } = horse;
-            const laneX = pen.feeder.x + pen.lane;
+            const across = pen.feeder.across + pen.lane;
             const pos = mesh.position;
             const rig = mesh.userData;
             const hay = placedObjects.find(obj => obj.id === pen.feeder.id && !obj.inCave &&
@@ -25714,8 +25715,9 @@ export function initNeonBruiser(): Cleanup {
             // Each stack serves three lanes, with room for the horses to pass in adjacent lanes.
             if (pen.phase === 'roam' && pen.untilFeed <= 0 && hay) {
                 pen.phase = 'approach';
-                horse.targetX = laneX;
-                horse.targetZ = hay.pos.z + (pen.lane === 0 ? 1.16 : .72);
+                const target = capitalPenPoint(across, pen.feeder.along + (pen.lane === 0 ? 1.16 : .72));
+                horse.targetX = target.x;
+                horse.targetZ = target.z;
                 horse.waitTime = 0;
             }
             horse.waitTime -= delta;
@@ -25737,8 +25739,10 @@ export function initNeonBruiser(): Cleanup {
                         pen.phase = 'eat';
                         pen.eatingTime = 0;
                     } else {
-                        horse.targetX = laneX + (Math.random() - .5) * .18;
-                        horse.targetZ = z + (pos.z > z + 3.4 ? 1 + Math.random() * 2 : 4.2 + Math.random() * 3);
+                        const along = pos.x > CAPITAL_HORSE_PEN.x + 3.4 ? 1 + Math.random() * 2 : 4.2 + Math.random() * 3;
+                        const target = capitalPenPoint(across + (Math.random() - .5) * .18, along);
+                        horse.targetX = target.x;
+                        horse.targetZ = target.z;
                         horse.waitTime = 1 + Math.random() * 2;
                     }
                 } else {
