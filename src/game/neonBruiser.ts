@@ -2,7 +2,7 @@
 import { updatePushableRagdoll, REMAINS_LIFETIME, captureRemainsPose, applyRemainsPose } from './pushableRagdoll';
 import { animateZombieRagdoll } from './zombieRagdoll';
 import { prepareGuardRagdoll } from './guardRagdoll';
-import { CAPITAL, CAPITAL_WALLS, CAPITAL_UPPER_WALLS, CAPITAL_ROOF, CAPITAL_UPPER_ROOF, CAPITAL_DECK_EXTENSION, CAPITAL_SOLIDS, CAPITAL_MAIN_LADDER, CAPITAL_ROOF_HATCH, CAPITAL_LADDERS, CAPITAL_OBJECTS, CAPITAL_TREES, CAPITAL_GUARDS, CAPITAL_ENTRANCE_BANNERS, CAPITAL_METALS, CAPITAL_HORSE_PEN, CAPITAL_LEGACY_HORSE_PEN, CAPITAL_PREVIOUS_COURTYARD_PEN, CAPITAL_PEN_BOUNDS, CAPITAL_PEN_FEEDERS, CAPITAL_PEN_OBJECTS, capitalPenPoint, capitalDistance, capitalTerrainHeight } from './capitalStronghold';
+import { CAPITAL, CAPITAL_WALLS, CAPITAL_UPPER_WALLS, CAPITAL_ROOF, CAPITAL_DECK_EXTENSION, CAPITAL_SOLIDS, CAPITAL_MAIN_LADDER, CAPITAL_ROOF_HATCH, CAPITAL_LADDERS, CAPITAL_OBJECTS, CAPITAL_TREES, CAPITAL_GUARDS, CAPITAL_ENTRANCE_BANNERS, CAPITAL_METALS, CAPITAL_HORSE_PEN, CAPITAL_LEGACY_HORSE_PEN, CAPITAL_PREVIOUS_COURTYARD_PEN, CAPITAL_PEN_BOUNDS, CAPITAL_PEN_FEEDERS, CAPITAL_PEN_OBJECTS, capitalPenPoint, capitalDistance, capitalTerrainHeight } from './capitalStronghold';
 import { FENCE_HEIGHT, FENCE_POST, FENCE_RAIL_DEPTH, GATE_DEPTH, HAY_WIDTH, FENCE_DIRECTIONS,
     isFencePiece, createFenceMesh, createFenceGateMesh, poseFenceGate, createHayBaleMesh } from './horsePen';
 import { BANNER_SIZE, createBannerMesh, updateBannerWind } from './banner';
@@ -5394,35 +5394,31 @@ export function initNeonBruiser(): Cleanup {
             };
             addWalls(CAPITAL_WALLS, 'capitalLowerWalls');
             addWalls(CAPITAL_UPPER_WALLS, 'capitalUpperWalls');
-            const addSlabs = (boxes, name) => {
-                const slabs = new THREE.Group();
-                slabs.name = name;
-                for (const box of boxes) {
-                    const width = box.maxX - box.minX;
-                    const height = box.maxY - box.minY;
-                    const depth = box.maxZ - box.minZ;
-                    const geometry = new THREE.BoxGeometry(width, height, depth);
-                    const { position, normal, uv } = geometry.attributes;
-                    const x = (box.minX + box.maxX) / 2;
-                    const z = (box.minZ + box.maxZ) / 2;
-                    // Tile in world units so the brick courses line up across the roof sections.
-                    for (let i = 0; i < uv.count; i++) {
-                        const u = normal.getX(i) ? position.getZ(i) + z - CAPITAL.z : position.getX(i) + x - CAPITAL.x;
-                        const v = normal.getY(i) ? position.getZ(i) + z - CAPITAL.z : position.getY(i) + height / 2;
-                        uv.setXY(i, u, v);
-                    }
-                    const slab = new THREE.Mesh(geometry, wallMat);
-                    slab.position.set(x, box.minY + height / 2, z);
-                    slab.castShadow = slab.receiveShadow = true;
-                    slabs.add(slab);
+            const roof = new THREE.Group();
+            roof.name = 'capitalRoof';
+            const deck = new THREE.Group();
+            deck.name = 'capitalUpperDeckExtension';
+            for (const box of [...CAPITAL_ROOF, ...CAPITAL_DECK_EXTENSION]) {
+                const width = box.maxX - box.minX;
+                const height = box.maxY - box.minY;
+                const depth = box.maxZ - box.minZ;
+                const geometry = new THREE.BoxGeometry(width, height, depth);
+                const { position, normal, uv } = geometry.attributes;
+                const x = (box.minX + box.maxX) / 2;
+                const z = (box.minZ + box.maxZ) / 2;
+                // Tile in world units so the brick courses line up across the roof sections.
+                for (let i = 0; i < uv.count; i++) {
+                    const u = normal.getX(i) ? position.getZ(i) + z - CAPITAL.z : position.getX(i) + x - CAPITAL.x;
+                    const v = normal.getY(i) ? position.getZ(i) + z - CAPITAL.z : position.getY(i) + height / 2;
+                    uv.setXY(i, u, v);
                 }
-                group.add(slabs);
-            };
-            addSlabs(CAPITAL_ROOF, 'capitalRoof');
-            addSlabs(CAPITAL_DECK_EXTENSION, 'capitalUpperDeckExtension');
-            addSlabs(CAPITAL_UPPER_ROOF, 'capitalUpperRoof');
+                const slab = new THREE.Mesh(geometry, wallMat);
+                slab.position.set(x, box.minY + height / 2, z);
+                slab.castShadow = slab.receiveShadow = true;
+                (CAPITAL_ROOF.includes(box) ? roof : deck).add(slab);
+            }
             capitalGarden = createCapitalGarden();
-            group.add(capitalGarden.group);
+            group.add(roof, deck, capitalGarden.group);
             const floorMat = new THREE.MeshStandardMaterial({ color: 0x777570, roughness: .95, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
             const floor = new THREE.Mesh(new THREE.BoxGeometry(37, .3, 41), floorMat);
             floor.position.set(CAPITAL.x, CAPITAL.baseY - .15, CAPITAL.z);
@@ -14302,7 +14298,7 @@ export function initNeonBruiser(): Cleanup {
                 const playerRadius = 0.4;
                 const px = camera.position.x;
                 const pz = camera.position.z;
-                const eyeY = camera.position.y;
+                const py = camera.position.y - 1.6;
                 const strongholdAABBs = [
                     // North Wall
                     { minX: 512, maxX: 528, minY: strongholdBaseY, maxY: strongholdBaseY + 12, minZ: 922, maxZ: 923 },
@@ -14328,8 +14324,7 @@ export function initNeonBruiser(): Cleanup {
                     const dx = px - cx;
                     const dz = pz - cz;
                     const distXZ = Math.sqrt(dx * dx + dz * dz);
-                    // Use the same eye heights as vertical collision so contact isn't treated as overlap.
-                    const overlapY = eyeY < box.maxY + 1.6 && eyeY > box.minY - .2;
+                    const overlapY = (py < box.maxY && py + 1.8 > box.minY);
                     
                     if (overlapY && distXZ < playerRadius) {
                         const pen = playerRadius - distXZ;
