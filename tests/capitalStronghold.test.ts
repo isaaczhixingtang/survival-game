@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import { CAPITAL, CAPITAL_WALLS, CAPITAL_UPPER_WALLS, CAPITAL_UPPER_WALL_Y, CAPITAL_DECK_EXTENSION, CAPITAL_QUANTOM_GRASS, CAPITAL_ELEMENTIUM_ESSENCE, CAPITAL_ROOF, CAPITAL_ROOF_HATCH, CAPITAL_ROOF_Y, CAPITAL_TREES, CAPITAL_OBJECTS, CAPITAL_LADDERS, CAPITAL_ENTRANCE_BANNERS, CAPITAL_METALS, CAPITAL_HORSE_PEN, CAPITAL_PEN_BOUNDS, CAPITAL_PEN_OBJECTS, capitalTerrainHeight } from '../src/game/capitalStronghold';
-import { CAPITAL_SOLIDS, CAPITAL_UPPER_ROOF } from '../src/game/capitalStronghold';
 
 describe('capital island blueprint', () => {
     it('is exactly 5000 blocks from Stronghold 1 and leaves all existing islands untouched', () => {
@@ -50,7 +49,7 @@ describe('capital island blueprint', () => {
             }
         }
     });
-    it('continues the exterior footprint with complete five-course tower rings around the garden', () => {
+    it('continues the exterior footprint with complete five-course tower rings and an open garden', () => {
         const cell = (boxes: typeof CAPITAL_WALLS, x: number, z: number) => boxes.find(box =>
             box.minX === CAPITAL.x + x - .5 && box.minZ === CAPITAL.z + z - .5);
         const external = CAPITAL_WALLS.filter(box => box.minZ !== CAPITAL.z - 7.5 || Math.abs(box.minX + .5 - CAPITAL.x) === 18);
@@ -66,33 +65,6 @@ describe('capital island blueprint', () => {
             const shaftZ = CAPITAL.z + 20;
             expect([...CAPITAL_DECK_EXTENSION, ...CAPITAL_UPPER_WALLS].some(box =>
                 shaftX > box.minX && shaftX < box.maxX && shaftZ > box.minZ && shaftZ < box.maxZ)).toBe(false);
-        }
-    });
-
-    it('covers the whole garden and hatch landing with solid half-block slabs at the wall tops', () => {
-        const coveredAt = (x: number, z: number) => CAPITAL_UPPER_ROOF.some(box =>
-            x >= box.minX && x <= box.maxX && z >= box.minZ && z <= box.maxZ);
-        for (const slab of CAPITAL_UPPER_ROOF) {
-            expect(slab.minY).toBe(CAPITAL_UPPER_WALL_Y);
-            expect(slab.maxY - slab.minY).toBe(CAPITAL_ROOF[0].maxY - CAPITAL_ROOF[0].minY);
-            expect(CAPITAL_SOLIDS.includes(slab)).toBe(true);
-        }
-        for (const box of [...CAPITAL_ROOF, ...CAPITAL_DECK_EXTENSION, ...CAPITAL_UPPER_WALLS,
-            ...CAPITAL_QUANTOM_GRASS, ...CAPITAL_ELEMENTIUM_ESSENCE, CAPITAL_ROOF_HATCH]) {
-            for (const x of [box.minX, box.maxX]) for (const z of [box.minZ, box.maxZ]) {
-                expect(coveredAt(x, z)).toBe(true);
-            }
-        }
-        const [ladder] = CAPITAL_LADDERS;
-        expect(CAPITAL_UPPER_WALL_Y - ladder.top).toBe(5);
-        for (const side of [-1, 1]) {
-            const shaftX = CAPITAL.x + side * 18;
-            const shaftZ = CAPITAL.z + 20;
-            for (let dx = -3; dx <= 3; dx++) for (let dz = -3; dz <= 3; dz++) {
-                if (Math.hypot(dx, dz) >= 3.3) continue;
-                expect(coveredAt(shaftX + dx, shaftZ + dz)).toBe(false);
-            }
-            expect(coveredAt(shaftX + side * 4, shaftZ + 4)).toBe(false);
         }
     });
 

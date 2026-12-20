@@ -3,7 +3,7 @@ import { initNeonBruiser } from '@/game/neonBruiser';
 import { captureRemainsPose } from '../src/game/pushableRagdoll';
 import { gameShellHtml } from '@/game/gameShell';
 import * as strongholdLoot from '@/game/strongholdChest';
-import { CAPITAL_ROOF, CAPITAL_ROOF_Y, CAPITAL_UPPER_ROOF, CAPITAL_UPPER_WALL_Y, CAPITAL_HORSE_PEN, CAPITAL_LEGACY_HORSE_PEN, CAPITAL_PREVIOUS_COURTYARD_PEN, CAPITAL_PEN_BOUNDS, CAPITAL_PEN_OBJECTS, CAPITAL_METALS } from '@/game/capitalStronghold';
+import { CAPITAL_ROOF, CAPITAL_ROOF_Y, CAPITAL_HORSE_PEN, CAPITAL_LEGACY_HORSE_PEN, CAPITAL_PREVIOUS_COURTYARD_PEN, CAPITAL_PEN_BOUNDS, CAPITAL_PEN_OBJECTS, CAPITAL_METALS } from '@/game/capitalStronghold';
 
 // Mock WebRTC APIs to prevent PeerJS from throwing browser incompatibility errors
 global.RTCPeerConnection = class MockRTCPeerConnection {
@@ -2679,46 +2679,6 @@ describe('Survivalism Game Tests', () => {
       api.velocity.set(0, -65, 0);
       step(1);
       expect(position.y).toBeCloseTo(CAPITAL_ROOF_Y + 1.6);
-    });
-
-    it('renders the garden roof from its collision bounds and supports landings and ceiling contact', () => {
-      api.startNewWorld();
-      const { x, z } = api.CAPITAL;
-      const { position } = api.camera;
-      const roof = api.scene.getObjectByName('capitalUpperRoof');
-      const brick = api.scene.getObjectByName('capitalRoof').children[0].material;
-      expect(roof.children).toHaveLength(CAPITAL_UPPER_ROOF.length);
-      roof.children.forEach((mesh: THREE.Mesh, i: number) => {
-        const slab = CAPITAL_UPPER_ROOF[i];
-        const bounds = new THREE.Box3().setFromObject(mesh);
-        expect(bounds.min.toArray()).toEqual([slab.minX, slab.minY, slab.minZ]);
-        expect(bounds.max.toArray()).toEqual([slab.maxX, slab.maxY, slab.maxZ]);
-        expect(mesh.material).toBe(brick);
-      });
-
-      const ceilingEyeY = CAPITAL_UPPER_WALL_Y - .2;
-      position.set(x, ceilingEyeY - .1, z);
-      api.velocity.set(0, 8, 0);
-      api.updatePlayerPhysics(1 / 60);
-      expect(position.y).toBeCloseTo(ceilingEyeY);
-      expect(api.velocity.y).toBe(0);
-      api.updatePlayerPhysics(1 / 60);
-      expect([position.x, position.z]).toEqual([x, z]);
-
-      const roofEyeY = CAPITAL_UPPER_ROOF[0].maxY + 1.6;
-      position.set(x, roofEyeY + .5, z);
-      api.velocity.set(0, -40, 0);
-      api.updatePlayerPhysics(1 / 60);
-      expect(position.y).toBeCloseTo(roofEyeY);
-      expect(api.isGrounded).toBe(true);
-
-      for (const side of [-1, 1]) {
-        position.set(x + side * 18, roofEyeY + .5, z + 20);
-        api.velocity.set(0, -40, 0);
-        api.updatePlayerPhysics(1 / 60);
-        expect(position.y).toBeLessThan(roofEyeY);
-        expect(api.isGrounded).toBe(false);
-      }
     });
   });
 
