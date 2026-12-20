@@ -1370,6 +1370,61 @@ describe('Survivalism Game Tests', () => {
   // Feature Group 4: Inventory & Crafting System
   // ----------------------------------------------------
   describe('Cloth banner crafting', () => {
+    it('ripples both entrance banners and a reloaded white banner while keeping their top rows and supports fixed', () => {
+      api.startNewWorld();
+      const { x, z, baseY } = api.CAPITAL;
+      api.spawnPlacedObject('banner', new THREE.Vector3(x + 1, baseY, z + 25), false, 'test-banner');
+      api.saveWorld(false);
+      api.loadWorld(api.getSavedWorlds()[0].id);
+      api.camera.position.set(x, baseY + 1.6, z + 30);
+      const capital = api.scene.getObjectByName('capitalStronghold') as THREE.Group;
+      const entranceBanners = capital.children.filter(banner => banner.name.startsWith('capitalEntranceBanner_'));
+      expect(entranceBanners).toHaveLength(2);
+      const placed = api.placedObjects.find((obj: any) => obj.id === 'test-banner');
+      const clothPosition = (banner: THREE.Object3D) => {
+        const cloth = banner.getObjectByName('bannerCloth') as THREE.Mesh<THREE.PlaneGeometry>;
+        return cloth.geometry.attributes.position;
+      };
+      const supportMatrices = (banner: THREE.Object3D) => banner.children.filter(child => child.name !== 'bannerCloth')
+        .map(child => { child.updateMatrix(); return child.matrix.toArray(); });
+      const clock = vi.spyOn(THREE.Clock.prototype, 'getElapsedTime');
+      const frame = animationCallbacks.at(-1)!;
+      clock.mockReturnValue(1);
+      frame(0);
+      const banners = [...entranceBanners, placed.mesh] as THREE.Group[];
+      const before = banners.map(banner => ({
+        positions: [...clothPosition(banner).array],
+        supports: supportMatrices(banner)
+      }));
+      clock.mockReturnValue(1.65);
+      frame(0);
+      const movements = banners.map((banner, i) => {
+        const positions = clothPosition(banner);
+        const displacement = (index: number) => positions.getZ(index) - before[i].positions[index * 3 + 2];
+        const top = before[i].positions.slice(0, 33 * 3);
+        expect([...positions.array.slice(0, top.length)]).toEqual(top);
+        expect(supportMatrices(banner)).toEqual(before[i].supports);
+        const maxMovement = (start: number) => Math.max(...Array.from({ length: 33 }, (_, j) => Math.abs(displacement(start + j))));
+        expect(maxMovement(24 * 33)).toBeGreaterThan(.06);
+        expect(maxMovement(24 * 33)).toBeGreaterThan(2 * maxMovement(12 * 33));
+        if (i < entranceBanners.length) {
+          const wallFront = z + 20.5;
+          for (let vertex = 0; vertex < positions.count; vertex++) {
+            expect(banner.position.z + positions.getZ(vertex) * banner.scale.z).toBeGreaterThan(wallFront);
+          }
+        }
+        return displacement(24 * 33 + 16);
+      });
+      expect(movements[0]).not.toBeCloseTo(movements[1], 3);
+
+      api.minePlacedObject(placed);
+      const dropped = api.droppedFoods.find((item: any) => item.type === 'banner');
+      const droppedPositions = [...clothPosition(dropped.mesh).array];
+      clock.mockReturnValue(2.3);
+      frame(0);
+      expect([...clothPosition(dropped.mesh).array]).toEqual(droppedPositions);
+    });
+
     it('requires a bench and both exact ingredients, then places and restores the crafted banner', () => {
       const expectBlankCloth = (mesh: THREE.Object3D) => {
         const cloth = mesh.getObjectByName('bannerCloth') as THREE.Mesh<THREE.PlaneGeometry, THREE.MeshStandardMaterial>;

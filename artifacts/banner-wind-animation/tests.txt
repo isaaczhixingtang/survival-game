@@ -1,0 +1,27 @@
+
+> neon-bruiser@1.0.0 test
+> vitest run
+
+
+ RUN  v4.1.10 /Users/isaac/Documents/GitHub/survival-game/.worktrees/bro-banner-wind-animation
+
+
+ Test Files  14 passed (14)
+      Tests  232 passed (232)
+   Start at  13:45:54
+   Duration  52.54s (transform 2.05s, setup 0ms, import 3.01s, tests 50.71s, environment 13.32s)
+
+
+> neon-bruiser@1.0.0 test
+> vitest run tests/game.test.ts -t Cloth banner crafting --reporter=verbose
+
+
+ RUN  v4.1.10 /Users/isaac/Documents/GitHub/survival-game/.worktrees/bro-banner-wind-animation
+
+ ✓ tests/game.test.ts > Survivalism Game Tests > Cloth banner crafting > ripples both entrance banners and a reloaded white banner while keeping their top rows and supports fixed 1397ms
+ ✓ tests/game.test.ts > Survivalism Game Tests > Cloth banner crafting > requires a bench and both exact ingredients, then places and restores the crafted banner 1620ms
+ Test Files  1 passed (1)
+      Tests  2 passed | 143 skipped (145)
+   Start at  13:46:17
+   Duration  5.66s (transform 1.16s, setup 0ms, import 1.37s, tests 3.02s, environment 1.05s)
+
