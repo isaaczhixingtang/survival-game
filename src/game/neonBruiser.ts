@@ -2,11 +2,12 @@
 import { updatePushableRagdoll, REMAINS_LIFETIME, captureRemainsPose, applyRemainsPose } from './pushableRagdoll';
 import { animateZombieRagdoll } from './zombieRagdoll';
 import { prepareGuardRagdoll } from './guardRagdoll';
-import { CAPITAL, CAPITAL_WALLS, CAPITAL_ROOF, CAPITAL_SOLIDS, CAPITAL_MAIN_LADDER, CAPITAL_ROOF_HATCH, CAPITAL_LADDERS, CAPITAL_OBJECTS, CAPITAL_TREES, CAPITAL_GUARDS, CAPITAL_ENTRANCE_BANNERS, CAPITAL_METALS, CAPITAL_HORSE_PEN, CAPITAL_LEGACY_HORSE_PEN, CAPITAL_PREVIOUS_COURTYARD_PEN, CAPITAL_PEN_BOUNDS, CAPITAL_PEN_FEEDERS, CAPITAL_PEN_OBJECTS, capitalPenPoint, capitalDistance, capitalTerrainHeight } from './capitalStronghold';
+import { CAPITAL, CAPITAL_WALLS, CAPITAL_UPPER_WALLS, CAPITAL_ROOF, CAPITAL_DECK_EXTENSION, CAPITAL_SOLIDS, CAPITAL_MAIN_LADDER, CAPITAL_ROOF_HATCH, CAPITAL_LADDERS, CAPITAL_OBJECTS, CAPITAL_TREES, CAPITAL_GUARDS, CAPITAL_ENTRANCE_BANNERS, CAPITAL_METALS, CAPITAL_HORSE_PEN, CAPITAL_LEGACY_HORSE_PEN, CAPITAL_PREVIOUS_COURTYARD_PEN, CAPITAL_PEN_BOUNDS, CAPITAL_PEN_FEEDERS, CAPITAL_PEN_OBJECTS, capitalPenPoint, capitalDistance, capitalTerrainHeight } from './capitalStronghold';
 import { FENCE_HEIGHT, FENCE_POST, FENCE_RAIL_DEPTH, GATE_DEPTH, HAY_WIDTH, FENCE_DIRECTIONS,
     isFencePiece, createFenceMesh, createFenceGateMesh, poseFenceGate, createHayBaleMesh } from './horsePen';
 import { BANNER_SIZE, createBannerMesh, updateBannerWind } from './banner';
 import { strongholdRemainsFloor } from './strongholdFloor';
+import { createCapitalGarden } from './capitalGarden';
 import { STRONGHOLD_SECOND_FLOOR_CHEST_ID, STRONGHOLD_CHEST_ID, rollStrongholdLoot } from './strongholdChest';
 import * as ThreeLib from 'three';
 import { fallOutcome, recoveryPose } from './fallRecovery';
@@ -1847,6 +1848,7 @@ export function initNeonBruiser(): Cleanup {
         };
         const placedObjects = [];
         const capitalEntranceBanners = [];
+        let capitalGarden;
         let respawnPoint = null; // { x, y, z, inCave }
         let capitalObjectsGenerated = false;
         let capitalExtraBedsGenerated = false;
@@ -5375,21 +5377,28 @@ export function initNeonBruiser(): Cleanup {
             const wallMat = new THREE.MeshStandardMaterial({ map: texture, color: 0xb7b0a5, roughness: .9 });
             const geo = new THREE.BoxGeometry(1, 1, 1);
             // Individual block courses make the five-block height visible.
-            const count = CAPITAL_WALLS.reduce((n, box) => n + Math.ceil(box.maxY - box.minY), 0);
-            const walls = new THREE.InstancedMesh(geo, wallMat, count);
-            const matrix = new THREE.Matrix4();
-            let index = 0;
-            for (const box of CAPITAL_WALLS) for (let y = box.minY; y < box.maxY; y++) {
-                const height = Math.min(1, box.maxY - y);
-                matrix.makeScale(1, height, 1);
-                matrix.setPosition((box.minX + box.maxX) / 2, y + height / 2, (box.minZ + box.maxZ) / 2);
-                walls.setMatrixAt(index++, matrix);
-            }
-            walls.castShadow = walls.receiveShadow = true;
-            group.add(walls);
+            const addWalls = (boxes, name) => {
+                const count = boxes.reduce((n, box) => n + Math.ceil(box.maxY - box.minY), 0);
+                const walls = new THREE.InstancedMesh(geo, wallMat, count);
+                walls.name = name;
+                const matrix = new THREE.Matrix4();
+                let index = 0;
+                for (const box of boxes) for (let y = box.minY; y < box.maxY; y++) {
+                    const height = Math.min(1, box.maxY - y);
+                    matrix.makeScale(1, height, 1);
+                    matrix.setPosition((box.minX + box.maxX) / 2, y + height / 2, (box.minZ + box.maxZ) / 2);
+                    walls.setMatrixAt(index++, matrix);
+                }
+                walls.castShadow = walls.receiveShadow = true;
+                group.add(walls);
+            };
+            addWalls(CAPITAL_WALLS, 'capitalLowerWalls');
+            addWalls(CAPITAL_UPPER_WALLS, 'capitalUpperWalls');
             const roof = new THREE.Group();
             roof.name = 'capitalRoof';
-            for (const box of CAPITAL_ROOF) {
+            const deck = new THREE.Group();
+            deck.name = 'capitalUpperDeckExtension';
+            for (const box of [...CAPITAL_ROOF, ...CAPITAL_DECK_EXTENSION]) {
                 const width = box.maxX - box.minX;
                 const height = box.maxY - box.minY;
                 const depth = box.maxZ - box.minZ;
@@ -5406,9 +5415,10 @@ export function initNeonBruiser(): Cleanup {
                 const slab = new THREE.Mesh(geometry, wallMat);
                 slab.position.set(x, box.minY + height / 2, z);
                 slab.castShadow = slab.receiveShadow = true;
-                roof.add(slab);
+                (CAPITAL_ROOF.includes(box) ? roof : deck).add(slab);
             }
-            group.add(roof);
+            capitalGarden = createCapitalGarden();
+            group.add(roof, deck, capitalGarden.group);
             const floorMat = new THREE.MeshStandardMaterial({ color: 0x777570, roughness: .95, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
             const floor = new THREE.Mesh(new THREE.BoxGeometry(37, .3, 41), floorMat);
             floor.position.set(CAPITAL.x, CAPITAL.baseY - .15, CAPITAL.z);
@@ -12892,6 +12902,10 @@ export function initNeonBruiser(): Cleanup {
                 if (opponentGroup && isOpponentBurning) {
                     spawnFireParticles(opponentGroup.position, 1);
                 }
+            }
+
+            if (gameActive && !playerInCave && capitalDistance(camera.position.x, camera.position.z) < 55) {
+                capitalGarden?.update(Math.min(delta, .05));
             }
 
             // Update placed cloth and spawn particles from fire blocks.

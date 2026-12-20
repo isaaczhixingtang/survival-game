@@ -1,0 +1,13 @@
+
+> neon-bruiser@1.0.0 test
+> vitest run
+
+
+ RUN  v4.1.10 /Users/isaac/Documents/GitHub/survival-game/.worktrees/bro-capital-second-floor
+
+
+ Test Files  15 passed (15)
+      Tests  249 passed (249)
+   Start at  20:04:11
+   Duration  110.16s (transform 3.44s, setup 0ms, import 6.36s, tests 107.13s, environment 21.96s)
+
