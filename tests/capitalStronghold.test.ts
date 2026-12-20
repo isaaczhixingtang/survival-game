@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CAPITAL, CAPITAL_WALLS, CAPITAL_TREES, CAPITAL_OBJECTS, CAPITAL_LADDERS, capitalTerrainHeight } from '../src/game/capitalStronghold';
+import { CAPITAL, CAPITAL_WALLS, CAPITAL_TREES, CAPITAL_OBJECTS, CAPITAL_LADDERS, CAPITAL_ENTRANCE_BANNERS, CAPITAL_METALS, capitalTerrainHeight } from '../src/game/capitalStronghold';
 
 describe('capital island blueprint', () => {
     it('is exactly 5000 blocks from Stronghold 1 and leaves all existing islands untouched', () => {
@@ -49,5 +49,20 @@ describe('capital island blueprint', () => {
         expect(new Set(CAPITAL_OBJECTS.map(o => o.id)).size).toBe(58);
         expect(CAPITAL_TREES).toHaveLength(64);
         expect(CAPITAL_TREES.every(t => Math.hypot(t.x - CAPITAL.x, t.z - CAPITAL.z) >= 48.99)).toBe(true);
+    });
+    it('flanks the exterior doorway and groups all ten metal blocks on the right in the courtyard', () => {
+        expect(CAPITAL_ENTRANCE_BANNERS.map(banner => banner.x - CAPITAL.x)).toEqual([-4, 4]);
+        expect(CAPITAL_ENTRANCE_BANNERS.every(banner => banner.z > CAPITAL.z + 20.5)).toBe(true);
+        const metals = CAPITAL_OBJECTS.filter(obj => obj.type === 'iron_block' || obj.type === 'gold_block');
+        expect(metals).toHaveLength(10);
+        for (const metal of metals) {
+            expect(metal.x - CAPITAL.x).toBeGreaterThan(10);
+            expect(metal.x - CAPITAL.x).toBeLessThan(17);
+            expect(metal.z - CAPITAL.z).toBeGreaterThan(-6);
+            expect(metal.z - CAPITAL.z).toBeLessThan(11);
+            expect(CAPITAL_OBJECTS.filter(obj => obj !== metal).every(obj =>
+                Math.abs(obj.x - metal.x) >= .9 || Math.abs(obj.z - metal.z) >= .9)).toBe(true);
+            expect(CAPITAL_METALS.find(slot => slot.id === metal.id)).toMatchObject({ x: metal.x, z: metal.z });
+        }
     });
 });

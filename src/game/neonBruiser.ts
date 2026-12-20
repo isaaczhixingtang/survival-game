@@ -2,7 +2,8 @@
 import { updatePushableRagdoll, REMAINS_LIFETIME, captureRemainsPose, applyRemainsPose } from './pushableRagdoll';
 import { animateZombieRagdoll } from './zombieRagdoll';
 import { prepareGuardRagdoll } from './guardRagdoll';
-import { CAPITAL, CAPITAL_WALLS, CAPITAL_LADDERS, CAPITAL_OBJECTS, CAPITAL_TREES, CAPITAL_GUARDS, capitalDistance, capitalTerrainHeight } from './capitalStronghold';
+import { CAPITAL, CAPITAL_WALLS, CAPITAL_LADDERS, CAPITAL_OBJECTS, CAPITAL_TREES, CAPITAL_GUARDS, CAPITAL_ENTRANCE_BANNERS, CAPITAL_METALS, capitalDistance, capitalTerrainHeight } from './capitalStronghold';
+import { BANNER_SIZE, createBannerMesh, drawBannerPattern } from './banner';
 import { strongholdRemainsFloor } from './strongholdFloor';
 import { STRONGHOLD_SECOND_FLOOR_CHEST_ID, STRONGHOLD_CHEST_ID, rollStrongholdLoot } from './strongholdChest';
 import * as ThreeLib from 'three';
@@ -2181,6 +2182,11 @@ export function initNeonBruiser(): Cleanup {
                 height = 2.2;
             } else if (type === 'stone_slab' || type === 'bed') {
                 height = 0.45;
+            } else if (type === 'banner') {
+                const sideways = Math.abs(Math.sin(rot)) > .707;
+                widthX = sideways ? BANNER_SIZE.depth : BANNER_SIZE.width;
+                widthZ = sideways ? BANNER_SIZE.width : BANNER_SIZE.depth;
+                height = BANNER_SIZE.height;
             } else if (type === 'unlit_campfire' || type === 'campfire') {
                 height = 0.25;
             }
@@ -5222,9 +5228,12 @@ export function initNeonBruiser(): Cleanup {
 
         // Host-owned generated objects use the same save/network path as player furniture.
         function ensureCapitalObjects() {
-            if (!isHost || (capitalObjectsGenerated && capitalExtraBedsGenerated && capitalGapBedsGenerated && capitalMiddleBedsGenerated)) return false;
+            if (!isHost) return false;
+            const metalsChanged = ensureCapitalMetals();
+            if (capitalObjectsGenerated && capitalExtraBedsGenerated && capitalGapBedsGenerated && capitalMiddleBedsGenerated) return metalsChanged;
             const previousRespawn = respawnPoint;
             for (const item of CAPITAL_OBJECTS) {
+                if (item.type === 'iron_block' || item.type === 'gold_block') continue;
                 const extraBed = /^capital_bed_[01]_[3-7]$/.test(item.id);
                 const gapBed = /^capital_bed_[01]_(8|9|10)$/.test(item.id);
                 const middleBed = item.id.startsWith('capital_bed_middle_');
@@ -5246,6 +5255,52 @@ export function initNeonBruiser(): Cleanup {
             capitalGapBedsGenerated = true;
             capitalMiddleBedsGenerated = true;
             return true;
+        }
+
+        function ensureCapitalMetals() {
+            const pending = CAPITAL_METALS.map(slot => ({
+                slot, obj: placedObjects.find(obj => obj.id === slot.id)
+            })).filter(({ slot, obj }) => obj
+                ? obj.type === slot.type && !obj.inCave && obj.pos.x === slot.legacyX && obj.pos.y === CAPITAL.baseY && obj.pos.z === slot.z
+                : !capitalObjectsGenerated);
+            if (!pending.length) return false;
+
+            const occupied = placedObjects.filter(obj => !obj.inCave && obj.mesh &&
+                Math.abs(obj.pos.x - CAPITAL.x) < 22 && Math.abs(obj.pos.z - CAPITAL.z) < 16)
+                .map(obj => new THREE.Box3().setFromObject(obj.mesh));
+            const targetBox = new THREE.Box3();
+            const free = (x, z) => {
+                targetBox.min.set(x - .45, CAPITAL.baseY + .001, z - .45);
+                targetBox.max.set(x + .45, CAPITAL.baseY + .899, z + .45);
+                return !occupied.some(box => box.intersectsBox(targetBox));
+            };
+            // Keep every preferred slot available to its own block. Use nearby
+            // courtyard space when a player has built over a destination.
+            const alternatives = [];
+            for (let z = -5; z <= 10; z++) for (let x = 10; x <= 16; x++) {
+                const point = { x: CAPITAL.x + x, z: CAPITAL.z + z };
+                if (!CAPITAL_METALS.some(slot => slot.x === point.x && slot.z === point.z)) alternatives.push(point);
+            }
+            let changed = false;
+            for (const { slot, obj } of pending) {
+                const distance = point => (point.x - slot.x) ** 2 + (point.z - slot.z) ** 2;
+                const dest = free(slot.x, slot.z) ? slot : [...alternatives]
+                    .sort((a, b) => distance(a) - distance(b))
+                    .find(point => free(point.x, point.z));
+                // With no free courtyard slot, preserve the block and retry on a later load.
+                if (!dest) continue;
+                occupied.push(targetBox.clone());
+                if (obj) {
+                    obj.pos.set(dest.x, CAPITAL.baseY, dest.z);
+                    obj.mesh.position.set(dest.x, CAPITAL.baseY + .45, dest.z);
+                } else {
+                    const block = spawnPlacedObject(slot.type, new THREE.Vector3(dest.x, CAPITAL.baseY, dest.z), false, slot.id);
+                    block.inCave = false;
+                    block.mesh.visible = !isDimensionCave(playerInCave);
+                }
+                changed = true;
+            }
+            return changed;
         }
 
         function spawnCapitalStronghold() {
@@ -5289,6 +5344,13 @@ export function initNeonBruiser(): Cleanup {
                 }
                 g.rotation.y = ladder.rotation;
                 g.position.set(ladder.x, ladder.bottom, ladder.z); group.add(g);
+            }
+            for (const [index, anchor] of CAPITAL_ENTRANCE_BANNERS.entries()) {
+                const banner = createBannerMesh(false);
+                banner.name = `capitalEntranceBanner_${index + 1}`;
+                banner.position.set(anchor.x, anchor.y, anchor.z);
+                banner.scale.setScalar(1.85);
+                group.add(banner);
             }
             // Light the courtyard and rear room with permanent, client-side wall sconces.
             // The dividing-wall doorway and east ladder remain clear.
@@ -8219,7 +8281,7 @@ export function initNeonBruiser(): Cleanup {
                             }
                         }
                         return;
-                    } else if (item && ['log', 'planks', 'crafting_bench', 'stone', 'iron_block', 'gold_block', 'smooth_stone', 'stone_cutter', 'boat', 'stone_stairs', 'stone_slab', 'wooden_stairs', 'door', 'ladder', 'wool', 'bed', 'furnace', 'chest', 'sand', 'tnt', 'unlit_campfire', 'torch'].includes(item)) {
+                    } else if (item !== 'coral' && PLACEABLE_ITEMS.has(item)) {
                         const placed = tryPlaceBlock();
                         if (placed) return;
                         triggerWeaponSwing(item);
@@ -11033,6 +11095,7 @@ export function initNeonBruiser(): Cleanup {
                 if (type === 'crafting_bench') return 1.0;
                 if (type === 'door') return 2.2;
                 if (type === 'stone_slab' || type === 'bed') return 0.45;
+                if (type === 'banner') return BANNER_SIZE.height;
                 return 0.9;
             };
 
@@ -11758,14 +11821,14 @@ export function initNeonBruiser(): Cleanup {
                 case 'hit':
                     takeDamage(msg.damage, msg.knockbackX, msg.knockbackZ, "Killed by Opponent!");
                     break;
-                case 'place-block':
-                    spawnPlacedObject(msg.blockType, new THREE.Vector3(msg.x, msg.y, msg.z), false, msg.id, msg.torchNormal, msg.torchLit);
-                    const spawned = placedObjects[placedObjects.length - 1];
+                case 'place-block': {
+                    const spawned = spawnPlacedObject(msg.blockType, new THREE.Vector3(msg.x, msg.y, msg.z), false, msg.id, msg.torchNormal, msg.torchLit, msg.initialRotationY);
                     if (spawned) {
                         spawned.inCave = msg.inCave !== undefined ? isDimensionCave(msg.inCave) : isDimensionCave(opponentInCave);
                         spawned.mesh.visible = (isDimensionCave(spawned.inCave) === isDimensionCave(playerInCave));
                     }
                     break;
+                }
                 case 'torch-state': {
                     const torch = placedObjects.find(o => o.id === msg.id && o.type === 'torch');
                     if (torch) { setTorchLit(torch, !!msg.lit, false); if (isHost) saveWorld(false); }
@@ -16325,7 +16388,7 @@ export function initNeonBruiser(): Cleanup {
             cooked_mutton: '🍖',
             cooked_chicken: '🍗',
             iron_ingot: '🪙',
-            gold_nugget: '🟡', raw_gold: '🪨', gold_lump: '🪨', gold_ingot: '🟨', iron_block: '⬜', gold_block: '🟨',
+            gold_nugget: '🟡', raw_gold: '🪨', gold_lump: '🪨', gold_ingot: '🟨', iron_block: '⬜', gold_block: '🟨', banner: '⚑',
             raw_iron: '🪨',
             coal: '🌑',
             leather: '💼',
@@ -16396,7 +16459,7 @@ export function initNeonBruiser(): Cleanup {
             wool: 'Wool',
             bed: 'Bed',
             iron_ingot: 'Iron Ingot',
-            gold_nugget: 'Gold Nugget', raw_gold: 'Raw Gold', gold_lump: 'Gold Lump', gold_ingot: 'Gold Ingot', iron_block: 'Iron Block', gold_block: 'Gold Block',
+            gold_nugget: 'Gold Nugget', raw_gold: 'Raw Gold', gold_lump: 'Gold Lump', gold_ingot: 'Gold Ingot', iron_block: 'Iron Block', gold_block: 'Gold Block', banner: 'Banner',
             bricks: 'Bricks',
             shield: 'Shield',
             elementium_ore: 'Elementium Ore',
@@ -16442,7 +16505,11 @@ export function initNeonBruiser(): Cleanup {
             ctx.clearRect(0, 0, 64, 64);
             ctx.imageSmoothingEnabled = true;
 
-            if (['bricks', 'shield', 'elementium_ore'].includes(type)) {
+            if (type === 'banner') {
+                ctx.fillStyle = '#65412a';
+                ctx.fillRect(13, 5, 38, 5);
+                drawBannerPattern(ctx, 18, 9, 28, 49);
+            } else if (['bricks', 'shield', 'elementium_ore'].includes(type)) {
                 ctx.fillStyle = { bricks: '#b9694c', shield: '#63758b', elementium_ore: '#8666bb' }[type];
                 ctx.fillRect(8, 8, 48, 48);
                 ctx.strokeStyle = '#ffffff';
@@ -17973,6 +18040,12 @@ export function initNeonBruiser(): Cleanup {
                 mesh.castShadow = true;
                 group.add(mesh);
             }
+            else if (type === 'banner') {
+                const banner = createBannerMesh(false);
+                banner.scale.setScalar(.15);
+                banner.position.y = -.15;
+                group.add(banner);
+            }
             else if (['iron_block', 'gold_block', 'gold_ingot', 'gold_nugget', 'raw_gold', 'gold_lump'].includes(type)) {
                 const block = type.endsWith('_block');
                 const raw = type === 'raw_gold' || type === 'gold_lump';
@@ -18561,6 +18634,13 @@ export function initNeonBruiser(): Cleanup {
                 outputs: [{ type: 'bed', count: 1 }]
             },
             {
+                id: 'banner',
+                name: 'Banner',
+                inputs: [{ type: 'sticks', count: 3 }, { type: 'wool', count: 6 }],
+                outputs: [{ type: 'banner', count: 1 }],
+                requiresBench: true
+            },
+            {
                 id: 'bow',
                 name: 'Bow',
                 inputs: [{ type: 'sticks', count: 3 }, { type: 'wool', count: 3 }],
@@ -18834,11 +18914,12 @@ export function initNeonBruiser(): Cleanup {
             if (!placedObjects.includes(bench) || !bench.mesh) return;
             const props = new THREE.Group();
             const layout = benchCraftLayout(recipe.id);
+            const pieceColors = { iron: 0xd4dce6, gold: 0xffcf22, stick: 0x75441f, plank: 0xc79a60, wool: 0xeaf0ed };
             const pieces = layout.map(piece => {
                 const isStick = piece.material === 'stick';
                 const mesh = new THREE.Mesh(
                     new THREE.BoxGeometry(isStick ? 0.025 : 0.12, 0.025, isStick ? 0.12 : 0.12),
-                    new THREE.MeshStandardMaterial({ color: piece.material === 'iron' ? 0xd4dce6 : piece.material === 'gold' ? 0xffcf22 : isStick ? 0x75441f : 0xc79a60, roughness: 0.5 })
+                    new THREE.MeshStandardMaterial({ color: pieceColors[piece.material], roughness: 0.5 })
                 );
                 mesh.visible = false;
                 props.add(mesh);
@@ -19025,7 +19106,7 @@ export function initNeonBruiser(): Cleanup {
             placedObjects.forEach(obj => {
                 if (obj.type === 'fire') return; // Cannot aim at/mine fire blocks
                 const ox = obj.pos.x;
-                const oy = obj.pos.y + 0.45;
+                const oy = obj.pos.y + (obj.type === 'banner' ? 1 : 0.45);
                 const oz = obj.pos.z;
                 
                 const dx = ox - myX;
@@ -19129,6 +19210,7 @@ export function initNeonBruiser(): Cleanup {
             let html = '';
             RECIPES.forEach(recipe => {
                 if (!isRecipeUnlocked(recipe)) return;
+                if (recipe.id === 'banner' && !craftingBenchContext) return;
 
                 let canCraft = true;
                 const inputListHTML = recipe.inputs.map(input => {
@@ -19296,9 +19378,10 @@ export function initNeonBruiser(): Cleanup {
             const item = hotbarItems[selectedHotbarIndex];
             if (!item) return null;
             
-            const widthX = (item === 'crafting_bench') ? 1.6 : 0.9;
-            const widthZ = (item === 'crafting_bench') ? 0.7 : 0.9;
-            const height = (item === 'crafting_bench') ? 1.0 : (item === 'door' ? 1.8 : (item === 'stone_slab' ? 0.45 : 0.9));
+            const dims = item === 'banner' ? getBlockDimensions(item, bannerPlacementRotation()) : null;
+            const widthX = dims?.widthX ?? ((item === 'crafting_bench') ? 1.6 : 0.9);
+            const widthZ = dims?.widthZ ?? ((item === 'crafting_bench') ? 0.7 : 0.9);
+            const height = dims?.height ?? ((item === 'crafting_bench') ? 1.0 : (item === 'door' ? 1.8 : (item === 'stone_slab' ? 0.45 : 0.9)));
             
             const steps = 120;
             const stepSize = maxDist / steps;
@@ -19310,9 +19393,11 @@ export function initNeonBruiser(): Cleanup {
                 // 1. Check intersection with placed blocks
                 for (let i = 0; i < placedObjects.length; i++) {
                     const obj = placedObjects[i];
-                    const objWidthX = (obj.type === 'crafting_bench') ? 1.6 : 0.9;
-                    const objWidthZ = (obj.type === 'crafting_bench') ? 0.7 : 0.9;
-                    const objHeight = (obj.type === 'crafting_bench') ? 1.0 : (obj.type === 'door' ? 1.8 : (obj.type === 'stone_slab' ? 0.45 : 0.9));
+                    if (obj.type === 'banner' && isDimensionCave(obj.inCave) !== isDimensionCave(playerInCave)) continue;
+                    const objDims = obj.type === 'banner' ? getBlockDimensions(obj.type, obj.initialRotationY) : null;
+                    const objWidthX = objDims?.widthX ?? ((obj.type === 'crafting_bench') ? 1.6 : 0.9);
+                    const objWidthZ = objDims?.widthZ ?? ((obj.type === 'crafting_bench') ? 0.7 : 0.9);
+                    const objHeight = objDims?.height ?? ((obj.type === 'crafting_bench') ? 1.0 : (obj.type === 'door' ? 1.8 : (obj.type === 'stone_slab' ? 0.45 : 0.9)));
                     
                     const minX = obj.pos.x - objWidthX / 2;
                     const maxX = obj.pos.x + objWidthX / 2;
@@ -19495,7 +19580,11 @@ export function initNeonBruiser(): Cleanup {
             }
         }
 
-        function spawnPlacedObject(type, pos, sendNetwork = false, existingId = null, torchNormal = null, torchLit = true) {
+        function bannerPlacementRotation() {
+            return Math.round(camera.rotation.y / (Math.PI / 2)) * (Math.PI / 2);
+        }
+
+        function spawnPlacedObject(type, pos, sendNetwork = false, existingId = null, torchNormal = null, torchLit = true, initialRotationY = undefined) {
             let mesh;
             if (type === 'torch') {
                 mesh = createPlacedTorchMesh(torchNormal, torchLit);
@@ -19503,6 +19592,10 @@ export function initNeonBruiser(): Cleanup {
             } else if (type === 'wool') {
                 mesh = createPlacedWoolMesh();
                 mesh.position.copy(pos);
+            } else if (type === 'banner') {
+                mesh = createBannerMesh(true);
+                mesh.position.copy(pos);
+                mesh.rotation.y = Number.isFinite(initialRotationY) ? initialRotationY : bannerPlacementRotation();
             } else if (type === 'bed') {
                 mesh = createPlacedBedMesh();
                 mesh.rotation.y = Math.round(camera.rotation.y / (Math.PI / 2)) * (Math.PI / 2);
@@ -19832,7 +19925,8 @@ export function initNeonBruiser(): Cleanup {
                         y: pos.y,
                         z: pos.z,
                         inCave: isDimensionCave(playerInCave),
-                        id: newObj.id, torchNormal: newObj.torchNormal, torchLit: newObj.torchLit
+                        id: newObj.id, torchNormal: newObj.torchNormal, torchLit: newObj.torchLit,
+                        initialRotationY: type === 'banner' ? newObj.initialRotationY : undefined
                     });
                 }
                 return newObj;
@@ -19840,11 +19934,12 @@ export function initNeonBruiser(): Cleanup {
             return null;
         }
 
+        const PLACEABLE_ITEMS = new Set(['log', 'planks', 'crafting_bench', 'stone', 'iron_block', 'gold_block', 'smooth_stone', 'stone_cutter', 'boat', 'stone_stairs', 'stone_slab', 'wooden_stairs', 'door', 'ladder', 'wool', 'banner', 'bed', 'furnace', 'chest', 'coral', 'sand', 'tnt', 'unlit_campfire', 'torch']);
+
         function updatePlacementPreview() {
             if (!placementPreview) return;
             const item = hotbarItems[selectedHotbarIndex];
-            const placeableItems = ['log', 'planks', 'crafting_bench', 'stone', 'iron_block', 'gold_block', 'smooth_stone', 'stone_cutter', 'boat', 'stone_stairs', 'stone_slab', 'wooden_stairs', 'door', 'ladder', 'wool', 'bed', 'furnace', 'chest', 'coral', 'sand', 'tnt', 'unlit_campfire', 'torch'];
-            if (!item || !placeableItems.includes(item)) {
+            if (!PLACEABLE_ITEMS.has(item)) {
                 placementPreview.visible = false;
                 return;
             }
@@ -19854,9 +19949,10 @@ export function initNeonBruiser(): Cleanup {
                 placementPreview.visible = false;
                 return;
             }
-            const widthX = (item === 'crafting_bench') ? 1.6 : ((item === 'chest' || item === 'bed') ? 0.8 : ((item === 'unlit_campfire') ? 0.7 : 0.9));
-            const widthZ = (item === 'crafting_bench') ? 0.7 : ((item === 'chest' || item === 'bed') ? 0.8 : ((item === 'unlit_campfire') ? 0.7 : 0.9));
-            const height = (item === 'crafting_bench') ? 1.0 : (item === 'door' ? 1.8 : ((item === 'stone_slab' || item === 'bed') ? 0.45 : ((item === 'unlit_campfire') ? 0.25 : 0.9)));
+            const dims = item === 'banner' ? getBlockDimensions(item, bannerPlacementRotation()) : null;
+            const widthX = dims?.widthX ?? ((item === 'crafting_bench') ? 1.6 : ((item === 'chest' || item === 'bed') ? 0.8 : ((item === 'unlit_campfire') ? 0.7 : 0.9)));
+            const widthZ = dims?.widthZ ?? ((item === 'crafting_bench') ? 0.7 : ((item === 'chest' || item === 'bed') ? 0.8 : ((item === 'unlit_campfire') ? 0.7 : 0.9)));
+            const height = dims?.height ?? ((item === 'crafting_bench') ? 1.0 : (item === 'door' ? 1.8 : ((item === 'stone_slab' || item === 'bed') ? 0.45 : ((item === 'unlit_campfire') ? 0.25 : 0.9))));
             if (item === 'torch') { placementPreview.scale.set(0.12, 0.55, 0.12); placementPreview.position.set(placePos.x, placePos.y + 0.275, placePos.z); placementPreview.visible = true; return; }
             placementPreview.scale.set(widthX, height, widthZ);
             placementPreview.position.set(placePos.x, placePos.y + height / 2, placePos.z);
@@ -19886,8 +19982,7 @@ export function initNeonBruiser(): Cleanup {
 
         function tryPlaceBlock() {
             const item = hotbarItems[selectedHotbarIndex];
-            const placeableItems = ['log', 'planks', 'crafting_bench', 'stone', 'iron_block', 'gold_block', 'smooth_stone', 'stone_cutter', 'boat', 'stone_stairs', 'stone_slab', 'wooden_stairs', 'door', 'ladder', 'wool', 'bed', 'furnace', 'chest', 'coral', 'sand', 'tnt', 'unlit_campfire', 'torch'];
-            if (!item || !placeableItems.includes(item)) return false;
+            if (!PLACEABLE_ITEMS.has(item)) return false;
             
             const torchPlacement = item === 'torch' ? getTorchPlacement() : null;
             const placePos = item === 'torch' ? torchPlacement?.pos : getGroundIntersectPoint(6.0);

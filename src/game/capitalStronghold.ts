@@ -44,6 +44,9 @@ export const CAPITAL_TREES = Array.from({ length: 64 }, (_, i) => {
     return { x: CAPITAL.x + Math.cos(angle) * radius, z: CAPITAL.z + Math.sin(angle) * radius };
 });
 export const CAPITAL_GUARDS = [-1, 1].map((side, i) => ({ id: `capital_guard_${i + 1}`, x: CAPITAL.x + side * 6, z: CAPITAL.z + 24, levelY: undefined }));
+export const CAPITAL_ENTRANCE_BANNERS = [-4, 4].map(x => ({
+    x: CAPITAL.x + x, y: CAPITAL.baseY + .9, z: CAPITAL.z + 20.56
+}));
 export const CAPITAL_OBJECTS: { id: string; type: string; x: number; z: number; rotation: number }[] = [];
 function object(type: string, x: number, z: number, suffix: string, rotation = 0) {
     CAPITAL_OBJECTS.push({ id: `capital_${suffix}`, type, x: CAPITAL.x + x, z: CAPITAL.z + z, rotation });
@@ -60,5 +63,11 @@ for (let row = 0; row < 2; row++) [12.1, 14.3, 16.5].forEach((x, i) => object('b
 for (let row = 0; row < 2; row++) for (let i = 0; i < 11; i++) {
     object('bed', 5.5 + i * 1.1, -17.8 + (row + 1) * 7 / 3, `bed_middle_${row}_${i}`);
 }
-for (let i = 0; i < 3; i++) object('gold_block', -16, -4 + i, `gold_${i}`);
-for (let i = 0; i < 7; i++) object('iron_block', -15 + (i % 2), -4 + Math.floor(i / 2), `iron_${i}`);
+// The entrance faces south, so east (+X) is on the right as players walk in.
+export const CAPITAL_METALS = [
+    ...Array.from({ length: 3 }, (_, i) => ({ type: 'gold_block', suffix: `gold_${i}`, x: 16, z: -4 + i })),
+    ...Array.from({ length: 7 }, (_, i) => ({ type: 'iron_block', suffix: `iron_${i}`, x: 15 - i % 2, z: -4 + Math.floor(i / 2) }))
+].map(({ type, suffix, x, z }) => {
+    object(type, x, z, suffix);
+    return { id: `capital_${suffix}`, type, x: CAPITAL.x + x, z: CAPITAL.z + z, legacyX: CAPITAL.x - x };
+});

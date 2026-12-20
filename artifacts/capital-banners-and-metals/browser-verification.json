@@ -1,0 +1,289 @@
+{
+  "seededInventory": true,
+  "animationStepped": true,
+  "errors": [],
+  "newWorld": {
+    "banners": [
+      {
+        "name": "capitalEntranceBanner_1",
+        "position": [
+          -3484,
+          3.9,
+          3950.56
+        ],
+        "cloth": true
+      },
+      {
+        "name": "capitalEntranceBanner_2",
+        "position": [
+          -3476,
+          3.9,
+          3950.56
+        ],
+        "cloth": true
+      }
+    ],
+    "metals": [
+      {
+        "id": "capital_gold_0",
+        "position": [
+          -3464,
+          3,
+          3926
+        ]
+      },
+      {
+        "id": "capital_gold_1",
+        "position": [
+          -3464,
+          3,
+          3927
+        ]
+      },
+      {
+        "id": "capital_gold_2",
+        "position": [
+          -3464,
+          3,
+          3928
+        ]
+      },
+      {
+        "id": "capital_iron_0",
+        "position": [
+          -3465,
+          3,
+          3926
+        ]
+      },
+      {
+        "id": "capital_iron_1",
+        "position": [
+          -3466,
+          3,
+          3926
+        ]
+      },
+      {
+        "id": "capital_iron_2",
+        "position": [
+          -3465,
+          3,
+          3927
+        ]
+      },
+      {
+        "id": "capital_iron_3",
+        "position": [
+          -3466,
+          3,
+          3927
+        ]
+      },
+      {
+        "id": "capital_iron_4",
+        "position": [
+          -3465,
+          3,
+          3928
+        ]
+      },
+      {
+        "id": "capital_iron_5",
+        "position": [
+          -3466,
+          3,
+          3928
+        ]
+      },
+      {
+        "id": "capital_iron_6",
+        "position": [
+          -3465,
+          3,
+          3929
+        ]
+      }
+    ]
+  },
+  "legacy": {
+    "surviving": [
+      {
+        "id": "capital_gold_0",
+        "x": -3464,
+        "y": 3,
+        "z": 3925
+      },
+      {
+        "id": "capital_gold_2",
+        "x": -3464,
+        "y": 3,
+        "z": 3928
+      },
+      {
+        "id": "capital_iron_0",
+        "x": -3465,
+        "y": 3,
+        "z": 3925
+      },
+      {
+        "id": "capital_iron_1",
+        "x": -3466,
+        "y": 3,
+        "z": 3926
+      },
+      {
+        "id": "capital_iron_2",
+        "x": -3465,
+        "y": 3,
+        "z": 3927
+      },
+      {
+        "id": "capital_iron_3",
+        "x": -3466,
+        "y": 3,
+        "z": 3927
+      },
+      {
+        "id": "capital_iron_4",
+        "x": -3465,
+        "y": 3,
+        "z": 3928
+      },
+      {
+        "id": "capital_iron_5",
+        "x": -3466,
+        "y": 3,
+        "z": 3928
+      },
+      {
+        "id": "capital_iron_6",
+        "x": -3465,
+        "y": 3,
+        "z": 3929
+      }
+    ],
+    "blocking": {
+      "id": "player-construction",
+      "type": "crafting_bench",
+      "x": -3464,
+      "y": 3,
+      "z": 3926
+    },
+    "playerObject": {
+      "id": "player-construction",
+      "type": "crafting_bench",
+      "x": -3464,
+      "y": 3,
+      "z": 3926,
+      "isOpen": false,
+      "initialRotationY": 0,
+      "furnaceState": null,
+      "chestInventoryItems": null,
+      "chestInventoryCounts": null,
+      "chestInventoryDurability": null,
+      "inCave": false
+    },
+    "reloaded": [
+      {
+        "id": "capital_gold_0",
+        "x": -3464,
+        "y": 3,
+        "z": 3925
+      },
+      {
+        "id": "capital_gold_2",
+        "x": -3464,
+        "y": 3,
+        "z": 3928
+      },
+      {
+        "id": "capital_iron_0",
+        "x": -3465,
+        "y": 3,
+        "z": 3925
+      },
+      {
+        "id": "capital_iron_1",
+        "x": -3466,
+        "y": 3,
+        "z": 3926
+      },
+      {
+        "id": "capital_iron_2",
+        "x": -3465,
+        "y": 3,
+        "z": 3927
+      },
+      {
+        "id": "capital_iron_3",
+        "x": -3466,
+        "y": 3,
+        "z": 3927
+      },
+      {
+        "id": "capital_iron_4",
+        "x": -3465,
+        "y": 3,
+        "z": 3928
+      },
+      {
+        "id": "capital_iron_5",
+        "x": -3466,
+        "y": 3,
+        "z": 3928
+      },
+      {
+        "id": "capital_iron_6",
+        "x": -3465,
+        "y": 3,
+        "z": 3929
+      }
+    ]
+  },
+  "insufficient": {
+    "withoutBench": 0,
+    "tries": [
+      {
+        "sticks": 2,
+        "wool": 6,
+        "banners": 0,
+        "crafting": false
+      },
+      {
+        "sticks": 3,
+        "wool": 5,
+        "banners": 0,
+        "crafting": false
+      }
+    ]
+  },
+  "crafted": {
+    "sticks": 0,
+    "wool": 0,
+    "banners": 1
+  },
+  "placed": {
+    "id": "banner_1797743549090_90",
+    "position": [
+      -3476,
+      3,
+      3934.240566037736
+    ],
+    "rotation": 0,
+    "remaining": 0,
+    "saveId": "world_1797743528905"
+  },
+  "reloaded": [
+    {
+      "id": "banner_1797743549090_90",
+      "position": [
+        -3476,
+        3,
+        3934.240566037736
+      ],
+      "rotation": 0,
+      "cloth": true
+    }
+  ]
+}
