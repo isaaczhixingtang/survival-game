@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 export const FENCE_HEIGHT = 1.48;
 export const FENCE_POST = .22;
@@ -30,20 +31,66 @@ function box(parent: THREE.Group, material: THREE.Material | THREE.Material[],
 
 const boards = [edge, timber, endGrain, timber, timber, edge];
 
+function mergeFenceBoxes(part: THREE.Group) {
+    // Draw each finish once per part while keeping the rails independently hideable.
+    const materials: THREE.Material[] = [];
+    const indices: number[][] = [];
+    let vertexOffset = 0;
+    const geometries = part.children.map(child => {
+        const mesh = child as THREE.Mesh<THREE.BoxGeometry, THREE.Material | THREE.Material[]>;
+        const geometry = mesh.geometry;
+        const index = geometry.getIndex()!;
+        for (const face of geometry.groups) {
+            const material = Array.isArray(mesh.material) ? mesh.material[face.materialIndex!] : mesh.material;
+            let slot = materials.indexOf(material);
+            if (slot === -1) {
+                slot = materials.length;
+                materials.push(material);
+                indices.push([]);
+            }
+            for (let i = face.start; i < face.start + face.count; i++) {
+                indices[slot].push(index.getX(i) + vertexOffset);
+            }
+        }
+        vertexOffset += geometry.attributes.position.count;
+        mesh.updateMatrix();
+        return geometry.applyMatrix4(mesh.matrix);
+    });
+    const geometry = mergeGeometries(geometries)!;
+    geometry.setIndex(indices.flat());
+    let offset = 0;
+    indices.forEach((faces, slot) => {
+        geometry.addGroup(offset, faces.length, slot);
+        offset += faces.length;
+    });
+    const mesh = new THREE.Mesh(geometry, materials);
+    mesh.castShadow = mesh.receiveShadow = true;
+    return mesh;
+}
+
+let fenceParts: { post: ReturnType<typeof mergeFenceBoxes>; arm: ReturnType<typeof mergeFenceBoxes> } | undefined;
+
 export function createFenceMesh() {
-    const fence = new THREE.Group();
-    box(fence, boards, FENCE_POST, 1.26, FENCE_POST, 0, .63);
-    box(fence, boards, .255, .085, .255, 0, 1.25);
-    fence.userData.arms = FENCE_DIRECTIONS.map(([dx, dz]) => {
+    if (!fenceParts) {
+        const post = new THREE.Group();
+        box(post, boards, FENCE_POST, 1.26, FENCE_POST, 0, .63);
+        box(post, boards, .255, .085, .255, 0, 1.25);
         const arm = new THREE.Group();
-        arm.rotation.y = Math.atan2(-dz, dx);
         for (const y of [.48, .98]) {
             box(arm, boards, .51, .145, FENCE_RAIL_DEPTH, .25, y);
             box(arm, edge, .49, .02, FENCE_RAIL_DEPTH + .006, .25, y + .038);
         }
-        arm.visible = false;
-        fence.add(arm);
-        return arm;
+        fenceParts = { post: mergeFenceBoxes(post), arm: mergeFenceBoxes(arm) };
+    }
+    const { post, arm } = fenceParts;
+    const fence = new THREE.Group();
+    fence.add(post.clone());
+    fence.userData.arms = FENCE_DIRECTIONS.map(([dx, dz]) => {
+        const rail = arm.clone();
+        rail.rotation.y = Math.atan2(-dz, dx);
+        rail.visible = false;
+        fence.add(rail);
+        return rail;
     });
     return fence;
 }

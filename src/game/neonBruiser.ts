@@ -1988,7 +1988,11 @@ export function initNeonBruiser(): Cleanup {
 
         // Terrain & Decoration
         const TERRAIN_SIZE = 1600;
+        const terrainSegments = 320;
+        const terrainTileSegments = 80;
         let terrainGeometry;
+        const terrainTiles = [];
+        let terrainMaterial;
         const houseWindows = [];
         let starField;
 
@@ -2640,19 +2644,34 @@ export function initNeonBruiser(): Cleanup {
             return { r: r_col, g: g_col, b: b_col };
         }
 
+        function syncTerrainTile(tile) {
+            const width = terrainTileSegments + 1;
+            // Copy normals from the full grid so lighting matches across tile edges.
+            for (const name of ['position', 'normal', 'color']) {
+                const source = terrainGeometry.getAttribute(name).array;
+                const target = tile.geometry.getAttribute(name);
+                for (let row = 0; row < width; row++) {
+                    const start = ((tile.row + row) * (terrainSegments + 1) + tile.column) * 3;
+                    target.array.set(source.subarray(start, start + width * 3), row * width * 3);
+                }
+                target.needsUpdate = true;
+            }
+            tile.geometry.computeBoundingSphere();
+        }
+
         function updateTerrainMeshNear(stoneX, stoneZ) {
             if (!terrainGeometry) return;
             const positions = terrainGeometry.attributes.position.array;
             const colors = terrainGeometry.attributes.color.array;
-            
+            let changed = false;
+            const editRadius = 3;
             for (let i = 0; i < positions.length; i += 3) {
                 const x = positions[i];
                 const z = positions[i+2];
                 
                 const dx = x - stoneX;
                 const dz = z - stoneZ;
-                const dist = Math.sqrt(dx * dx + dz * dz);
-                if (dist < 3.0) {
+                if (dx * dx + dz * dz < editRadius ** 2) {
                     const newY = getTerrainHeight(x, z, false, false, undefined, true);
                     positions[i+1] = newY;
                     
@@ -2660,11 +2679,19 @@ export function initNeonBruiser(): Cleanup {
                     colors[i] = col.r;
                     colors[i+1] = col.g;
                     colors[i+2] = col.b;
+                    changed = true;
                 }
             }
-            terrainGeometry.attributes.position.needsUpdate = true;
-            terrainGeometry.attributes.color.needsUpdate = true;
+            if (!changed) return;
             terrainGeometry.computeVertexNormals();
+            // Normals at vertices one grid step from an edit can also change.
+            const padding = editRadius + TERRAIN_SIZE / terrainSegments;
+            for (const tile of terrainTiles) {
+                if (stoneX >= tile.minX - padding && stoneX <= tile.maxX + padding &&
+                    stoneZ >= tile.minZ - padding && stoneZ <= tile.maxZ + padding) {
+                    syncTerrainTile(tile);
+                }
+            }
         }
 
         function addMinedDesertHole(hx, hz, sendNetwork = true) {
@@ -2818,7 +2845,8 @@ export function initNeonBruiser(): Cleanup {
             scene.add(placementPreview);
             
             // Camera (Yaw Y first, Pitch X second)
-            camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.1, 5000);
+            // At 600 units, even the lightest world fog (0.007) has fully obscured scenery.
+            camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.1, 600);
             camera.rotation.order = 'YXZ';
             // Camera-mounted hands must be descendants of the rendered scene.
             scene.add(camera);
@@ -2907,7 +2935,7 @@ export function initNeonBruiser(): Cleanup {
             scene.add(starField);
 
             // Heightmapped Terrain
-            terrainGeometry = new THREE.PlaneGeometry(TERRAIN_SIZE, TERRAIN_SIZE, 320, 320);
+            terrainGeometry = new THREE.PlaneGeometry(TERRAIN_SIZE, TERRAIN_SIZE, terrainSegments, terrainSegments);
             terrainGeometry.rotateX(-Math.PI / 2); // align flat
             terrainGeometry.translate(200, 0, 200); // shift geometry center to (200, 200) to cover [-600, 1000]
             
@@ -2925,16 +2953,31 @@ export function initNeonBruiser(): Cleanup {
             terrainGeometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
             terrainGeometry.computeVertexNormals();
 
-            const terrainMat = new THREE.MeshStandardMaterial({
+            terrainMaterial = new THREE.MeshStandardMaterial({
                 vertexColors: true,
                 roughness: 0.9,
                 metalness: 0.1
             });
-            installMimicBurrowMask(terrainMat);
-            const terrainMesh = new THREE.Mesh(terrainGeometry, terrainMat);
-            terrainMesh.receiveShadow = true;
-            terrainMesh.name = 'staticTerrain';
-            scene.add(terrainMesh);
+            installMimicBurrowMask(terrainMaterial);
+            const terrain = new THREE.Group();
+            terrain.name = 'staticTerrain';
+            const tileSize = TERRAIN_SIZE * terrainTileSegments / terrainSegments;
+            const tileVertexCount = (terrainTileSegments + 1) ** 2;
+            for (let row = 0; row < terrainSegments; row += terrainTileSegments) {
+                for (let column = 0; column < terrainSegments; column += terrainTileSegments) {
+                    const geometry = new THREE.PlaneGeometry(tileSize, tileSize, terrainTileSegments, terrainTileSegments);
+                    geometry.setAttribute('color', new THREE.BufferAttribute(new Float32Array(tileVertexCount * 3), 3));
+                    const minX = 200 - TERRAIN_SIZE / 2 + column * TERRAIN_SIZE / terrainSegments;
+                    const minZ = 200 - TERRAIN_SIZE / 2 + row * TERRAIN_SIZE / terrainSegments;
+                    const tile = { geometry, row, column, minX, minZ, maxX: minX + tileSize, maxZ: minZ + tileSize };
+                    terrainTiles.push(tile);
+                    syncTerrainTile(tile);
+                    const mesh = new THREE.Mesh(geometry, terrainMaterial);
+                    mesh.receiveShadow = true;
+                    terrain.add(mesh);
+                }
+            }
+            scene.add(terrain);
 
             // Massive Ocean water plane with a hole for the desert island
             const oceanShape = new THREE.Shape();
@@ -25420,8 +25463,7 @@ export function initNeonBruiser(): Cleanup {
         }
         function refreshMimicTerrainMasks() {
             if (!scene) return;
-            const terrain = scene.getObjectByName('staticTerrain');
-            if (terrain) terrain.material.needsUpdate = true;
+            if (terrainMaterial) terrainMaterial.needsUpdate = true;
             loadedChunks.forEach(chunk => {
                 if (chunk.terrainMesh && !chunk.ceilMesh && chunk.terrainMesh.material) chunk.terrainMesh.material.needsUpdate = true;
             });

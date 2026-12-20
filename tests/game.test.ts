@@ -191,6 +191,40 @@ describe('Survivalism Game Tests', () => {
     document.body.innerHTML = '';
   });
 
+  it('keeps both sides of a starter terrain seam aligned when loading a legacy saved hole', () => {
+    api.startNewWorld();
+    const x = 200;
+    const z = -350;
+    const terrain = api.scene.getObjectByName('staticTerrain') as THREE.Group;
+    const readSeam = () => terrain.children.flatMap(child => {
+      const { position, normal, color } = (child as THREE.Mesh).geometry.attributes;
+      for (let i = 0; i < position.count; i++) {
+        if (position.getX(i) === x && position.getZ(i) === z) {
+          return [{
+            height: position.getY(i),
+            normal: [normal.getX(i), normal.getY(i), normal.getZ(i)],
+            color: [color.getX(i), color.getY(i), color.getZ(i)],
+          }];
+        }
+      }
+      return [];
+    });
+    const before = readSeam();
+    expect(before).toHaveLength(2);
+    expect(before[0]).toEqual(before[1]);
+
+    const save = api.getSavedWorlds()[0];
+    save.minedDesertHoles = ['200.0,-350.0'];
+    api.saveWorldsList([save]);
+    api.loadWorld(save.id);
+
+    const after = readSeam();
+    expect(after).toHaveLength(2);
+    expect(after[0]).toEqual(after[1]);
+    expect(after[0].height).toBeLessThan(before[0].height);
+    expect(after[0].height).toBeCloseTo(api.getTerrainHeight(x, z));
+  });
+
   it('extinguishes exposed torches in rain while shelter and caves protect them, and persists their state', () => {
     api.startNewWorld();
     const exposed = api.spawnPlacedObject('torch', new THREE.Vector3(1000, 40, 1000), false, 'torch_exposed');
