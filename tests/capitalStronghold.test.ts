@@ -28,10 +28,25 @@ describe('capital island blueprint', () => {
         for (const z of [-8, -7, -6]) expect(blocked(-10, z)).toBe(false);
         for (const side of [-1, 1]) for (const [x, z] of [[15, 16], [16, 17], [17, 18], [18, 20]]) expect(blocked(side * x, z)).toBe(false);
     });
+    it('fits eleven beds in each of four rows, clear of walls, furniture and the rear entrance', () => {
+        const beds = CAPITAL_OBJECTS.filter(o => o.type === 'bed');
+        for (const z of [-17.8, -17.8 + 7 / 3, -17.8 + 14 / 3, -10.8]) {
+            const row = beds.filter(b => Math.abs(b.z - (CAPITAL.z + z)) < .01).sort((a, b) => a.x - b.x);
+            expect(row).toHaveLength(11);
+            for (let i = 1; i < row.length; i++) expect(row[i].x - row[i - 1].x).toBeGreaterThanOrEqual(1.09);
+        }
+        const rows = [-17.8, -17.8 + 7 / 3, -17.8 + 14 / 3, -10.8];
+        for (let i = 1; i < rows.length; i++) expect(rows[i] - rows[i - 1] - 1.6).toBeGreaterThan(.7);
+        for (const bed of beds) {
+            expect(CAPITAL_WALLS.some(w => bed.x + .45 > w.minX && bed.x - .45 < w.maxX && bed.z + .8 > w.minZ && bed.z - .8 < w.maxZ)).toBe(false);
+            expect(CAPITAL_OBJECTS.filter(o => o.type !== 'bed').some(o => Math.abs(o.x - bed.x) < .95 && Math.abs(o.z - bed.z) < 1.3)).toBe(false);
+            expect(bed.x - .45).toBeGreaterThan(CAPITAL.x - 8);
+        }
+    });
     it('matches the furnishing inventory and keeps deterministic harvestable trees clear of the castle', () => {
         const count = (type: string) => CAPITAL_OBJECTS.filter(o => o.type === type).length;
-        expect(['crafting_bench', 'furnace', 'chest', 'bed', 'gold_block', 'iron_block'].map(count)).toEqual([1, 1, 2, 6, 3, 7]);
-        expect(new Set(CAPITAL_OBJECTS.map(o => o.id)).size).toBe(20);
+        expect(['crafting_bench', 'furnace', 'chest', 'bed', 'gold_block', 'iron_block'].map(count)).toEqual([1, 1, 2, 44, 3, 7]);
+        expect(new Set(CAPITAL_OBJECTS.map(o => o.id)).size).toBe(58);
         expect(CAPITAL_TREES).toHaveLength(64);
         expect(CAPITAL_TREES.every(t => Math.hypot(t.x - CAPITAL.x, t.z - CAPITAL.z) >= 48.99)).toBe(true);
     });

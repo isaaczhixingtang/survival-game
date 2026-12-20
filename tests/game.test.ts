@@ -2067,18 +2067,80 @@ describe('Survivalism Game Tests', () => {
 
     it('generates furnishings once, keeps the chosen respawn, and migrates old saves', () => {
       api.startNewWorld();
-      expect(api.placedObjects.filter((o: any) => o.id.startsWith('capital_'))).toHaveLength(20);
+      expect(api.placedObjects.filter((o: any) => o.id.startsWith('capital_'))).toHaveLength(58);
       expect(api.respawnPoint).toBeNull();
       expect(api.ensureCapitalObjects()).toBe(false);
       api.saveWorld(false);
       const save = api.getSavedWorlds()[0];
       delete save.capitalObjectsGenerated;
+      delete save.capitalExtraBedsGenerated;
+      delete save.capitalGapBedsGenerated;
+      delete save.capitalMiddleBedsGenerated;
       save.placedObjects = save.placedObjects.filter((o: any) => !o.id.startsWith('capital_'));
       api.saveWorldsList([save]);
       api.loadWorld(save.id);
       expect(api.capitalObjectsGenerated).toBe(true);
-      expect(api.placedObjects.filter((o: any) => o.id.startsWith('capital_'))).toHaveLength(20);
+      expect(api.placedObjects.filter((o: any) => o.id.startsWith('capital_'))).toHaveLength(58);
       expect(api.getSavedWorlds()[0].capitalObjectsGenerated).toBe(true);
+    });
+    it('migrates extra beds once without replacing player changes or occupied spaces', () => {
+      api.startNewWorld();
+      api.respawnPoint = { x: 60, y: 3, z: 20, inCave: false };
+      api.saveWorld(false);
+      const legacy = api.getSavedWorlds()[0];
+      delete legacy.capitalExtraBedsGenerated;
+      legacy.placedObjects = legacy.placedObjects.filter((o: any) =>
+        !/^capital_bed_[01]_[3-7]$/.test(o.id) && o.id !== 'capital_bed_0_0' && o.id !== 'capital_gold_0');
+      legacy.placedObjects.push({ id: 'player-block', type: 'planks', x: -3480 + 9.9, y: 3, z: 3930 - 17.8, inCave: false });
+      api.saveWorldsList([legacy]); api.loadWorld(legacy.id);
+      expect(api.placedObjects.find((o: any) => o.id === 'player-block')).toBeDefined();
+      expect(api.placedObjects.find((o: any) => o.id === 'capital_bed_0_3')).toBeUndefined();
+      expect(api.placedObjects.find((o: any) => o.id === 'capital_bed_0_0')).toBeUndefined();
+      expect(api.placedObjects.find((o: any) => o.id === 'capital_gold_0')).toBeUndefined();
+      expect(api.placedObjects.filter((o: any) => /^capital_bed_[01]_[3-7]$/.test(o.id))).toHaveLength(9);
+      expect(api.respawnPoint.x).toBe(60);
+      const migrated = api.getSavedWorlds()[0];
+      expect(migrated.capitalExtraBedsGenerated).toBe(true);
+      migrated.placedObjects = migrated.placedObjects.filter((o: any) => o.id !== 'capital_bed_1_3' && o.id !== 'player-block');
+      api.saveWorldsList([migrated]); api.loadWorld(legacy.id);
+      expect(api.placedObjects.find((o: any) => o.id === 'capital_bed_1_3')).toBeUndefined();
+      expect(api.placedObjects.find((o: any) => o.id === 'capital_bed_0_3')).toBeUndefined();
+      expect(api.ensureCapitalObjects()).toBe(false);
+    });
+    it('migrates the three gap beds per row once without disturbing occupied positions', () => {
+      api.startNewWorld(); api.saveWorld(false);
+      const save = api.getSavedWorlds()[0];
+      delete save.capitalGapBedsGenerated;
+      save.placedObjects = save.placedObjects.filter((o: any) => !/^capital_bed_[01]_(8|9|10)$/.test(o.id) && o.id !== 'capital_bed_0_0');
+      save.placedObjects.push({ id: 'player-gap-block', type: 'planks', x: -3480 + 12.1, y: 3, z: 3930 - 17.8, inCave: false });
+      api.saveWorldsList([save]); api.loadWorld(save.id);
+      expect(api.placedObjects.filter((o: any) => /^capital_bed_[01]_(8|9|10)$/.test(o.id))).toHaveLength(5);
+      expect(api.placedObjects.find((o: any) => o.id === 'capital_bed_0_8')).toBeUndefined();
+      expect(api.placedObjects.find((o: any) => o.id === 'capital_bed_0_0')).toBeUndefined();
+      expect(api.placedObjects.find((o: any) => o.id === 'player-gap-block')).toBeDefined();
+      const migrated = api.getSavedWorlds()[0]; expect(migrated.capitalGapBedsGenerated).toBe(true);
+      migrated.placedObjects = migrated.placedObjects.filter((o: any) => o.id !== 'capital_bed_1_8' && o.id !== 'player-gap-block');
+      api.saveWorldsList([migrated]); api.loadWorld(save.id);
+      expect(api.placedObjects.find((o: any) => o.id === 'capital_bed_1_8')).toBeUndefined();
+      expect(api.placedObjects.find((o: any) => o.id === 'capital_bed_0_8')).toBeUndefined();
+      expect(api.ensureCapitalObjects()).toBe(false);
+    });
+    it('adds middle rows to existing worlds only once, respecting occupied spaces', () => {
+      api.startNewWorld(); api.respawnPoint = { x: 60, y: 3, z: 20, inCave: false }; api.saveWorld(false);
+      const save = api.getSavedWorlds()[0]; delete save.capitalMiddleBedsGenerated;
+      save.placedObjects = save.placedObjects.filter((o: any) => !o.id.startsWith('capital_bed_middle_') && o.id !== 'capital_bed_0_0');
+      save.placedObjects.push({ id: 'player-middle-block', type: 'planks', x: -3480 + 5.5, y: 3, z: 3930 - 17.8 + 7 / 3, inCave: false });
+      api.saveWorldsList([save]); api.loadWorld(save.id);
+      expect(api.placedObjects.filter((o: any) => o.id.startsWith('capital_bed_middle_'))).toHaveLength(21);
+      expect(api.placedObjects.find((o: any) => o.id === 'player-middle-block')).toBeDefined();
+      expect(api.placedObjects.find((o: any) => o.id === 'capital_bed_0_0')).toBeUndefined();
+      expect(api.respawnPoint.x).toBe(60);
+      const migrated = api.getSavedWorlds()[0]; expect(migrated.capitalMiddleBedsGenerated).toBe(true);
+      migrated.placedObjects = migrated.placedObjects.filter((o: any) => o.id !== 'capital_bed_middle_1_0' && o.id !== 'player-middle-block');
+      api.saveWorldsList([migrated]); api.loadWorld(save.id);
+      expect(api.placedObjects.find((o: any) => o.id === 'capital_bed_middle_1_0')).toBeUndefined();
+      expect(api.placedObjects.find((o: any) => o.id === 'capital_bed_middle_0_0')).toBeUndefined();
+      expect(api.ensureCapitalObjects()).toBe(false);
     });
     it('persists looted chests, removed stockpile blocks, furnace state and bed rotation', () => {
       api.startNewWorld();
@@ -2109,7 +2171,7 @@ describe('Survivalism Game Tests', () => {
       api.handleNetworkMessage(JSON.stringify(snapshot)); api.handleNetworkMessage(JSON.stringify(snapshot));
       expect(api.ensureCapitalObjects()).toBe(false);
       const objects = api.placedObjects.filter((o: any) => o.id.startsWith('capital_'));
-      expect(objects).toHaveLength(20); expect(new Set(objects.map((o: any) => o.id)).size).toBe(20);
+      expect(objects).toHaveLength(58); expect(new Set(objects.map((o: any) => o.id)).size).toBe(58);
       expect(api.respawnPoint).toBeNull();
     });
     it('renders distant terrain at the same world coordinates used by physics and preserves felled trees', () => {

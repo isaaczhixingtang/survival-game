@@ -1,0 +1,13 @@
+
+> neon-bruiser@1.0.0 test
+> vitest run tests/capitalStronghold.test.ts tests/game.test.ts
+
+
+ RUN  v4.1.10 /Users/isaac/Documents/GitHub/survival-game/.worktrees/bro-capital-stronghold-more-beds
+
+
+ Test Files  2 passed (2)
+      Tests  148 passed (148)
+   Start at  12:50:10
+   Duration  50.75s (transform 652ms, setup 0ms, import 777ms, tests 49.51s, environment 1.10s)
+
