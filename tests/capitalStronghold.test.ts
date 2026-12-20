@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CAPITAL, CAPITAL_WALLS, CAPITAL_ROOF, CAPITAL_ROOF_HATCH, CAPITAL_ROOF_Y, CAPITAL_TREES, CAPITAL_OBJECTS, CAPITAL_LADDERS, CAPITAL_ENTRANCE_BANNERS, CAPITAL_METALS, CAPITAL_HORSE_PEN, CAPITAL_PEN_BOUNDS, CAPITAL_PEN_OBJECTS, capitalTerrainHeight } from '../src/game/capitalStronghold';
+import { CAPITAL, CAPITAL_WALLS, CAPITAL_UPPER_WALLS, CAPITAL_UPPER_WALL_Y, CAPITAL_DECK_EXTENSION, CAPITAL_QUANTOM_GRASS, CAPITAL_ELEMENTIUM_ESSENCE, CAPITAL_ROOF, CAPITAL_ROOF_HATCH, CAPITAL_ROOF_Y, CAPITAL_TREES, CAPITAL_OBJECTS, CAPITAL_LADDERS, CAPITAL_ENTRANCE_BANNERS, CAPITAL_METALS, CAPITAL_HORSE_PEN, CAPITAL_PEN_BOUNDS, CAPITAL_PEN_OBJECTS, capitalTerrainHeight } from '../src/game/capitalStronghold';
 
 describe('capital island blueprint', () => {
     it('is exactly 5000 blocks from Stronghold 1 and leaves all existing islands untouched', () => {
@@ -49,6 +49,46 @@ describe('capital island blueprint', () => {
             }
         }
     });
+    it('continues the exterior footprint with complete five-course tower rings and an open garden', () => {
+        const cell = (boxes: typeof CAPITAL_WALLS, x: number, z: number) => boxes.find(box =>
+            box.minX === CAPITAL.x + x - .5 && box.minZ === CAPITAL.z + z - .5);
+        const external = CAPITAL_WALLS.filter(box => box.minZ !== CAPITAL.z - 7.5 || Math.abs(box.minX + .5 - CAPITAL.x) === 18);
+        for (const box of external) {
+            expect(cell(CAPITAL_UPPER_WALLS, box.minX + .5 - CAPITAL.x, box.minZ + .5 - CAPITAL.z)).toBeDefined();
+        }
+        expect(CAPITAL_UPPER_WALLS.every(box => box.minY === CAPITAL_ROOF_Y && box.maxY === CAPITAL_UPPER_WALL_Y)).toBe(true);
+        expect(CAPITAL_UPPER_WALL_Y - CAPITAL_ROOF_Y).toBe(5);
+        for (const side of [-1, 1]) {
+            expect(cell(CAPITAL_UPPER_WALLS, side * 15, 17)).toBeDefined();
+            expect(cell(CAPITAL_WALLS, side * 15, 17)).toBeUndefined();
+            const shaftX = CAPITAL.x + side * 18;
+            const shaftZ = CAPITAL.z + 20;
+            expect([...CAPITAL_DECK_EXTENSION, ...CAPITAL_UPPER_WALLS].some(box =>
+                shaftX > box.minX && shaftX < box.maxX && shaftZ > box.minZ && shaftZ < box.maxZ)).toBe(false);
+        }
+    });
+
+    it('lines the shallow pool with grass and leaves the hatch and its landing clear', () => {
+        const covers = (boxes: typeof CAPITAL_WALLS, x: number, z: number) => boxes.some(box =>
+            CAPITAL.x + x > box.minX && CAPITAL.x + x < box.maxX && CAPITAL.z + z > box.minZ && CAPITAL.z + z < box.maxZ);
+        const supported = [...CAPITAL_ROOF, ...CAPITAL_DECK_EXTENSION];
+        for (let z = -19; z <= 19; z++) for (let x = -17; x <= 17; x++) {
+            const grass = covers(CAPITAL_QUANTOM_GRASS, x, z);
+            const essence = covers(CAPITAL_ELEMENTIUM_ESSENCE, x, z);
+            if (x >= 14 && z >= -8 && z <= -2 || covers(CAPITAL_UPPER_WALLS, x, z) || !covers(supported, x, z)) {
+                expect(grass || essence).toBe(false);
+            } else {
+                expect(grass).not.toBe(essence);
+            }
+        }
+        for (const box of CAPITAL_ELEMENTIUM_ESSENCE) {
+            expect(box.minY).toBe(CAPITAL_ROOF_Y);
+            expect(box.maxY - box.minY).toBeCloseTo(.055);
+        }
+        expect(covers(CAPITAL_QUANTOM_GRASS, 0, -19)).toBe(true);
+        expect(covers(CAPITAL_ELEMENTIUM_ESSENCE, 0, 0)).toBe(true);
+    });
+
     it('leaves human-sized main, rear room and tower entrances open', () => {
         const blocked = (x: number, z: number) => CAPITAL_WALLS.some(b => b.minY < 4.8 && Math.abs(CAPITAL.x + x - (b.minX + .5)) < .9 && Math.abs(CAPITAL.z + z - (b.minZ + .5)) < .9);
         for (const z of [19, 20, 21]) expect(blocked(0, z)).toBe(false);

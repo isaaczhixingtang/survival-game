@@ -14,29 +14,37 @@ export function capitalTerrainHeight(x: number, z: number, original: number): nu
 }
 const roofBottom = CAPITAL.baseY + CAPITAL.wallHeight;
 export const CAPITAL_ROOF_Y = roofBottom + .5;
+export const CAPITAL_UPPER_WALL_Y = CAPITAL_ROOF_Y + CAPITAL.wallHeight;
+type Cell = { x: number; z: number };
+const cellKey = (x: number, z: number) => `${x},${z}`;
 const columns = new Map<string, { x: number; z: number; bottom: number; top: number }>();
 function column(x: number, z: number, bottom = 0, top = roofBottom) {
-    columns.set(`${x},${z}`, { x, z, bottom, top });
+    columns.set(cellKey(x, z), { x, z, bottom, top });
 }
 for (let x = -18; x <= 18; x++) column(x, -20);
 for (let z = -19; z <= 15; z++) { column(-18, z); column(18, z); }
 for (let x = -14; x <= 14; x++) column(x, 20, Math.abs(x) <= 2 ? 3 : 0);
+const upperWallCells = new Map<string, Cell>(columns);
 // Rear room doorway is left of centre, as in the reference.
 for (let x = -17; x <= 17; x++) column(x, -7, x >= -11 && x <= -9 ? 3 : 0);
 for (const side of [-1, 1]) {
     for (let dx = -4; dx <= 4; dx++) for (let dz = -4; dz <= 4; dz++) {
         const r = Math.hypot(dx, dz);
         if (r < 3.3 || r > 4.5) continue;
+        const x = side * 18 + dx, z = 20 + dz;
+        upperWallCells.set(cellKey(x, z), { x, z });
         // Wide north/inward opening from each tower into the courtyard.
         if (dz <= -2 && dx * side <= -1) continue;
-        column(side * 18 + dx, 20 + dz, 0, CAPITAL_ROOF_Y);
+        column(x, z, 0, CAPITAL_ROOF_Y);
     }
 }
-export const CAPITAL_WALLS: CapitalBox[] = [...columns.values()].map(p => ({
+const cellBox = (p: Cell, minY: number, maxY: number): CapitalBox => ({
     minX: CAPITAL.x + p.x - .5, maxX: CAPITAL.x + p.x + .5,
     minZ: CAPITAL.z + p.z - .5, maxZ: CAPITAL.z + p.z + .5,
-    minY: CAPITAL.baseY + p.bottom, maxY: p.top
-}));
+    minY, maxY
+});
+export const CAPITAL_WALLS = [...columns.values()].map(p => cellBox(p, CAPITAL.baseY + p.bottom, p.top));
+export const CAPITAL_UPPER_WALLS = [...upperWallCells.values()].map(p => cellBox(p, CAPITAL_ROOF_Y, CAPITAL_UPPER_WALL_Y));
 export const CAPITAL_MAIN_LADDER = {
     x: CAPITAL.x + 17.25, z: CAPITAL.z - 5, rotation: Math.PI / 2,
     bottom: CAPITAL.baseY, top: CAPITAL_ROOF_Y
@@ -60,7 +68,59 @@ export const CAPITAL_ROOF = [
     // End above the front entrance, between the two tower footprints.
     roof(CAPITAL.x - 13.5, CAPITAL.x + 13.5, towerStart, CAPITAL.z + 20.5)
 ];
-export const CAPITAL_SOLIDS = [...CAPITAL_WALLS, ...CAPITAL_ROOF];
+
+const adjacentCells = ({ x, z }: Cell): Cell[] => [
+    { x: x - 1, z }, { x: x + 1, z }, { x, z: z - 1 }, { x, z: z + 1 }
+];
+const upperInterior: Cell[] = [{ x: 0, z: 0 }];
+const visited = new Set([cellKey(0, 0)]);
+// Side-connected cells of the courtyard. The complete tower rings separate their
+// shafts from this deck, so the original tower ladders remain usable from below.
+for (const cell of upperInterior) {
+    for (const next of adjacentCells(cell)) {
+        const key = cellKey(next.x, next.z);
+        if (visited.has(key) || upperWallCells.has(key)) continue;
+        if (Math.abs(next.x) > 22 || next.z < -20 || next.z > 24) continue;
+        visited.add(key);
+        upperInterior.push(next);
+    }
+}
+
+export const CAPITAL_DECK_EXTENSION = [...upperInterior, ...upperWallCells.values()]
+    .filter(({ x, z }) => z >= 16 && !CAPITAL_ROOF.some(box =>
+        CAPITAL.x + x > box.minX && CAPITAL.x + x < box.maxX &&
+        CAPITAL.z + z > box.minZ && CAPITAL.z + z < box.maxZ))
+    // Lower tower columns already reach the deck elevation.
+    .filter(({ x, z }) => columns.get(cellKey(x, z))?.top !== CAPITAL_ROOF_Y)
+    .map(cell => cellBox(cell, roofBottom, CAPITAL_ROOF_Y));
+
+const isHatchLanding = ({ x, z }: Cell) => x >= 14 && z >= -8 && z <= -2;
+const gardenCells = upperInterior.filter(cell => !isHatchLanding(cell));
+const isGrass = (cell: Cell) => adjacentCells(cell).some(({ x, z }) => upperWallCells.has(cellKey(x, z)));
+export const CAPITAL_QUANTOM_GRASS = gardenCells.filter(isGrass)
+    .sort((a, b) => a.z - b.z || a.x - b.x)
+    .map(cell => cellBox(cell, CAPITAL_ROOF_Y, CAPITAL_ROOF_Y + .14));
+
+// Combine contiguous liquid tiles by row. The shader uses continuous world coordinates across seams.
+const essenceRows = new Map<number, number[]>();
+for (const cell of gardenCells) {
+    if (isGrass(cell)) continue;
+    const row = essenceRows.get(cell.z) ?? [];
+    row.push(cell.x);
+    essenceRows.set(cell.z, row);
+}
+export const CAPITAL_ELEMENTIUM_ESSENCE: CapitalBox[] = [];
+for (const [z, row] of essenceRows) {
+    row.sort((a, b) => a - b);
+    for (let i = 0; i < row.length; i++) {
+        const first = row[i];
+        while (i + 1 < row.length && row[i + 1] === row[i] + 1) i++;
+        const box = cellBox({ x: first, z }, CAPITAL_ROOF_Y, CAPITAL_ROOF_Y + .055);
+        box.maxX = CAPITAL.x + row[i] + .5;
+        CAPITAL_ELEMENTIUM_ESSENCE.push(box);
+    }
+}
+export const CAPITAL_SOLIDS = [...CAPITAL_WALLS, ...CAPITAL_ROOF, ...CAPITAL_DECK_EXTENSION, ...CAPITAL_UPPER_WALLS];
 export const CAPITAL_LADDERS = [
     CAPITAL_MAIN_LADDER,
     ...[-1, 1].map(side => ({

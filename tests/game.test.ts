@@ -2598,6 +2598,34 @@ describe('Survivalism Game Tests', () => {
       }
     });
 
+    it('keeps both upper tower approaches blocked while the Elementium Essence stays walkable', () => {
+      api.startNewWorld();
+      const { x, z } = api.CAPITAL;
+      const { position, rotation } = api.camera;
+      const eye = CAPITAL_ROOF_Y + 1.6;
+      const walk = (dx: number, dz: number, yaw: number) => {
+        position.set(x + dx, eye, z + dz);
+        rotation.set(0, yaw, 0);
+        api.velocity.set(0, 0, 0);
+        api.onKeyDown({ code: 'KeyW', preventDefault() {} });
+        for (let i = 0; i < 110; i++) api.updatePlayerPhysics(1 / 60);
+        api.onKeyUp({ code: 'KeyW' });
+        expect(position.y).toBeCloseTo(eye);
+      };
+      walk(0, -9, Math.PI);
+      expect(position.z).toBeGreaterThan(z - 3);
+      for (const side of [-1, 1]) {
+        walk(side * 13, 14, -side * Math.PI * 3 / 4);
+        expect(Math.hypot(position.x - (x + side * 18), position.z - (z + 20))).toBeGreaterThan(4);
+        expect(position.z).toBeGreaterThan(z + 15);
+      }
+      const garden = api.scene.getObjectByName('capitalGarden');
+      expect(garden.getObjectByName('quantomGrass')).toBeInstanceOf(THREE.InstancedMesh);
+      expect(garden.getObjectByName('elementiumEssence').children.length).toBeGreaterThan(0);
+      const plants = garden.children.filter((node: THREE.Object3D) => node.name === 'quantomPlant');
+      expect(new Set(plants.map((node: THREE.Object3D) => node.userData.stage))).toEqual(new Set(['sprout', 'sapling', 'adult', 'dead']));
+    });
+
     it('renders and supports the roof, and lets players step off and climb back through the hatch', () => {
       api.startNewWorld();
       const [ladder] = api.CAPITAL_LADDERS;

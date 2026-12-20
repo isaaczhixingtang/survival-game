@@ -1,0 +1,19 @@
+
+> neon-bruiser@1.0.0 test
+> vitest run tests/capitalStronghold.test.ts tests/quantomPlant.test.ts tests/game.test.ts --testNamePattern=keeps both upper tower|renders and supports the roof|all three ladders|capital island blueprint|Quantom Plant --reporter=default
+
+
+ RUN  v4.1.10 /Users/isaac/Documents/GitHub/survival-game/.worktrees/bro-capital-second-floor
+
+ ✓ tests/quantomPlant.test.ts (3 tests) 5ms
+ ✓ tests/capitalStronghold.test.ts (11 tests) 63ms
+ ✓ tests/game.test.ts (155 tests | 152 skipped) 1828ms
+       ✓ keeps the main, rear and tower entrances passable and all three ladders usable  919ms
+       ✓ keeps both upper tower approaches blocked while the Elementium Essence stays walkable  553ms
+       ✓ renders and supports the roof, and lets players step off and climb back through the hatch  355ms
+
+ Test Files  3 passed (3)
+      Tests  17 passed | 152 skipped (169)
+   Start at  20:03:47
+   Duration  3.55s (transform 1.02s, setup 0ms, import 1.27s, tests 1.90s, environment 2.26s)
+
