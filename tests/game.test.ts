@@ -4,7 +4,7 @@ import { captureRemainsPose } from '../src/game/pushableRagdoll';
 import { gameShellHtml } from '@/game/gameShell';
 import * as strongholdLoot from '@/game/strongholdChest';
 import { CAPITAL_ROOF, CAPITAL_ROOF_Y, CAPITAL_HORSE_PEN, CAPITAL_LEGACY_HORSE_PEN, CAPITAL_PREVIOUS_COURTYARD_PEN, CAPITAL_PEN_BOUNDS, CAPITAL_PEN_OBJECTS, CAPITAL_METALS } from '@/game/capitalStronghold';
-import { CAPITAL_THIRD_FLOOR, CAPITAL_THIRD_FLOOR_Y, CAPITAL_THIRD_HATCH, CAPITAL_THIRD_LADDER, CAPITAL_THIRD_PILLARS, CAPITAL_THIRD_TORCHES, CAPITAL_THIRD_WALLS } from '@/game/capitalStronghold';
+import { CAPITAL_THIRD_FLOOR, CAPITAL_THIRD_FLOOR_Y, CAPITAL_THIRD_HATCH, CAPITAL_THIRD_LADDER, CAPITAL_THIRD_PILLARS, CAPITAL_THIRD_ROOF, CAPITAL_THIRD_ROOF_Y, CAPITAL_THIRD_TORCHES, CAPITAL_THIRD_WALLS } from '@/game/capitalStronghold';
 
 // Mock WebRTC APIs to prevent PeerJS from throwing browser incompatibility errors
 global.RTCPeerConnection = class MockRTCPeerConnection {
@@ -2711,20 +2711,24 @@ describe('Survivalism Game Tests', () => {
       expect(position.z).toBeCloseTo(ladder.z);
     });
 
-    it('renders the third-floor brickwork and torches and collides with the floor, pillars and wall while leaving the center open', () => {
+    it('renders and collides with the third-floor brickwork, pillars and roof while leaving the center open', () => {
       api.startNewWorld();
       const { x, z } = api.CAPITAL;
       const { position, rotation } = api.camera;
       const capital = api.scene.getObjectByName('capitalStronghold');
-      const deck = capital.getObjectByName('capitalThirdFloor');
-      expect(deck.children).toHaveLength(CAPITAL_THIRD_FLOOR.length);
-      deck.children.forEach((mesh: THREE.Mesh, i: number) => {
-        const box = CAPITAL_THIRD_FLOOR[i];
-        const bounds = new THREE.Box3().setFromObject(mesh);
-        expect(bounds.min.toArray()).toEqual([box.minX, box.minY, box.minZ]);
-        expect(bounds.max.toArray()).toEqual([box.maxX, box.maxY, box.maxZ]);
-      });
-      expect(capital.getObjectByName('capitalThirdPillars').count).toBe(CAPITAL_THIRD_PILLARS.length * 5);
+      const expectSlabs = (name: string, boxes: typeof CAPITAL_THIRD_FLOOR) => {
+        const slabs = capital.getObjectByName(name);
+        expect(slabs.children).toHaveLength(boxes.length);
+        slabs.children.forEach((mesh: THREE.Mesh, i: number) => {
+          const box = boxes[i];
+          const bounds = new THREE.Box3().setFromObject(mesh);
+          expect(bounds.min.toArray()).toEqual([box.minX, box.minY, box.minZ]);
+          expect(bounds.max.toArray()).toEqual([box.maxX, box.maxY, box.maxZ]);
+        });
+      };
+      expectSlabs('capitalThirdFloor', CAPITAL_THIRD_FLOOR);
+      expectSlabs('capitalThirdRoof', CAPITAL_THIRD_ROOF);
+      expect(capital.getObjectByName('capitalThirdPillars').count).toBe(CAPITAL_THIRD_PILLARS.length * 3);
       expect(capital.getObjectByName('capitalThirdWalls').count).toBe(CAPITAL_THIRD_WALLS.length * 3);
       const torches = capital.getObjectByName('capitalThirdTorches').children;
       expect(torches).toHaveLength(CAPITAL_THIRD_TORCHES.length);
@@ -2745,8 +2749,10 @@ describe('Survivalism Game Tests', () => {
       };
       walkEast(15, CAPITAL_THIRD_FLOOR_Y);
       expect(position.x).toBeCloseTo(x + 17.1);
-      walkEast(8, CAPITAL_ROOF_Y);
+      walkEast(8, CAPITAL_THIRD_FLOOR_Y);
       expect(position.x).toBeCloseTo(x + 9.1);
+      walkEast(8, CAPITAL_ROOF_Y);
+      expect(position.x).toBeGreaterThan(x + 11);
 
       position.set(x - 12, CAPITAL_THIRD_FLOOR_Y + 2, z - 10);
       api.velocity.set(0, -65, 0);
@@ -2757,7 +2763,16 @@ describe('Survivalism Game Tests', () => {
       api.updatePlayerPhysics(1 / 60);
       expect(position.y).toBeCloseTo(CAPITAL_THIRD_FLOOR[0].minY - .2);
 
-      position.set(x, CAPITAL_THIRD_FLOOR_Y + 1.6, z);
+      position.set(x - 12, CAPITAL_THIRD_ROOF_Y + 2, z - 10);
+      api.velocity.set(0, -65, 0);
+      api.updatePlayerPhysics(1 / 60);
+      expect(position.y).toBeCloseTo(CAPITAL_THIRD_ROOF_Y + 1.6);
+      position.set(x - 12, CAPITAL_THIRD_ROOF_Y - .8, z - 10);
+      api.velocity.set(0, 8, 0);
+      api.updatePlayerPhysics(1 / 60);
+      expect(position.y).toBeCloseTo(CAPITAL_THIRD_ROOF_Y - .7);
+
+      position.set(x, CAPITAL_THIRD_ROOF_Y + 1.6, z);
       api.velocity.set(0, 0, 0);
       for (let i = 0; i < 90; i++) api.updatePlayerPhysics(1 / 60);
       expect(position.y).toBeCloseTo(CAPITAL_ROOF_Y + 1.6);

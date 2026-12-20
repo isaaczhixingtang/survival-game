@@ -2,7 +2,7 @@
 import { updatePushableRagdoll, REMAINS_LIFETIME, captureRemainsPose, applyRemainsPose } from './pushableRagdoll';
 import { animateZombieRagdoll } from './zombieRagdoll';
 import { prepareGuardRagdoll } from './guardRagdoll';
-import { CAPITAL, CAPITAL_WALLS, CAPITAL_UPPER_WALLS, CAPITAL_ROOF, CAPITAL_DECK_EXTENSION, CAPITAL_THIRD_FLOOR, CAPITAL_THIRD_PILLARS, CAPITAL_THIRD_WALLS, CAPITAL_THIRD_TORCHES, CAPITAL_SOLIDS, CAPITAL_LADDER_HATCHES, CAPITAL_LADDERS, CAPITAL_OBJECTS, CAPITAL_TREES, CAPITAL_GUARDS, CAPITAL_ENTRANCE_BANNERS, CAPITAL_METALS, CAPITAL_HORSE_PEN, CAPITAL_LEGACY_HORSE_PEN, CAPITAL_PREVIOUS_COURTYARD_PEN, CAPITAL_PEN_BOUNDS, CAPITAL_PEN_FEEDERS, CAPITAL_PEN_OBJECTS, capitalPenPoint, capitalDistance, capitalTerrainHeight } from './capitalStronghold';
+import { CAPITAL, CAPITAL_WALLS, CAPITAL_UPPER_WALLS, CAPITAL_ROOF, CAPITAL_DECK_EXTENSION, CAPITAL_THIRD_FLOOR, CAPITAL_THIRD_ROOF, CAPITAL_THIRD_PILLARS, CAPITAL_THIRD_WALLS, CAPITAL_THIRD_TORCHES, CAPITAL_SOLIDS, CAPITAL_LADDER_HATCHES, CAPITAL_LADDERS, CAPITAL_OBJECTS, CAPITAL_TREES, CAPITAL_GUARDS, CAPITAL_ENTRANCE_BANNERS, CAPITAL_METALS, CAPITAL_HORSE_PEN, CAPITAL_LEGACY_HORSE_PEN, CAPITAL_PREVIOUS_COURTYARD_PEN, CAPITAL_PEN_BOUNDS, CAPITAL_PEN_FEEDERS, CAPITAL_PEN_OBJECTS, capitalPenPoint, capitalDistance, capitalTerrainHeight } from './capitalStronghold';
 import { FENCE_HEIGHT, FENCE_POST, FENCE_RAIL_DEPTH, GATE_DEPTH, HAY_WIDTH, FENCE_DIRECTIONS,
     isFencePiece, createFenceMesh, createFenceGateMesh, poseFenceGate, createHayBaleMesh } from './horsePen';
 import { BANNER_SIZE, createBannerMesh, updateBannerWind } from './banner';
@@ -5423,6 +5423,7 @@ export function initNeonBruiser(): Cleanup {
             addSlabs(CAPITAL_ROOF, 'capitalRoof');
             addSlabs(CAPITAL_DECK_EXTENSION, 'capitalUpperDeckExtension');
             addSlabs(CAPITAL_THIRD_FLOOR, 'capitalThirdFloor');
+            addSlabs(CAPITAL_THIRD_ROOF, 'capitalThirdRoof');
             capitalGarden = createCapitalGarden();
             group.add(capitalGarden.group);
             const floorMat = new THREE.MeshStandardMaterial({ color: 0x777570, roughness: .95, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CAPITAL, CAPITAL_WALLS, CAPITAL_UPPER_WALLS, CAPITAL_UPPER_WALL_Y, CAPITAL_DECK_EXTENSION, CAPITAL_QUANTOM_GRASS, CAPITAL_ELEMENTIUM_ESSENCE, CAPITAL_ROOF, CAPITAL_ROOF_HATCH, CAPITAL_ROOF_Y, CAPITAL_TREES, CAPITAL_OBJECTS, CAPITAL_LADDERS, CAPITAL_ENTRANCE_BANNERS, CAPITAL_METALS, CAPITAL_HORSE_PEN, CAPITAL_PEN_BOUNDS, CAPITAL_PEN_OBJECTS, capitalTerrainHeight } from '../src/game/capitalStronghold';
-import { CAPITAL_SOLIDS, CAPITAL_THIRD_FLOOR, CAPITAL_THIRD_FLOOR_Y, CAPITAL_THIRD_HATCH, CAPITAL_THIRD_OPENING, CAPITAL_THIRD_PILLARS, CAPITAL_THIRD_TORCHES, CAPITAL_THIRD_WALLS } from '../src/game/capitalStronghold';
+import { CAPITAL_SOLIDS, CAPITAL_THIRD_FLOOR, CAPITAL_THIRD_FLOOR_Y, CAPITAL_THIRD_HATCH, CAPITAL_THIRD_OPENING, CAPITAL_THIRD_PILLARS, CAPITAL_THIRD_ROOF, CAPITAL_THIRD_TORCHES, CAPITAL_THIRD_WALLS } from '../src/game/capitalStronghold';
 
 describe('capital island blueprint', () => {
     it('is exactly 5000 blocks from Stronghold 1 and leaves all existing islands untouched', () => {
@@ -64,20 +64,21 @@ describe('capital island blueprint', () => {
             const cell = { minX: CAPITAL.x + x - .5, maxX: CAPITAL.x + x + .5, minZ: CAPITAL.z + z - .5, maxZ: CAPITAL.z + z + .5 };
             const expected = Number(!overlaps(cell, opening) && !overlaps(cell, CAPITAL_THIRD_HATCH));
             expect(CAPITAL_THIRD_FLOOR.filter(box => overlaps(box, cell))).toHaveLength(expected);
+            expect(CAPITAL_THIRD_ROOF.filter(box => overlaps(box, cell))).toHaveLength(Number(!overlaps(cell, opening)));
         }
         for (const side of [-1, 1]) {
-            expect(CAPITAL_THIRD_FLOOR.some(box => overlaps(box, {
+            expect([...CAPITAL_THIRD_FLOOR, ...CAPITAL_THIRD_ROOF].some(box => overlaps(box, {
                 minX: CAPITAL.x + side * 18 - 2, maxX: CAPITAL.x + side * 18 + 2,
                 minZ: CAPITAL.z + 18, maxZ: CAPITAL.z + 22
             }))).toBe(false);
         }
     });
 
-    it('supports the deck on six pillars and mounts lit torches on the inside of the three-course perimeter', () => {
+    it('supports the roof on six third-floor pillars and lines the three-course perimeter with inward-facing torches', () => {
         expect(CAPITAL_THIRD_PILLARS).toHaveLength(6);
         for (const pillar of CAPITAL_THIRD_PILLARS) {
-            expect(pillar.minY).toBe(CAPITAL_ROOF_Y);
-            expect(CAPITAL_THIRD_FLOOR.some(box => box.minY === pillar.maxY &&
+            expect(pillar.minY).toBe(CAPITAL_THIRD_FLOOR_Y);
+            expect(CAPITAL_THIRD_ROOF.some(box => box.minY === pillar.maxY &&
                 box.minX <= pillar.minX && box.maxX >= pillar.maxX &&
                 box.minZ <= pillar.minZ && box.maxZ >= pillar.maxZ)).toBe(true);
         }
