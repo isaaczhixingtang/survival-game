@@ -1,0 +1,13 @@
+
+> neon-bruiser@1.0.0 test
+> vitest run
+
+
+ RUN  v4.1.10 /Users/isaac/Documents/GitHub/survival-game/.worktrees/bro-mobile-touch-controls
+
+
+ Test Files  14 passed (14)
+      Tests  222 passed (222)
+   Start at  09:25:40
+   Duration  44.76s (transform 2.36s, setup 0ms, import 3.56s, tests 42.67s, environment 13.23s)
+

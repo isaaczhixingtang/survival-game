@@ -1582,6 +1582,10 @@ export function initNeonBruiser(): Cleanup {
         let scene, camera, renderer, clock, placementPreview;
         let fireTexture = null;
         let isLocked = false;
+        const touchMode = window.matchMedia?.('(pointer: coarse)').matches ?? false;
+        let touchCrouching = false;
+        let clearTouchInputs = () => {};
+        let cleanupTouchControls = () => {};
         let ignoreNextEscKeyUp = false;
         let justExitedPointerLock = false;
         let justExitedPointerLockTimeout: any = null;
@@ -2665,6 +2669,7 @@ export function initNeonBruiser(): Cleanup {
         }
 
         function requestPointerLock() {
+            if (touchMode) return;
             try {
                 const promise = document.body.requestPointerLock();
                 if (promise && promise.catch) {
@@ -2680,6 +2685,7 @@ export function initNeonBruiser(): Cleanup {
         }
 
         function exitPointerLock() {
+            if (touchMode) { clearTouchInputs(); return; }
             document.exitPointerLock();
         }
 
@@ -8069,9 +8075,10 @@ export function initNeonBruiser(): Cleanup {
 
         // Mouse click triggers active weapon when locked
         const onWindowMouseDown = (e) => {
+            if (touchMode && !e.touchAction) return;
             if (benchCraft) return;
             if (isEating || recoveryTime !== null || mountainTumble) return;
-            if (gameActive && myHealth > 0 && isLocked && !mapOpen && !chatOpen && !inventoryOpen) {
+            if (gameActive && myHealth > 0 && (isLocked || touchMode) && !mapOpen && !chatOpen && !inventoryOpen && !furnaceUIOpen && !chestUIOpen) {
                 const aimedBench = getCraftingBenchAimTarget();
                 if (aimedBench) {
                     e.preventDefault();
@@ -8234,6 +8241,69 @@ export function initNeonBruiser(): Cleanup {
             }
         };
         window.addEventListener('mouseup', onWindowMouseUp);
+
+        if (touchMode) {
+            const controls = document.getElementById('mobile-controls');
+            const joystick = document.getElementById('mobile-joystick');
+            const stick = document.getElementById('mobile-stick');
+            const canvas = document.getElementById('canvas-container');
+            let joyId = null, viewId = null, holdTimer = null, gesture = null;
+            const release = () => {
+                clearTimeout(holdTimer); holdTimer = null; joyId = null; viewId = null; gesture = null;
+                moveForces.forward = moveForces.backward = moveForces.left = moveForces.right = moveForces.jump = false;
+                touchCrouching = false; isMouseDown = false; choppingTreeTarget = null;
+                stick.style.transform = ''; document.getElementById('mobile-crouch').classList.remove('pressed');
+            };
+            clearTouchInputs = release;
+            const joyMove = e => {
+                const rect = joystick.getBoundingClientRect();
+                let x = (e.clientX - rect.left - rect.width / 2) / (rect.width / 2), y = (e.clientY - rect.top - rect.height / 2) / (rect.height / 2);
+                const length = Math.hypot(x, y); if (length > 1) { x /= length; y /= length; }
+                stick.style.transform = `translate(${x * 32}px, ${y * 32}px)`;
+                moveForces.left = x < -0.25; moveForces.right = x > 0.25; moveForces.forward = y < -0.25; moveForces.backward = y > 0.25;
+            };
+            const joyDown = e => { if (joyId !== null) return; e.preventDefault(); joyId = e.pointerId; joystick.setPointerCapture(e.pointerId); joyMove(e); };
+            const joyUp = e => { if (e.pointerId !== joyId) return; joyId = null; moveForces.forward = moveForces.backward = moveForces.left = moveForces.right = false; stick.style.transform = ''; };
+            const joyDrag = e => { if (e.pointerId === joyId) joyMove(e); };
+            joystick.addEventListener('pointerdown', joyDown); joystick.addEventListener('pointermove', joyDrag); joystick.addEventListener('pointerup', joyUp); joystick.addEventListener('pointercancel', joyUp);
+            const aim = (x, y) => {
+                const rect = renderer.domElement.getBoundingClientRect();
+                const point = new THREE.Vector3((x - rect.left) / rect.width * 2 - 1, -((y - rect.top) / rect.height) * 2 + 1, 0.5).unproject(camera);
+                camera.lookAt(point); camera.rotation.x = Math.max(-Math.PI / 2.1, Math.min(Math.PI / 2.1, camera.rotation.x));
+            };
+            const viewDown = e => {
+                if (viewId !== null || controls.style.display === 'none') return;
+                e.preventDefault(); viewId = e.pointerId; canvas.setPointerCapture(e.pointerId);
+                gesture = { x: e.clientX, y: e.clientY, lastX: e.clientX, lastY: e.clientY, moved: false, holding: false };
+                holdTimer = setTimeout(() => { if (!gesture || gesture.moved) return; aim(gesture.x, gesture.y); gesture.holding = true; isMouseDown = true; mouseDownStartTime = Date.now() - 201; }, 350);
+            };
+            const viewMove = e => {
+                if (e.pointerId !== viewId || !gesture) return;
+                if (Math.hypot(e.clientX - gesture.x, e.clientY - gesture.y) > 10 && !gesture.holding) { gesture.moved = true; clearTimeout(holdTimer); }
+                if (gesture.moved) { camera.rotation.y -= (e.clientX - gesture.lastX) * 0.004; camera.rotation.x -= (e.clientY - gesture.lastY) * 0.004; camera.rotation.x = Math.max(-Math.PI / 2.1, Math.min(Math.PI / 2.1, camera.rotation.x)); }
+                gesture.lastX = e.clientX; gesture.lastY = e.clientY;
+            };
+            const viewUp = e => {
+                if (e.pointerId !== viewId || !gesture) return;
+                clearTimeout(holdTimer);
+                if (e.type === 'pointerup' && !gesture.moved && !gesture.holding) { aim(e.clientX, e.clientY); onWindowMouseDown({ button: 0, touchAction: true, preventDefault() {} }); }
+                isMouseDown = false; choppingTreeTarget = null; viewId = null; gesture = null;
+            };
+            canvas.addEventListener('pointerdown', viewDown); canvas.addEventListener('pointermove', viewMove); canvas.addEventListener('pointerup', viewUp); canvas.addEventListener('pointercancel', viewUp);
+            const jump = document.getElementById('mobile-jump'), crouch = document.getElementById('mobile-crouch');
+            const jumpDown = e => { e.preventDefault(); jump.setPointerCapture(e.pointerId); onKeyDown({ code: 'Space', repeat: false, preventDefault() {} }); };
+            const jumpUp = () => { moveForces.jump = false; };
+            const crouchDown = e => { e.preventDefault(); crouch.setPointerCapture(e.pointerId); touchCrouching = true; crouch.classList.add('pressed'); };
+            const crouchUp = () => { touchCrouching = false; crouch.classList.remove('pressed'); };
+            jump.addEventListener('pointerdown', jumpDown); jump.addEventListener('pointerup', jumpUp); jump.addEventListener('pointercancel', jumpUp);
+            crouch.addEventListener('pointerdown', crouchDown); crouch.addEventListener('pointerup', crouchUp); crouch.addEventListener('pointercancel', crouchUp);
+            document.getElementById('mobile-inventory').onclick = () => toggleInventoryOverlay();
+            document.getElementById('mobile-map').onclick = () => toggleMapOverlay();
+            document.getElementById('mobile-chat').onclick = () => toggleChat();
+            document.getElementById('mobile-pause').onclick = () => { release(); document.getElementById('pause-menu').style.display = 'flex'; };
+            window.addEventListener('blur', release); document.addEventListener('visibilitychange', release);
+            cleanupTouchControls = () => { release(); window.removeEventListener('blur', release); document.removeEventListener('visibilitychange', release); };
+        }
 
         // Block context menus when pointer locked to allow right click kicks
         const onWindowContextMenu = (e) => {
@@ -12306,7 +12376,7 @@ export function initNeonBruiser(): Cleanup {
             requestPointerLock();
 
             // Show canvas capture prompt if auto pointer lock was denied
-            if (!isLocked) {
+            if (!isLocked && !touchMode) {
                 const prompt = document.getElementById('click-lock-prompt');
                 if (prompt) prompt.style.display = 'block';
             }
@@ -12351,6 +12421,12 @@ export function initNeonBruiser(): Cleanup {
 
             frameCounter = (frameCounter + 1) | 0;
             const delta = clock.getDelta();
+            if (touchMode) {
+                const controls = document.getElementById('mobile-controls');
+                const available = gameActive && myHealth > 0 && !mapOpen && !chatOpen && !inventoryOpen && !furnaceUIOpen && !chestUIOpen && !benchCraft && !furnaceInteraction && recoveryTime === null && !mountainTumble && document.getElementById('pause-menu').style.display !== 'flex' && document.getElementById('in-game-settings-screen').style.display !== 'flex';
+                controls.style.display = available ? 'block' : 'none';
+                if (!available) clearTouchInputs();
+            }
             const time = clock.getElapsedTime();
 
             // Death check: if HP reaches 0 or below, drop all items and die
@@ -12663,6 +12739,7 @@ export function initNeonBruiser(): Cleanup {
 
             if (furnaceInteraction) { firstPersonHands.visible = true; if (playerMeshGroup) playerMeshGroup.visible = false; renderFurnaceInteraction(); }
             if (benchCraft) { firstPersonHands.visible = true; if (playerMeshGroup) playerMeshGroup.visible = false; renderBenchCraft(); }
+            if (touchCrouching && cameraView === 'first') camera.position.y -= 0.55;
             renderer.render(scene, camera);
 
             // Restore camera position & rotation immediately after rendering to keep physics clean
@@ -13868,7 +13945,7 @@ export function initNeonBruiser(): Cleanup {
             direction.normalize();
 
             // WASD movement works anytime game is active (not locked to mouse pointer lock)
-            const speed = 40.0;
+            const speed = touchCrouching ? 16.0 : 40.0;
             if (!nearLadder && (moveForces.forward || moveForces.backward)) velocity.z -= direction.z * speed * delta;
             if (!nearLadder && (moveForces.left || moveForces.right)) velocity.x -= direction.x * speed * delta;
 
@@ -26689,7 +26766,7 @@ export function initNeonBruiser(): Cleanup {
 
         function updateContinuousMining(delta) {
             if (!isMouseDown) return;
-            if (!isLocked || mapOpen || chatOpen || inventoryOpen || furnaceUIOpen || chestUIOpen) return;
+            if ((!isLocked && !touchMode) || mapOpen || chatOpen || inventoryOpen || furnaceUIOpen || chestUIOpen) return;
             
             const item = hotbarItems[selectedHotbarIndex];
             const now = Date.now();
@@ -27811,6 +27888,7 @@ export function initNeonBruiser(): Cleanup {
     initPeer();
 
     return () => {
+        cleanupTouchControls();
         cancelBenchCraft();
         isInstanceDestroyed = true;
         if (animationFrameId !== null) {
