@@ -1,0 +1,50 @@
+{
+  "landing": [
+    -3480,
+    15.6,
+    3930
+  ],
+  "groundedOnRoof": true,
+  "ceiling": [
+    -3480,
+    13.3,
+    3930
+  ],
+  "ceilingVelocity": 0,
+  "afterCeiling": [
+    -3480,
+    13.240111111111112,
+    3930
+  ],
+  "shafts": [
+    [
+      -3498,
+      12.062233333333332,
+      3950
+    ],
+    [
+      -3462,
+      12.062233333333332,
+      3950
+    ]
+  ],
+  "climb": [
+    -3463.25,
+    10.1,
+    3925
+  ],
+  "exit": [
+    -3463.25,
+    10.1,
+    3926.650846596466
+  ],
+  "descent": [
+    -3463.25,
+    4.6,
+    3925
+  ],
+  "sharedMaterial": true,
+  "slabs": 23,
+  "pageErrors": []
+}
+PASS: roof landing, ceiling collision, both open tower shafts, hatch climb and descent, shared brick material, and both screenshot captures.
