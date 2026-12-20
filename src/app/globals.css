@@ -1087,3 +1087,29 @@
     .admin-item-heading .btn { font-size: 11px; padding: 10px; }
     .admin-item-catalog { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+/* Touch controls leave the middle of the screen clear for aiming. */
+#mobile-controls { display: none; position: fixed; inset: 0; z-index: 100; pointer-events: none; touch-action: none; }
+#mobile-controls button, #mobile-joystick { pointer-events: auto; touch-action: none; user-select: none; -webkit-user-select: none; }
+#mobile-joystick { position: absolute; left: max(20px, env(safe-area-inset-left)); bottom: max(90px, env(safe-area-inset-bottom)); width: 120px; height: 120px; border: 2px solid rgba(130,240,255,.65); border-radius: 50%; background: rgba(0,20,35,.38); display: grid; place-items: center; }
+#mobile-stick { width: 52px; height: 52px; border-radius: 50%; background: rgba(130,240,255,.45); border: 2px solid rgba(200,255,255,.8); pointer-events: none; }
+#mobile-actions { position: absolute; right: max(20px, env(safe-area-inset-right)); bottom: max(90px, env(safe-area-inset-bottom)); display: flex; gap: 12px; }
+#mobile-actions button { width: 64px; height: 64px; border-radius: 50%; border: 2px solid #94efff; background: rgba(0,20,35,.65); color: white; font-size: 36px; }
+#mobile-actions button.pressed, #mobile-actions button:active { background: rgba(0,210,240,.6); }
+#mobile-menu { position: absolute; top: max(12px, env(safe-area-inset-top)); right: max(12px, env(safe-area-inset-right)); display: flex; gap: 5px; }
+#mobile-menu button { color: white; border: 1px solid #70d6e8; border-radius: 6px; background: rgba(0,20,35,.8); padding: 9px 8px; font-size: 12px; }
+@media (pointer: coarse) {
+  #canvas-container { touch-action: none; }
+  #click-lock-prompt { display: none !important; }
+  #large-inventory-overlay, #furnace-overlay, #chest-overlay { overflow: auto; }
+  #inventory-slots-panel { max-height: 90dvh; overflow: auto; flex-wrap: wrap; gap: 10px !important; }
+  .map-panel, .glass-panel { max-height: 95dvh; overflow: auto; }
+  #minecraft-hotbar { max-width: 100vw; }
+}
+@media (pointer: coarse) and (max-width: 550px) {
+  #minecraft-status-bars { width: min(90vw, 420px); font-size: .85rem; }
+  #minecraft-hotbar { gap: 2px; padding: 2px; }
+  .hotbar-slot { width: min(10vw, 40px); height: min(10vw, 40px); font-size: 1.1rem; }
+  #mobile-joystick { width: 96px; height: 96px; }
+  #mobile-actions button { width: 56px; height: 56px; }
+}

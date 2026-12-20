@@ -318,6 +318,11 @@ export const gameShellHtml = `<div id="canvas-container"></div>
     </div>
 
     <!-- Crosshair -->
+    <div id="mobile-controls" aria-label="Touch controls">
+        <div id="mobile-joystick" aria-label="Move"><div id="mobile-stick"></div></div>
+        <div id="mobile-actions"><button id="mobile-jump" aria-label="Jump">↑</button><button id="mobile-crouch" aria-label="Crouch">↓</button></div>
+        <div id="mobile-menu"><button id="mobile-inventory">Inventory</button><button id="mobile-map">Map</button><button id="mobile-chat">Chat</button><button id="mobile-pause">Pause</button></div>
+    </div>
     <div id="crosshair">
         <div id="crosshair-dot"></div>
     </div>
