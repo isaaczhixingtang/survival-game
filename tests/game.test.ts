@@ -4,6 +4,7 @@ import { captureRemainsPose } from '../src/game/pushableRagdoll';
 import { gameShellHtml } from '@/game/gameShell';
 import * as strongholdLoot from '@/game/strongholdChest';
 import { CAPITAL_ROOF, CAPITAL_ROOF_Y, CAPITAL_HORSE_PEN, CAPITAL_LEGACY_HORSE_PEN, CAPITAL_PREVIOUS_COURTYARD_PEN, CAPITAL_PEN_BOUNDS, CAPITAL_PEN_OBJECTS, CAPITAL_METALS } from '@/game/capitalStronghold';
+import { CAPITAL_THIRD_FLOOR, CAPITAL_THIRD_FLOOR_Y, CAPITAL_THIRD_HATCH, CAPITAL_THIRD_LADDER, CAPITAL_THIRD_PILLARS, CAPITAL_THIRD_TORCHES, CAPITAL_THIRD_WALLS } from '@/game/capitalStronghold';
 
 // Mock WebRTC APIs to prevent PeerJS from throwing browser incompatibility errors
 global.RTCPeerConnection = class MockRTCPeerConnection {
@@ -2586,7 +2587,8 @@ describe('Survivalism Game Tests', () => {
         move('KeyW', 85);
         expect(position.z).toBeGreaterThan(z + 19);
       }
-      for (const [index, ladder] of api.CAPITAL_LADDERS.entries()) {
+      const ladders: (typeof CAPITAL_THIRD_LADDER)[] = api.CAPITAL_LADDERS;
+      for (const [index, ladder] of ladders.filter(l => l.bottom === baseY).entries()) {
         const side = index === 1 ? -1 : 1;
         standAt(ladder.x - x - .5 * side, ladder.z - z, -side * Math.PI / 2);
         move('KeyW', 150);
@@ -2678,6 +2680,86 @@ describe('Survivalism Game Tests', () => {
       position.set(x, 11, z - 12);
       api.velocity.set(0, -65, 0);
       step(1);
+      expect(position.y).toBeCloseTo(CAPITAL_ROOF_Y + 1.6);
+    });
+
+    it('climbs from the garden to the third floor, steps onto the landing and descends again', () => {
+      api.startNewWorld();
+      const ladder = CAPITAL_THIRD_LADDER;
+      const { position, rotation } = api.camera;
+      const step = (frames: number) => {
+        for (let i = 0; i < frames; i++) api.updatePlayerPhysics(1 / 60);
+      };
+      const move = (code: string, frames: number) => {
+        api.onKeyDown({ code, preventDefault() {} });
+        step(frames);
+        api.onKeyUp({ code });
+      };
+      position.set(ladder.x - 2.5, CAPITAL_ROOF_Y + 1.6, ladder.z);
+      rotation.set(0, -Math.PI / 2, 0);
+      move('KeyW', 210);
+      expect(position.y).toBeCloseTo(CAPITAL_THIRD_FLOOR_Y + 1.6);
+      move('KeyD', 10);
+      expect(position.z).toBeGreaterThan(CAPITAL_THIRD_HATCH.maxZ);
+      expect(position.y).toBeCloseTo(CAPITAL_THIRD_FLOOR_Y + 1.6);
+      position.set(CAPITAL_THIRD_HATCH.minX - .35, position.y, ladder.z);
+      api.velocity.set(0, 0, 0);
+      step(50);
+      move('KeyS', 180);
+      expect(position.y).toBeCloseTo(CAPITAL_ROOF_Y + 1.6);
+      expect(position.x).toBeCloseTo(ladder.x - .5);
+      expect(position.z).toBeCloseTo(ladder.z);
+    });
+
+    it('renders the third-floor brickwork and torches and collides with the floor, pillars and wall while leaving the center open', () => {
+      api.startNewWorld();
+      const { x, z } = api.CAPITAL;
+      const { position, rotation } = api.camera;
+      const capital = api.scene.getObjectByName('capitalStronghold');
+      const deck = capital.getObjectByName('capitalThirdFloor');
+      expect(deck.children).toHaveLength(CAPITAL_THIRD_FLOOR.length);
+      deck.children.forEach((mesh: THREE.Mesh, i: number) => {
+        const box = CAPITAL_THIRD_FLOOR[i];
+        const bounds = new THREE.Box3().setFromObject(mesh);
+        expect(bounds.min.toArray()).toEqual([box.minX, box.minY, box.minZ]);
+        expect(bounds.max.toArray()).toEqual([box.maxX, box.maxY, box.maxZ]);
+      });
+      expect(capital.getObjectByName('capitalThirdPillars').count).toBe(CAPITAL_THIRD_PILLARS.length * 5);
+      expect(capital.getObjectByName('capitalThirdWalls').count).toBe(CAPITAL_THIRD_WALLS.length * 3);
+      const torches = capital.getObjectByName('capitalThirdTorches').children;
+      expect(torches).toHaveLength(CAPITAL_THIRD_TORCHES.length);
+      for (const torch of torches) {
+        const flame = torch.getObjectByName('torchFlame');
+        expect(flame.visible).toBe(true);
+        expect(flame.children.some((child: THREE.Object3D) => child instanceof THREE.PointLight)).toBe(true);
+      }
+
+      const walkEast = (dx: number, y: number) => {
+        position.set(x + dx, y + 1.6, z);
+        rotation.set(0, -Math.PI / 2, 0);
+        api.velocity.set(0, 0, 0);
+        api.onKeyDown({ code: 'KeyW', preventDefault() {} });
+        for (let i = 0; i < 75; i++) api.updatePlayerPhysics(1 / 60);
+        api.onKeyUp({ code: 'KeyW' });
+        expect(position.y).toBeCloseTo(y + 1.6);
+      };
+      walkEast(15, CAPITAL_THIRD_FLOOR_Y);
+      expect(position.x).toBeCloseTo(x + 17.1);
+      walkEast(8, CAPITAL_ROOF_Y);
+      expect(position.x).toBeCloseTo(x + 9.1);
+
+      position.set(x - 12, CAPITAL_THIRD_FLOOR_Y + 2, z - 10);
+      api.velocity.set(0, -65, 0);
+      api.updatePlayerPhysics(1 / 60);
+      expect(position.y).toBeCloseTo(CAPITAL_THIRD_FLOOR_Y + 1.6);
+      position.set(x - 12, CAPITAL_THIRD_FLOOR[0].minY - .3, z - 10);
+      api.velocity.set(0, 8, 0);
+      api.updatePlayerPhysics(1 / 60);
+      expect(position.y).toBeCloseTo(CAPITAL_THIRD_FLOOR[0].minY - .2);
+
+      position.set(x, CAPITAL_THIRD_FLOOR_Y + 1.6, z);
+      api.velocity.set(0, 0, 0);
+      for (let i = 0; i < 90; i++) api.updatePlayerPhysics(1 / 60);
       expect(position.y).toBeCloseTo(CAPITAL_ROOF_Y + 1.6);
     });
   });

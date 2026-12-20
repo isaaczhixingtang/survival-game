@@ -120,14 +120,82 @@ for (const [z, row] of essenceRows) {
         CAPITAL_ELEMENTIUM_ESSENCE.push(box);
     }
 }
-export const CAPITAL_SOLIDS = [...CAPITAL_WALLS, ...CAPITAL_ROOF, ...CAPITAL_DECK_EXTENSION, ...CAPITAL_UPPER_WALLS];
+export const CAPITAL_THIRD_FLOOR_Y = CAPITAL_UPPER_WALL_Y + .5;
+export const CAPITAL_THIRD_OPENING = {
+    minX: CAPITAL.x - 7.5, maxX: CAPITAL.x + 7.5,
+    minZ: CAPITAL.z - 7.5, maxZ: CAPITAL.z + 7.5
+};
+export const CAPITAL_THIRD_LADDER = {
+    x: CAPITAL.x + 17.25, z: CAPITAL.z + 11, rotation: Math.PI / 2,
+    bottom: CAPITAL_ROOF_Y, top: CAPITAL_THIRD_FLOOR_Y
+};
+export const CAPITAL_THIRD_HATCH = {
+    minX: CAPITAL.x + 15.5, maxX: CAPITAL.x + 17.5,
+    minZ: CAPITAL_THIRD_LADDER.z - 1.5, maxZ: CAPITAL_THIRD_LADDER.z + 1.5
+};
+
+// Follow the courtyard and its outer wall, including the turns around the open tower shafts.
+const thirdPerimeter = [...upperWallCells.values()].filter(({ x, z }) =>
+    [-1, 0, 1].some(dx => [-1, 0, 1].some(dz => visited.has(cellKey(x + dx, z + dz)))));
+const thirdRows = new Map<number, number[]>();
+for (const { x, z } of [...upperInterior, ...thirdPerimeter]) {
+    const worldX = CAPITAL.x + x, worldZ = CAPITAL.z + z;
+    if ([CAPITAL_THIRD_OPENING, CAPITAL_THIRD_HATCH].some(b =>
+        worldX > b.minX && worldX < b.maxX && worldZ > b.minZ && worldZ < b.maxZ)) continue;
+    const row = thirdRows.get(z) ?? [];
+    row.push(x);
+    thirdRows.set(z, row);
+}
+
+export const CAPITAL_THIRD_FLOOR: CapitalBox[] = [];
+let previousRuns = new Map<string, CapitalBox>();
+for (const [z, row] of [...thirdRows].sort(([a], [b]) => a - b)) {
+    const runs = new Map<string, CapitalBox>();
+    row.sort((a, b) => a - b);
+    for (let i = 0; i < row.length; i++) {
+        const first = row[i];
+        while (i + 1 < row.length && row[i + 1] === row[i] + 1) i++;
+        const key = cellKey(first, row[i]);
+        let box = previousRuns.get(key);
+        if (box?.maxZ === CAPITAL.z + z - .5) {
+            box.maxZ++;
+        } else {
+            box = cellBox({ x: first, z }, CAPITAL_UPPER_WALL_Y, CAPITAL_THIRD_FLOOR_Y);
+            box.maxX = CAPITAL.x + row[i] + .5;
+            CAPITAL_THIRD_FLOOR.push(box);
+        }
+        runs.set(key, box);
+    }
+    previousRuns = runs;
+}
+export const CAPITAL_THIRD_PILLARS = [-10, 10].flatMap(x =>
+    [-12, 0, 12].map(z => cellBox({ x, z }, CAPITAL_ROOF_Y, CAPITAL_UPPER_WALL_Y)));
+export const CAPITAL_THIRD_WALLS = thirdPerimeter.map(cell =>
+    cellBox(cell, CAPITAL_THIRD_FLOOR_Y, CAPITAL_THIRD_FLOOR_Y + 3));
+export const CAPITAL_THIRD_TORCHES = [
+    ...[-1, 1].flatMap(side => [-12, -6, 0, 6, 12].map(x => ({ x, z: side * 20, normal: { x: 0, y: 0, z: -side } }))),
+    ...[-1, 1].flatMap(side => [-15, -9, -3, 3, 9, 15].map(z => ({ x: side * 18, z, normal: { x: -side, y: 0, z: 0 } })))
+].map(({ x, z, normal }) => ({
+    x: CAPITAL.x + x + normal.x * .52, y: CAPITAL_THIRD_FLOOR_Y + 1.7,
+    z: CAPITAL.z + z + normal.z * .52, normal
+}));
+
+export const CAPITAL_SOLIDS = [
+    ...CAPITAL_WALLS, ...CAPITAL_ROOF, ...CAPITAL_DECK_EXTENSION, ...CAPITAL_UPPER_WALLS,
+    ...CAPITAL_THIRD_FLOOR, ...CAPITAL_THIRD_PILLARS, ...CAPITAL_THIRD_WALLS
+];
 export const CAPITAL_LADDERS = [
     CAPITAL_MAIN_LADDER,
     ...[-1, 1].map(side => ({
         x: CAPITAL.x + side * 21.25, z: CAPITAL.z + 20, rotation: Math.PI / 2,
         bottom: CAPITAL.baseY, top: CAPITAL_ROOF_Y
-    }))
+    })),
+    CAPITAL_THIRD_LADDER
 ];
+export const CAPITAL_LADDER_HATCHES = new Map([
+    [CAPITAL_MAIN_LADDER, CAPITAL_ROOF_HATCH],
+    [CAPITAL_THIRD_LADDER, CAPITAL_THIRD_HATCH]
+]);
 export const CAPITAL_TREES = Array.from({ length: 64 }, (_, i) => {
     const angle = i * 2.399963229728653;
     const radius = 49 + ((i * 17) % 33);
