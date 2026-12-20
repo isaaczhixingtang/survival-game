@@ -146,12 +146,15 @@ export function createCapitalGarden() {
         const x = box.minX + .5 - CAPITAL.x, z = box.minZ + .5 - CAPITAL.z;
         return (x + z * 3) % 4 === 0;
     });
+    const startingStages: QuantomStage[] = [];
     const plants = plantPlots.map((box, i) => {
         const plant = new THREE.Group();
         plant.name = 'quantomPlant';
         plant.position.set(box.minX + .5, box.maxY, box.minZ + .5);
         plant.rotation.y = i * 2.399963;
-        const state = createQuantomPlantState(QUANTOM_STAGES[i % QUANTOM_STAGES.length]);
+        if (startingStages.length === 0) startingStages.push(...QUANTOM_STAGES);
+        const [stage] = startingStages.splice(Math.floor(Math.random() * startingStages.length), 1);
+        const state = createQuantomPlantState(stage);
         const fronds = new THREE.Mesh<THREE.BufferGeometry, THREE.Material>(shapes[state.stage].geometry, stems);
         const core = new THREE.Mesh(seed, coreMat);
         fronds.castShadow = core.castShadow = true;
