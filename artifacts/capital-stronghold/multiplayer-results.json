@@ -1,0 +1,17 @@
+{
+  "transport": "Real local WebRTC data channel, two isolated Chromium contexts. PeerJS public signaling bypassed.",
+  "snapshot": {
+    "count": 19,
+    "unique": 19,
+    "removedStaysRemoved": true,
+    "chestGold": 3,
+    "guestGenerates": false,
+    "respawn": null
+  },
+  "hostSave": {
+    "remaining": 0,
+    "generated": true
+  },
+  "guestGold": 3,
+  "passed": true
+}

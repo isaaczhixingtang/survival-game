@@ -1,0 +1,56 @@
+/** Stable world-space blueprint: north is the rear, south is the main entrance. */
+export const CAPITAL = { x: -3480, z: 3930, baseY: 3, wallHeight: 5, radius: 110, oceanRadius: 850, blendRadius: 1100 } as const;
+export type CapitalBox = { minX: number; maxX: number; minZ: number; maxZ: number; minY: number; maxY: number };
+export const capitalDistance = (x: number, z: number) => Math.hypot(x - CAPITAL.x, z - CAPITAL.z);
+const smooth = (t: number) => t * t * (3 - 2 * t);
+export function capitalTerrainHeight(x: number, z: number, original: number): number {
+    const d = capitalDistance(x, z);
+    if (d >= CAPITAL.blendRadius) return original;
+    if (d > CAPITAL.oceanRadius) return -8 + (original + 8) * smooth((d - CAPITAL.oceanRadius) / (CAPITAL.blendRadius - CAPITAL.oceanRadius));
+    if (d >= CAPITAL.radius) return -8;
+    if (d <= 45) return CAPITAL.baseY;
+    const shore = 101 + Math.sin(Math.atan2(z - CAPITAL.z, x - CAPITAL.x) * 5) * 4;
+    return CAPITAL.baseY - 11 * smooth(Math.min(1, (d - 45) / (shore - 45)));
+}
+const columns = new Map<string, { x: number; z: number; bottom: number }>();
+function column(x: number, z: number, bottom = 0) { columns.set(`${x},${z}`, { x, z, bottom }); }
+for (let x = -18; x <= 18; x++) column(x, -20);
+for (let z = -19; z <= 15; z++) { column(-18, z); column(18, z); }
+for (let x = -14; x <= 14; x++) column(x, 20, Math.abs(x) <= 2 ? 3 : 0);
+// Rear room doorway is left of centre, as in the reference.
+for (let x = -17; x <= 17; x++) column(x, -7, x >= -11 && x <= -9 ? 3 : 0);
+for (const side of [-1, 1]) {
+    for (let dx = -4; dx <= 4; dx++) for (let dz = -4; dz <= 4; dz++) {
+        const r = Math.hypot(dx, dz);
+        if (r < 3.3 || r > 4.5) continue;
+        // Wide north/inward opening from each tower into the courtyard.
+        if (dz <= -2 && dx * side <= -1) continue;
+        column(side * 18 + dx, 20 + dz);
+    }
+}
+export const CAPITAL_WALLS: CapitalBox[] = [...columns.values()].map(p => ({
+    minX: CAPITAL.x + p.x - .5, maxX: CAPITAL.x + p.x + .5,
+    minZ: CAPITAL.z + p.z - .5, maxZ: CAPITAL.z + p.z + .5,
+    minY: CAPITAL.baseY + p.bottom, maxY: CAPITAL.baseY + CAPITAL.wallHeight
+}));
+export const CAPITAL_LADDERS = [
+    { x: CAPITAL.x + 17.25, z: CAPITAL.z - 5, rotation: Math.PI / 2 },
+    { x: CAPITAL.x - 21.25, z: CAPITAL.z + 20, rotation: Math.PI / 2 },
+    { x: CAPITAL.x + 21.25, z: CAPITAL.z + 20, rotation: Math.PI / 2 }
+].map(l => ({ ...l, bottom: CAPITAL.baseY, top: CAPITAL.baseY + 5 }));
+export const CAPITAL_TREES = Array.from({ length: 64 }, (_, i) => {
+    const angle = i * 2.399963229728653;
+    const radius = 49 + ((i * 17) % 33);
+    return { x: CAPITAL.x + Math.cos(angle) * radius, z: CAPITAL.z + Math.sin(angle) * radius };
+});
+export const CAPITAL_GUARDS = [-1, 1].map((side, i) => ({ id: `capital_guard_${i + 1}`, x: CAPITAL.x + side * 6, z: CAPITAL.z + 24, levelY: undefined }));
+export const CAPITAL_OBJECTS: { id: string; type: string; x: number; z: number; rotation: number }[] = [];
+function object(type: string, x: number, z: number, suffix: string, rotation = 0) {
+    CAPITAL_OBJECTS.push({ id: `capital_${suffix}`, type, x: CAPITAL.x + x, z: CAPITAL.z + z, rotation });
+}
+object('crafting_bench', -15, -18.5, 'bench');
+object('furnace', -12.5, -18.5, 'furnace');
+object('chest', -6, -18.5, 'chest_west'); object('chest', 4, -18.5, 'chest_east');
+for (let row = 0; row < 2; row++) for (let i = 0; i < 3; i++) object('bed', 11 + i * 2.2, -17.8 + row * 7, `bed_${row}_${i}`);
+for (let i = 0; i < 3; i++) object('gold_block', -16, -4 + i, `gold_${i}`);
+for (let i = 0; i < 7; i++) object('iron_block', -15 + (i % 2), -4 + Math.floor(i / 2), `iron_${i}`);
