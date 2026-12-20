@@ -1,0 +1,13 @@
+
+> neon-bruiser@1.0.0 test
+> vitest run -t Capital stronghold integration
+
+
+ RUN  v4.1.10 /Users/isaac/Documents/GitHub/survival-game/.worktrees/bro-stronghold-wall-torches
+
+
+ Test Files  1 passed | 13 skipped (14)
+      Tests  6 passed | 218 skipped (224)
+   Start at  09:49:58
+   Duration  5.02s (transform 2.44s, setup 0ms, import 3.44s, tests 2.52s, environment 13.39s)
+

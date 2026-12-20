@@ -5274,6 +5274,16 @@ export function initNeonBruiser(): Cleanup {
                 g.rotation.y = ladder.rotation;
                 g.position.set(ladder.x, ladder.bottom, ladder.z); group.add(g);
             }
+            // Light the courtyard and rear room with permanent, client-side wall sconces.
+            // The dividing-wall doorway and east ladder remain clear.
+            for (const [z, xs] of [[-6.48, [-14, -4, 4, 14]], [-19.48, [-3, 7]]] as const) {
+                for (const x of xs) {
+                    const torch = createPlacedTorchMesh({ x: 0, y: 0, z: 1 }, true);
+                    torch.name = `capitalWallTorch_${x}_${z}`;
+                    torch.position.set(CAPITAL.x + x, CAPITAL.baseY + 2.2, CAPITAL.z + z);
+                    group.add(torch);
+                }
+            }
             scene.add(group);
             // The original ocean plane stops at 1400; give this distant island real water.
             const ocean = new THREE.Mesh(new THREE.PlaneGeometry(2400, 2400), new THREE.MeshStandardMaterial({ color: 0x0f3060, roughness: .15, metalness: .85, transparent: true, opacity: .7, side: THREE.DoubleSide }));
