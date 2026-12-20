@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CAPITAL, CAPITAL_WALLS, CAPITAL_TREES, CAPITAL_OBJECTS, CAPITAL_LADDERS, CAPITAL_ENTRANCE_BANNERS, CAPITAL_METALS, CAPITAL_HORSE_PEN, CAPITAL_PEN_BOUNDS, CAPITAL_PEN_OBJECTS, capitalTerrainHeight } from '../src/game/capitalStronghold';
+import { CAPITAL, CAPITAL_WALLS, CAPITAL_ROOF, CAPITAL_ROOF_HATCH, CAPITAL_ROOF_Y, CAPITAL_TREES, CAPITAL_OBJECTS, CAPITAL_LADDERS, CAPITAL_ENTRANCE_BANNERS, CAPITAL_METALS, CAPITAL_HORSE_PEN, CAPITAL_PEN_BOUNDS, CAPITAL_PEN_OBJECTS, capitalTerrainHeight } from '../src/game/capitalStronghold';
 
 describe('capital island blueprint', () => {
     it('is exactly 5000 blocks from Stronghold 1 and leaves all existing islands untouched', () => {
@@ -16,11 +16,38 @@ describe('capital island blueprint', () => {
         }
         expect(capitalTerrainHeight(CAPITAL.x + 1100, CAPITAL.z, 90)).toBe(90);
     });
-    it('limits all walls and three ladders to the five-block first level with no upper floors', () => {
-        expect(new Set(CAPITAL_WALLS.map(w => w.maxY))).toEqual(new Set([8]));
-        expect(Math.min(...CAPITAL_WALLS.map(w => w.minY))).toBe(3);
+    it('covers the courtyard and rear room with a single-level roof while leaving a clear ladder hatch', () => {
+        const covered = (x: number, z: number) => CAPITAL_ROOF.some(b =>
+            x >= b.minX && x <= b.maxX && z >= b.minZ && z <= b.maxZ);
+        const hatch = CAPITAL_ROOF_HATCH;
+        for (let x = -18; x <= 18; x++) for (let z = -20; z <= 20; z++) {
+            if (Math.abs(x) >= 14 && z >= 16) continue; // Open tower approaches.
+            const worldX = CAPITAL.x + x, worldZ = CAPITAL.z + z;
+            if (worldX >= hatch.minX && worldX <= hatch.maxX && worldZ >= hatch.minZ && worldZ <= hatch.maxZ) continue;
+            expect(covered(worldX, worldZ)).toBe(true);
+        }
+        expect(CAPITAL_ROOF.every(b => b.minY === 8 && b.maxY === CAPITAL_ROOF_Y)).toBe(true);
+        const [ladder] = CAPITAL_LADDERS;
+        for (const x of [ladder.x - .9, ladder.x - .1]) for (const z of [ladder.z - .4, ladder.z + .4]) {
+            expect(covered(x, z)).toBe(false);
+        }
+    });
+    it('leaves both towers open with their wall and ladder tops flush with the roof', () => {
         expect(CAPITAL_LADDERS).toHaveLength(3);
-        expect(CAPITAL_LADDERS.every(l => l.bottom === 3 && l.top === 8)).toBe(true);
+        expect(CAPITAL_LADDERS.every(l => l.bottom === CAPITAL.baseY && l.top === CAPITAL_ROOF_Y)).toBe(true);
+        for (const side of [-1, 1]) {
+            const towerX = CAPITAL.x + side * 18;
+            const towerZ = CAPITAL.z + 20;
+            const walls = CAPITAL_WALLS.filter(w => w.maxY === CAPITAL_ROOF_Y &&
+                Math.abs((w.minX + w.maxX) / 2 - towerX) <= 4 &&
+                Math.abs((w.minZ + w.maxZ) / 2 - towerZ) <= 4);
+            expect(walls.length).toBeGreaterThan(12);
+            for (const b of CAPITAL_ROOF) {
+                const dx = Math.max(b.minX - towerX, 0, towerX - b.maxX);
+                const dz = Math.max(b.minZ - towerZ, 0, towerZ - b.maxZ);
+                expect(Math.hypot(dx, dz)).toBeGreaterThanOrEqual(4.5);
+            }
+        }
     });
     it('leaves human-sized main, rear room and tower entrances open', () => {
         const blocked = (x: number, z: number) => CAPITAL_WALLS.some(b => b.minY < 4.8 && Math.abs(CAPITAL.x + x - (b.minX + .5)) < .9 && Math.abs(CAPITAL.z + z - (b.minZ + .5)) < .9);
