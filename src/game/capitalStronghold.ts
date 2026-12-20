@@ -54,5 +54,7 @@ object('chest', -6, -18.5, 'chest_west'); object('chest', 4, -18.5, 'chest_east'
 for (let row = 0; row < 2; row++) for (let i = 0; i < 3; i++) object('bed', 11 + i * 2.2, -17.8 + row * 7, `bed_${row}_${i}`);
 // Keep the original bed IDs and positions stable for existing worlds.
 for (let row = 0; row < 2; row++) for (let i = 3; i < 8; i++) object('bed', 11 - (i - 2) * 1.1, -17.8 + row * 7, `bed_${row}_${i}`);
+// Fill the original gaps and extend each row beside its rightmost bed.
+for (let row = 0; row < 2; row++) [12.1, 14.3, 16.5].forEach((x, i) => object('bed', x, -17.8 + row * 7, `bed_${row}_${8 + i}`));
 for (let i = 0; i < 3; i++) object('gold_block', -16, -4 + i, `gold_${i}`);
 for (let i = 0; i < 7; i++) object('iron_block', -15 + (i % 2), -4 + Math.floor(i / 2), `iron_${i}`);
