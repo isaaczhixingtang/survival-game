@@ -189,6 +189,52 @@ describe('Survivalism Game Tests', () => {
     document.body.innerHTML = '';
   });
 
+  it('extinguishes exposed torches in rain while shelter and caves protect them, and persists their state', () => {
+    api.startNewWorld();
+    const exposed = api.spawnPlacedObject('torch', new THREE.Vector3(1000, 40, 1000), false, 'torch_exposed');
+    const sheltered = api.spawnPlacedObject('torch', new THREE.Vector3(1003, 40, 1000), false, 'torch_sheltered', {x: 1, y: 0, z: 0});
+    api.spawnPlacedObject('stone', new THREE.Vector3(1003, 42, 1000));
+    const cave = api.spawnPlacedObject('torch', new THREE.Vector3(1006, 40, 1000), false, 'torch_cave');
+    cave.inCave = true;
+    expect(sheltered.mesh.rotation.z).toBeCloseTo(-0.45);
+    expect(exposed.mesh.getObjectByName('torchFlame').visible).toBe(true);
+    api.setWeather('rain'); api.updatePlacedTorches();
+    expect(exposed.torchLit).toBe(false);
+    expect(exposed.mesh.getObjectByName('torchFlame').visible).toBe(false);
+    expect(sheltered.torchLit).toBe(true);
+    expect(cave.torchLit).toBe(true);
+    api.setWeather('clear'); api.setTorchLit(exposed, true, true);
+    expect(exposed.mesh.getObjectByName('torchFlame').visible).toBe(true);
+    api.setTorchLit(sheltered, false, true);
+    api.saveWorld(false);
+    const saved = api.getSavedWorlds().at(-1).placedObjects.find((o: any) => o.id === 'torch_sheltered');
+    expect(saved.torchLit).toBe(false);
+    expect(saved.torchNormal).toEqual({x: 1, y: 0, z: 0});
+  });
+
+  it('aims at a wall torch, relights it on right click, and accepts peer flame updates', () => {
+    api.startNewWorld();
+    const wall = api.spawnPlacedObject('stone', new THREE.Vector3(0, 1000, -4));
+    api.hotbarItems[0] = 'torch'; api.hotbarCounts[0] = 2;
+    api.camera.position.set(0, 1000.3, 0);
+    api.camera.rotation.set(0, 0, 0);
+    api.camera.updateMatrixWorld(true);
+    const placement = api.getTorchPlacement();
+    expect(placement.normal).toEqual({x: 0, y: 0, z: 1});
+    const torch = api.spawnPlacedObject('torch', placement.pos, false, 'wall_torch', placement.normal, false);
+    api.camera.lookAt(torch.pos.clone().add(new THREE.Vector3(0, 0.25, 0)));
+    api.camera.updateMatrixWorld(true);
+    expect(api.getTorchAimTarget()).toBe(torch);
+    api.hotbarItems[0] = 'torch'; api.hotbarCounts[0] = 2;
+    api.isLocked = true;
+    window.dispatchEvent(new MouseEvent('mousedown', {button: 2}));
+    expect(torch.torchLit).toBe(true);
+    expect(api.hotbarCounts[0]).toBe(2);
+    api.handleNetworkMessage(JSON.stringify({type: 'torch-state', id: torch.id, lit: false}));
+    expect(torch.torchLit).toBe(false);
+    expect(wall).toBeDefined();
+  });
+
   it('does not restart network timers after cleanup during the lazy PeerJS import', async () => {
     cleanup();
     vi.clearAllTimers();
