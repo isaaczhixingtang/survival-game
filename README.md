@@ -10,7 +10,7 @@ Neon Bruiser is a browser-based first-person 3D arena game built with Next.js, R
 - Character customization with persisted colors in `localStorage`.
 - Punch, kick, bow, food, hotbar, and inventory interactions.
 - Procedural terrain with forests, villages, ocean, mountains, portals, and quantum lands.
-- Capital Stronghold island at (-3480, 3930), exactly 5,000 blocks from Stronghold 1: a wooded, ocean-isolated island with the five-block-tall first castle level. With cheats enabled, use `/tp capital` (or `/tp capitalstronghold`) to visit its entrance. The three ladders reserve future floors; no upper levels are built.
+- Capital Stronghold island at (-3480, 3930), exactly 5,000 blocks from Stronghold 1. With cheats enabled, use `/tp capital` (or `/tp capitalstronghold`) to visit its entrance. Climb the east courtyard ladder to the second-floor garden, then take the ladder farther south along the east wall to the torch-lined third floor. Brick pillars support a roof with an opening aligned over the garden. Strafe at the top to step off the ladder.
 - Day-night cycle with hostile mob spawns.
 - Tactical radar, in-game chat, Web Audio sound effects, and pointer-lock mouse controls.
 
