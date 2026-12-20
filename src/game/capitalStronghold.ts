@@ -13,7 +13,8 @@ export function capitalTerrainHeight(x: number, z: number, original: number): nu
     return CAPITAL.baseY - 11 * smooth(Math.min(1, (d - 45) / (shore - 45)));
 }
 const roofBottom = CAPITAL.baseY + CAPITAL.wallHeight;
-export const CAPITAL_ROOF_Y = roofBottom + .5;
+const roofThickness = .5;
+export const CAPITAL_ROOF_Y = roofBottom + roofThickness;
 export const CAPITAL_UPPER_WALL_Y = CAPITAL_ROOF_Y + CAPITAL.wallHeight;
 type Cell = { x: number; z: number };
 const cellKey = (x: number, z: number) => `${x},${z}`;
@@ -86,6 +87,30 @@ for (const cell of upperInterior) {
     }
 }
 
+// Cap the garden and its walls. The enclosed tower shafts are absent from upperInterior.
+const upperRoofCells = new Set([...upperInterior, ...upperWallCells.values()].map(({ x, z }) => cellKey(x, z)));
+export const CAPITAL_UPPER_ROOF: CapitalBox[] = [];
+const lastRoofSpan = new Map<string, CapitalBox>();
+for (let z = -20; z <= 24; z++) {
+    for (let x = -22; x <= 22; x++) {
+        if (!upperRoofCells.has(cellKey(x, z))) continue;
+        const first = x;
+        while (upperRoofCells.has(cellKey(x + 1, z))) x++;
+        const span = cellKey(first, x);
+        const minZ = CAPITAL.z + z - .5;
+        const previous = lastRoofSpan.get(span);
+        // Merge identical runs in adjacent rows into a single slab.
+        if (previous?.maxZ === minZ) {
+            previous.maxZ += 1;
+        } else {
+            const slab = cellBox({ x: first, z }, CAPITAL_UPPER_WALL_Y, CAPITAL_UPPER_WALL_Y + roofThickness);
+            slab.maxX = CAPITAL.x + x + .5;
+            CAPITAL_UPPER_ROOF.push(slab);
+            lastRoofSpan.set(span, slab);
+        }
+    }
+}
+
 export const CAPITAL_DECK_EXTENSION = [...upperInterior, ...upperWallCells.values()]
     .filter(({ x, z }) => z >= 16 && !CAPITAL_ROOF.some(box =>
         CAPITAL.x + x > box.minX && CAPITAL.x + x < box.maxX &&
@@ -120,7 +145,7 @@ for (const [z, row] of essenceRows) {
         CAPITAL_ELEMENTIUM_ESSENCE.push(box);
     }
 }
-export const CAPITAL_SOLIDS = [...CAPITAL_WALLS, ...CAPITAL_ROOF, ...CAPITAL_DECK_EXTENSION, ...CAPITAL_UPPER_WALLS];
+export const CAPITAL_SOLIDS = [...CAPITAL_WALLS, ...CAPITAL_ROOF, ...CAPITAL_DECK_EXTENSION, ...CAPITAL_UPPER_WALLS, ...CAPITAL_UPPER_ROOF];
 export const CAPITAL_LADDERS = [
     CAPITAL_MAIN_LADDER,
     ...[-1, 1].map(side => ({
