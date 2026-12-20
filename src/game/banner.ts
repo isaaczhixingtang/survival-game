@@ -2,6 +2,8 @@ import * as THREE from 'three';
 
 export const BANNER_SIZE = { width: .9, depth: .2, height: 1.8 };
 
+const bannerWind = new WeakMap<THREE.Group, { cloth: THREE.PlaneGeometry; rest: THREE.BufferAttribute }>();
+
 function drawCapitalBannerPattern(ctx: CanvasRenderingContext2D, x: number, y: number, width: number, height: number) {
     ctx.fillStyle = '#eaf0ed';
     ctx.fillRect(x, y, width, height);
@@ -37,10 +39,10 @@ function createCapitalBannerTexture() {
     return texture;
 }
 
-export function createBannerMesh(onStand: boolean, { capitalPattern = false } = {}) {
+export function createBannerMesh(onStand: boolean, { capitalPattern = false, wind = false } = {}) {
     const banner = new THREE.Group();
     const cloth = new THREE.PlaneGeometry(.76, 1.48, 32, 24);
-    const vertices = cloth.attributes.position;
+    const vertices = cloth.attributes.position as THREE.BufferAttribute;
     for (let i = 0; i < vertices.count; i++) {
         const x = vertices.getX(i);
         const across = x / .38;
@@ -50,6 +52,15 @@ export function createBannerMesh(onStand: boolean, { capitalPattern = false } = 
             .035 + (.018 + down * .045) * fold);
     }
     cloth.computeVertexNormals();
+    if (wind) {
+        const normals = cloth.attributes.normal as THREE.BufferAttribute;
+        bannerWind.set(banner, { cloth, rest: vertices.clone() });
+        vertices.setUsage(THREE.DynamicDrawUsage);
+        normals.setUsage(THREE.DynamicDrawUsage);
+        cloth.computeBoundingSphere();
+        // Keep the moving hem inside the bounds used for rendering and shadows.
+        cloth.boundingSphere!.radius += .24;
+    }
     const fabric = new THREE.Mesh(cloth, new THREE.MeshStandardMaterial({
         color: 0xffffff,
         map: capitalPattern ? createCapitalBannerTexture() : null,
@@ -84,4 +95,28 @@ export function createBannerMesh(onStand: boolean, { capitalPattern = false } = 
     }
     banner.traverse(child => { if (child instanceof THREE.Mesh) child.castShadow = true; });
     return banner;
+}
+
+export function updateBannerWind(banner: THREE.Group, time: number) {
+    const wind = bannerWind.get(banner);
+    if (!wind) return;
+
+    const { cloth, rest } = wind;
+    const { position, uv } = cloth.attributes;
+    const phase = time * 2.5 + banner.position.x * .21 + banner.position.z * .34;
+    const gust = .85 + .15 * Math.sin(time * 1.13);
+    for (let i = 0; i < position.count; i++) {
+        const down = 1 - uv.getY(i);
+        if (down === 0) continue;
+        const across = uv.getX(i);
+        const ripple = Math.sin(phase - down * 5 + across * 2.8);
+        const flutter = Math.sin(phase * 1.7 - down * 8 - across * 4);
+        const sway = down * down * gust;
+        // Billow forward from the resting folds so wall-mounted cloth clears the wall.
+        const billow = .085 * (1 + ripple) + .021 * (1 + flutter);
+        position.setY(i, rest.getY(i) + sway * .042 * (1 + ripple));
+        position.setZ(i, rest.getZ(i) + sway * billow);
+    }
+    position.needsUpdate = true;
+    cloth.computeVertexNormals();
 }

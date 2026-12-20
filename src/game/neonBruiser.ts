@@ -3,7 +3,7 @@ import { updatePushableRagdoll, REMAINS_LIFETIME, captureRemainsPose, applyRemai
 import { animateZombieRagdoll } from './zombieRagdoll';
 import { prepareGuardRagdoll } from './guardRagdoll';
 import { CAPITAL, CAPITAL_WALLS, CAPITAL_LADDERS, CAPITAL_OBJECTS, CAPITAL_TREES, CAPITAL_GUARDS, CAPITAL_ENTRANCE_BANNERS, CAPITAL_METALS, capitalDistance, capitalTerrainHeight } from './capitalStronghold';
-import { BANNER_SIZE, createBannerMesh } from './banner';
+import { BANNER_SIZE, createBannerMesh, updateBannerWind } from './banner';
 import { strongholdRemainsFloor } from './strongholdFloor';
 import { STRONGHOLD_SECOND_FLOOR_CHEST_ID, STRONGHOLD_CHEST_ID, rollStrongholdLoot } from './strongholdChest';
 import * as ThreeLib from 'three';
@@ -1842,6 +1842,7 @@ export function initNeonBruiser(): Cleanup {
             boots: null
         };
         const placedObjects = [];
+        const capitalEntranceBanners = [];
         let respawnPoint = null; // { x, y, z, inCave }
         let capitalObjectsGenerated = false;
         let capitalExtraBedsGenerated = false;
@@ -5345,12 +5346,14 @@ export function initNeonBruiser(): Cleanup {
                 g.rotation.y = ladder.rotation;
                 g.position.set(ladder.x, ladder.bottom, ladder.z); group.add(g);
             }
+            capitalEntranceBanners.length = 0;
             for (const [index, anchor] of CAPITAL_ENTRANCE_BANNERS.entries()) {
-                const banner = createBannerMesh(false, { capitalPattern: true });
+                const banner = createBannerMesh(false, { capitalPattern: true, wind: true });
                 banner.name = `capitalEntranceBanner_${index + 1}`;
                 banner.position.set(anchor.x, anchor.y, anchor.z);
                 banner.scale.setScalar(1.85);
                 group.add(banner);
+                capitalEntranceBanners.push(banner);
             }
             // Light the courtyard and rear room with permanent, client-side wall sconces.
             // The dividing-wall doorway and east ladder remain clear.
@@ -12530,6 +12533,8 @@ export function initNeonBruiser(): Cleanup {
         let frameCounter = 0;
         let animationFrameId = null;
         let isInstanceDestroyed = false;
+        // At this distance the scene fog already obscures the cloth.
+        const bannerWindDistanceSquared = 300 ** 2;
         function animate() {
             if (isInstanceDestroyed) return;
             animationFrameId = requestAnimationFrame(animate);
@@ -12762,9 +12767,18 @@ export function initNeonBruiser(): Cleanup {
                 }
             }
 
-            // Spawn particles from placed fire blocks
+            // Update placed cloth and spawn particles from fire blocks.
+            if (gameActive && !playerInCave) {
+                for (const banner of capitalEntranceBanners) {
+                    if (banner.position.distanceToSquared(camera.position) < bannerWindDistanceSquared) updateBannerWind(banner, time);
+                }
+            }
             placedObjects.forEach(obj => {
-                if (obj.type === 'fire') {
+                if (obj.type === 'banner') {
+                    if (gameActive && obj.mesh.visible && obj.pos.distanceToSquared(camera.position) < bannerWindDistanceSquared) {
+                        updateBannerWind(obj.mesh, time);
+                    }
+                } else if (obj.type === 'fire') {
                     if (Math.random() < 0.15) {
                         spawnFireParticles(obj.pos, 1);
                     }
@@ -19594,7 +19608,7 @@ export function initNeonBruiser(): Cleanup {
                 mesh = createPlacedWoolMesh();
                 mesh.position.copy(pos);
             } else if (type === 'banner') {
-                mesh = createBannerMesh(true);
+                mesh = createBannerMesh(true, { wind: true });
                 mesh.position.copy(pos);
                 mesh.rotation.y = Number.isFinite(initialRotationY) ? initialRotationY : bannerPlacementRotation();
             } else if (type === 'bed') {
