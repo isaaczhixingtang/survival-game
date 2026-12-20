@@ -1,0 +1,13 @@
+
+> neon-bruiser@1.0.0 test
+> vitest run
+
+
+ RUN  v4.1.10 /Users/isaac/Documents/GitHub/survival-game/.worktrees/bro-capital-horse-pen
+
+
+ Test Files  14 passed (14)
+      Tests  238 passed (238)
+   Start at  15:03:59
+   Duration  53.65s (transform 3.56s, setup 0ms, import 4.69s, tests 51.64s, environment 14.11s)
+

@@ -1,0 +1,13 @@
+
+> neon-bruiser@1.0.0 test
+> vitest run tests/game.test.ts tests/capitalStronghold.test.ts tests/benchCraftLayout.test.ts -t Capital horse pen|capital island blueprint|bench craft
+
+
+ RUN  v4.1.10 /Users/isaac/Documents/GitHub/survival-game/.worktrees/bro-capital-horse-pen
+
+
+ Test Files  3 passed (3)
+      Tests  16 passed | 144 skipped (160)
+   Start at  15:03:14
+   Duration  4.24s (transform 921ms, setup 0ms, import 1.07s, tests 2.84s, environment 1.75s)
+

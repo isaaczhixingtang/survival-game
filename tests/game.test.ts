@@ -3,7 +3,7 @@ import { initNeonBruiser } from '@/game/neonBruiser';
 import { captureRemainsPose } from '../src/game/pushableRagdoll';
 import { gameShellHtml } from '@/game/gameShell';
 import * as strongholdLoot from '@/game/strongholdChest';
-import { CAPITAL_METALS } from '@/game/capitalStronghold';
+import { CAPITAL_HORSE_PEN, CAPITAL_PEN_OBJECTS, CAPITAL_METALS } from '@/game/capitalStronghold';
 
 // Mock WebRTC APIs to prevent PeerJS from throwing browser incompatibility errors
 global.RTCPeerConnection = class MockRTCPeerConnection {
@@ -1369,6 +1369,163 @@ describe('Survivalism Game Tests', () => {
   // ----------------------------------------------------
   // Feature Group 4: Inventory & Crafting System
   // ----------------------------------------------------
+  describe('Capital horse pen', () => {
+    const penObjects = (api: any) => api.placedObjects.filter((o: any) => o.id.startsWith('capital_pen_'));
+    const horses = (api: any) => api.animals.filter((animal: any) => animal.id.startsWith('capital_pen_horse_'));
+    const aimAt = (x: number, y: number, z: number) => {
+      api.camera.position.set(x, y + 1.6, z + 1.9);
+      api.camera.lookAt(x, y + .7, z);
+      api.isLocked = true;
+    };
+    const rightClick = () => window.dispatchEvent(new MouseEvent('mousedown', { button: 2, cancelable: true }));
+
+    it('migrates existing worlds once and preserves a removed fence and open gate after reload', () => {
+      api.startNewWorld();
+      const save = api.getSavedWorlds()[0];
+      delete save.capitalPenGenerated;
+      save.placedObjects = save.placedObjects.filter((o: any) => !o.id.startsWith('capital_pen_'));
+      const occupied = CAPITAL_PEN_OBJECTS.find(o => o.id === 'capital_pen_fence_-2_-2')!;
+      save.placedObjects.push({ ...occupied, id: 'previous-build', type: 'stone', inCave: false });
+      api.saveWorldsList([save]);
+      api.loadWorld(save.id);
+      expect(api.getSavedWorlds()[0].capitalPenGenerated).toBe(true);
+      expect(penObjects(api)).toHaveLength(17);
+      expect(api.placedObjects.some((o: any) => o.id === 'previous-build')).toBe(true);
+      expect(horses(api)).toHaveLength(3);
+      const gate = api.placedObjects.find((o: any) => o.id === 'capital_pen_gate');
+      aimAt(gate.pos.x, gate.pos.y, gate.pos.z);
+      rightClick();
+      expect(gate.isOpen).toBe(true);
+      const removed = api.placedObjects.find((o: any) => o.id === 'capital_pen_fence_1_2');
+      api.minePlacedObject(removed);
+      api.loadWorld(save.id);
+      expect(penObjects(api)).toHaveLength(16);
+      expect(new Set(horses(api).map((horse: any) => horse.id)).size).toBe(3);
+      const loaded = api.placedObjects.find((o: any) => o.id === gate.id);
+      expect(loaded.isOpen).toBe(true);
+      expect(Math.abs(loaded.mesh.userData.leaves[0].rotation.y)).toBeCloseTo(Math.PI / 2);
+      expect(api.ensureCapitalObjects()).toBe(false);
+    });
+
+    it('crafts both patterns at the bench and places connected fence pieces with an oriented gate', () => {
+      api.startNewWorld();
+      api.inventoryItems[0] = 'planks'; api.inventoryCounts[0] = 6;
+      api.inventoryItems[1] = 'sticks'; api.inventoryCounts[1] = 6;
+      const bench = api.placedObjects.find((o: any) => o.id === 'capital_bench');
+      for (const [type, pattern, yieldCount] of [
+        ['fence', ['plank', 'stick', 'plank'], 3],
+        ['fence_gate', ['stick', 'plank', 'stick'], 1]
+      ] as const) {
+        api.craftItem(type);
+        expect(api.countItem(type)).toBe(0);
+        api.craftingBenchContext = bench; api.toggleInventoryOverlay();
+        api.craftItem(type);
+        expect(api.benchCraft.pieces.map((piece: any) => piece.material)).toEqual([...pattern, ...pattern]);
+        for (let tick = 0; tick < 95; tick++) api.updateBenchCraft(.1);
+        expect(api.countItem(type)).toBe(yieldCount);
+      }
+      expect(api.countItem('planks')).toBe(0);
+      expect(api.countItem('sticks')).toBe(0);
+
+      const place = (type: string, x: number, z: number) => {
+        api.onKeyDown({ code: 'Digit' + (api.hotbarItems.indexOf(type) + 1), preventDefault() {} });
+        api.camera.position.set(x + 2, 4.6, z);
+        api.camera.lookAt(x, 3, z);
+        expect(api.tryPlaceBlock()).toBe(true);
+        return api.placedObjects.at(-1);
+      };
+      const { x, z } = CAPITAL_HORSE_PEN;
+      const fence = place('fence', x - 5, z);
+      const another = place('fence', x - 5, z + 2);
+      const gate = place('fence_gate', x - 5, z + 1);
+      expect(gate.initialRotationY).toBeCloseTo(Math.PI / 2);
+      expect(gate.pos.toArray()).toEqual([x - 5, 3, z + 1]);
+      expect(fence.mesh.userData.arms[2].visible).toBe(true);
+      expect(another.mesh.userData.arms[3].visible).toBe(true);
+      api.minePlacedObject(gate);
+      expect(fence.mesh.userData.arms[2].visible).toBe(false);
+    });
+
+    it('blocks walking at a closed gate and a connected rail, and permits walking through the open gate', () => {
+      api.startNewWorld();
+      const gate = api.placedObjects.find((o: any) => o.id === 'capital_pen_gate');
+      const { x, y, z } = gate.pos;
+      const walk = (atX: number) => {
+        api.camera.position.set(atX, y + 1.6, z + 1.2);
+        api.camera.rotation.set(0, 0, 0);
+        api.velocity.set(0, 0, 0);
+        api.isGrounded = true;
+        api.isLocked = true;
+        api.onKeyDown({ code: 'KeyW', preventDefault() {} });
+        for (let i = 0; i < 36; i++) api.updatePlayerPhysics(.016);
+        api.onKeyUp({ code: 'KeyW' });
+        return api.camera.position.z;
+      };
+      expect(walk(x)).toBeGreaterThan(z + .38);
+      expect(walk(x + 1.5)).toBeGreaterThan(z + .38);
+      aimAt(x, y, z);
+      rightClick();
+      expect(gate.isOpen).toBe(true);
+      expect(walk(x)).toBeLessThan(z - .25);
+      aimAt(x, y, z);
+      rightClick();
+      expect(gate.isOpen).toBe(false);
+    });
+
+    it('runs a feeding cycle with travel, a lowered neck and changing jaw pose for all three horses', () => {
+      api.startNewWorld();
+      const residents = horses(api);
+      expect(residents).toHaveLength(3);
+      const observed = residents.map(() => ({ approachZ: [] as number[], jaw: new Set<number>(), finished: false }));
+      for (let frame = 0; frame < 235; frame++) {
+        api.updateAnimals(.1);
+        residents.forEach((horse: any, i: number) => {
+          const record = observed[i];
+          const { x, z } = horse.mesh.position;
+          expect(Math.abs(x - CAPITAL_HORSE_PEN.x)).toBeLessThan(1.3);
+          expect(Math.abs(z - CAPITAL_HORSE_PEN.z)).toBeLessThan(1);
+          if (horse.pen.phase === 'approach') record.approachZ.push(z);
+          if (horse.pen.phase === 'eat' && horse.mesh.userData.neckPivot.rotation.x > .6) {
+            record.jaw.add(horse.mesh.userData.jaw.rotation.x);
+            const hay = penObjects(api).find((o: any) => o.id === 'capital_pen_hay_0');
+            const towardHay = Math.atan2(hay.pos.x - x, hay.pos.z - z);
+            expect(Math.cos(horse.mesh.rotation.y - towardHay)).toBeGreaterThan(.9);
+          }
+          if (record.jaw.size && horse.pen.phase === 'roam') record.finished = true;
+        });
+      }
+      for (const record of observed) {
+        expect(Math.max(...record.approachZ) - Math.min(...record.approachZ)).toBeGreaterThan(.1);
+        expect(record.jaw.size).toBeGreaterThan(8);
+        expect(record.finished).toBe(true);
+      }
+    });
+
+    it('uses authoritative gate updates and preserves the state in repeated guest snapshots', () => {
+      api.startNewWorld();
+      const messages: any[] = [];
+      api.isConnected = true;
+      api.connection = { open: true, send: (s: string) => messages.push(JSON.parse(s)) };
+      api.handleNetworkMessage(JSON.stringify({ type: 'fence-gate-toggle', id: 'capital_pen_gate' }));
+      expect(messages).toContainEqual({ type: 'fence-gate-state', id: 'capital_pen_gate', open: true });
+      expect(api.getSavedWorlds()[0].placedObjects.find((o: any) => o.id === 'capital_pen_gate').isOpen).toBe(true);
+      api.sendMapToPeer(0, 0, []);
+      const snapshot = messages.find(m => m.type === 'init-map');
+      api.isHost = false;
+      api.handleNetworkMessage(JSON.stringify(snapshot));
+      api.handleNetworkMessage(JSON.stringify(snapshot));
+      expect(new Set(penObjects(api).map((o: any) => o.id)).size).toBe(18);
+      expect(horses(api)).toHaveLength(3);
+      const gate = api.placedObjects.find((o: any) => o.id === 'capital_pen_gate');
+      aimAt(gate.pos.x, gate.pos.y, gate.pos.z);
+      rightClick();
+      expect(messages.at(-1)).toEqual({ type: 'fence-gate-toggle', id: 'capital_pen_gate' });
+      expect(gate.isOpen).toBe(true);
+      api.handleNetworkMessage(JSON.stringify({ type: 'fence-gate-state', id: gate.id, open: false }));
+      expect(gate.isOpen).toBe(false);
+    });
+  });
+
   describe('Cloth banner crafting', () => {
     it('ripples both entrance banners and a reloaded white banner while keeping their top rows and supports fixed', () => {
       api.startNewWorld();
@@ -2228,7 +2385,7 @@ describe('Survivalism Game Tests', () => {
 
     it('generates furnishings once, keeps the chosen respawn, and migrates old saves', () => {
       api.startNewWorld();
-      expect(api.placedObjects.filter((o: any) => o.id.startsWith('capital_'))).toHaveLength(58);
+      expect(api.placedObjects.filter((o: any) => o.id.startsWith('capital_') && !o.id.startsWith('capital_pen_'))).toHaveLength(58);
       expect(api.respawnPoint).toBeNull();
       expect(api.ensureCapitalObjects()).toBe(false);
       api.saveWorld(false);
@@ -2241,7 +2398,7 @@ describe('Survivalism Game Tests', () => {
       api.saveWorldsList([save]);
       api.loadWorld(save.id);
       expect(api.capitalObjectsGenerated).toBe(true);
-      expect(api.placedObjects.filter((o: any) => o.id.startsWith('capital_'))).toHaveLength(58);
+      expect(api.placedObjects.filter((o: any) => o.id.startsWith('capital_') && !o.id.startsWith('capital_pen_'))).toHaveLength(58);
       expect(api.getSavedWorlds()[0].capitalObjectsGenerated).toBe(true);
     });
     it('migrates extra beds once without replacing player changes or occupied spaces', () => {
@@ -2332,7 +2489,7 @@ describe('Survivalism Game Tests', () => {
       api.handleNetworkMessage(JSON.stringify(snapshot)); api.handleNetworkMessage(JSON.stringify(snapshot));
       expect(api.ensureCapitalObjects()).toBe(false);
       const objects = api.placedObjects.filter((o: any) => o.id.startsWith('capital_'));
-      expect(objects).toHaveLength(58); expect(new Set(objects.map((o: any) => o.id)).size).toBe(58);
+      expect(objects).toHaveLength(76); expect(new Set(objects.map((o: any) => o.id)).size).toBe(76);
       expect(api.respawnPoint).toBeNull();
     });
     it('renders distant terrain at the same world coordinates used by physics and preserves felled trees', () => {

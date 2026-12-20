@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CAPITAL, CAPITAL_WALLS, CAPITAL_TREES, CAPITAL_OBJECTS, CAPITAL_LADDERS, CAPITAL_ENTRANCE_BANNERS, CAPITAL_METALS, capitalTerrainHeight } from '../src/game/capitalStronghold';
+import { CAPITAL, CAPITAL_WALLS, CAPITAL_TREES, CAPITAL_OBJECTS, CAPITAL_LADDERS, CAPITAL_ENTRANCE_BANNERS, CAPITAL_METALS, CAPITAL_HORSE_PEN, CAPITAL_PEN_OBJECTS, capitalTerrainHeight } from '../src/game/capitalStronghold';
 
 describe('capital island blueprint', () => {
     it('is exactly 5000 blocks from Stronghold 1 and leaves all existing islands untouched', () => {
@@ -49,6 +49,23 @@ describe('capital island blueprint', () => {
         expect(new Set(CAPITAL_OBJECTS.map(o => o.id)).size).toBe(58);
         expect(CAPITAL_TREES).toHaveLength(64);
         expect(CAPITAL_TREES.every(t => Math.hypot(t.x - CAPITAL.x, t.z - CAPITAL.z) >= 48.99)).toBe(true);
+    });
+    it('puts a five-by-five pen west of the south entrance on the flat site', () => {
+        const perimeter = CAPITAL_PEN_OBJECTS.filter(o => o.type !== 'hay_bale');
+        expect(perimeter.filter(o => o.type === 'fence')).toHaveLength(15);
+        const gate = perimeter.find(o => o.type === 'fence_gate')!;
+        expect(perimeter).toHaveLength(16);
+        expect(gate).toMatchObject({ x: CAPITAL_HORSE_PEN.x, z: CAPITAL_HORSE_PEN.z + 2, rotation: 0 });
+        for (const piece of perimeter) {
+            expect(Math.max(Math.abs(piece.x - CAPITAL_HORSE_PEN.x), Math.abs(piece.z - CAPITAL_HORSE_PEN.z))).toBe(2);
+            expect(piece.x).toBeLessThan(CAPITAL.x - 22);
+            expect(capitalTerrainHeight(piece.x, piece.z, 20)).toBe(piece.y);
+        }
+        const hay = CAPITAL_PEN_OBJECTS.filter(o => o.type === 'hay_bale');
+        expect(hay).toHaveLength(2);
+        expect(hay[0].x).toBe(hay[1].x);
+        expect(hay[0].z).toBe(hay[1].z);
+        expect(hay[1].y - hay[0].y).toBeCloseTo(.76);
     });
     it('flanks the exterior doorway and groups all ten metal blocks on the right in the courtyard', () => {
         expect(CAPITAL_ENTRANCE_BANNERS.map(banner => banner.x - CAPITAL.x)).toEqual([-4, 4]);

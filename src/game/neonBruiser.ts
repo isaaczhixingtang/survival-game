@@ -2,7 +2,9 @@
 import { updatePushableRagdoll, REMAINS_LIFETIME, captureRemainsPose, applyRemainsPose } from './pushableRagdoll';
 import { animateZombieRagdoll } from './zombieRagdoll';
 import { prepareGuardRagdoll } from './guardRagdoll';
-import { CAPITAL, CAPITAL_WALLS, CAPITAL_LADDERS, CAPITAL_OBJECTS, CAPITAL_TREES, CAPITAL_GUARDS, CAPITAL_ENTRANCE_BANNERS, CAPITAL_METALS, capitalDistance, capitalTerrainHeight } from './capitalStronghold';
+import { CAPITAL, CAPITAL_WALLS, CAPITAL_LADDERS, CAPITAL_OBJECTS, CAPITAL_TREES, CAPITAL_GUARDS, CAPITAL_ENTRANCE_BANNERS, CAPITAL_METALS, CAPITAL_HORSE_PEN, CAPITAL_PEN_OBJECTS, capitalDistance, capitalTerrainHeight } from './capitalStronghold';
+import { FENCE_HEIGHT, FENCE_POST, FENCE_RAIL_DEPTH, GATE_DEPTH, HAY_WIDTH, FENCE_DIRECTIONS,
+    isFencePiece, createFenceMesh, createFenceGateMesh, poseFenceGate, createHayBaleMesh } from './horsePen';
 import { BANNER_SIZE, createBannerMesh, updateBannerWind } from './banner';
 import { strongholdRemainsFloor } from './strongholdFloor';
 import { STRONGHOLD_SECOND_FLOOR_CHEST_ID, STRONGHOLD_CHEST_ID, rollStrongholdLoot } from './strongholdChest';
@@ -1039,6 +1041,7 @@ export function initNeonBruiser(): Cleanup {
             capitalExtraBedsGenerated = false;
             capitalGapBedsGenerated = false;
             capitalMiddleBedsGenerated = false;
+            capitalPenGenerated = false;
             ensureCapitalObjects();
             ensureStrongholdChest();
             
@@ -1848,6 +1851,7 @@ export function initNeonBruiser(): Cleanup {
         let capitalExtraBedsGenerated = false;
         let capitalGapBedsGenerated = false;
         let capitalMiddleBedsGenerated = false;
+        let capitalPenGenerated = false;
         let strongholdBaseY = 0;
         let strongholdChestGenerated = false;
         let strongholdSecondFloorChestGenerated = false;
@@ -2181,6 +2185,17 @@ export function initNeonBruiser(): Cleanup {
                 widthX = isParallelToZ ? 0.25 : 1.2;
                 widthZ = isParallelToZ ? 1.2 : 0.25;
                 height = 2.2;
+            } else if (type === 'fence') {
+                widthX = widthZ = FENCE_POST;
+                height = FENCE_HEIGHT;
+            } else if (type === 'fence_gate') {
+                const sideways = Math.abs(Math.sin(rot)) > .707;
+                widthX = sideways ? GATE_DEPTH : 1;
+                widthZ = sideways ? 1 : GATE_DEPTH;
+                height = FENCE_HEIGHT;
+            } else if (type === 'hay_bale') {
+                widthX = widthZ = HAY_WIDTH;
+                height = .76;
             } else if (type === 'stone_slab' || type === 'bed') {
                 height = 0.45;
             } else if (type === 'banner') {
@@ -5231,7 +5246,20 @@ export function initNeonBruiser(): Cleanup {
         function ensureCapitalObjects() {
             if (!isHost) return false;
             const metalsChanged = ensureCapitalMetals();
-            if (capitalObjectsGenerated && capitalExtraBedsGenerated && capitalGapBedsGenerated && capitalMiddleBedsGenerated) return metalsChanged;
+            const penChanged = !capitalPenGenerated;
+            if (penChanged) {
+                for (const item of CAPITAL_PEN_OBJECTS) {
+                    if (item.id === 'capital_pen_hay_1' && !placedObjects.some(obj => obj.id === 'capital_pen_hay_0')) continue;
+                    // Existing construction takes priority over a generated piece.
+                    if (placedObjects.some(obj => obj.id === item.id || (!obj.inCave &&
+                        !obj.id.startsWith('capital_pen_') && Math.abs(obj.pos.x - item.x) < .8 &&
+                        Math.abs(obj.pos.z - item.z) < .8 && Math.abs(obj.pos.y - item.y) < 1))) continue;
+                    spawnPlacedObject(item.type, new THREE.Vector3(item.x, item.y, item.z),
+                        false, item.id, null, true, item.rotation, false);
+                }
+                capitalPenGenerated = true;
+            }
+            if (capitalObjectsGenerated && capitalExtraBedsGenerated && capitalGapBedsGenerated && capitalMiddleBedsGenerated) return metalsChanged || penChanged;
             const previousRespawn = respawnPoint;
             for (const item of CAPITAL_OBJECTS) {
                 if (item.type === 'iron_block' || item.type === 'gold_block') continue;
@@ -5616,14 +5644,10 @@ export function initNeonBruiser(): Cleanup {
 
         function resolveCreatureCollision(pos, radius = 0.4) {
             // 1. Collision against placed blocks (AABB check)
-            placedObjects.forEach(obj => {
-                if (obj.type === 'ladder' || obj.type === 'fire') return;
-                if (obj.type === 'door' && obj.isOpen) return;
-
+            visitPlacedSolids(obj => {
                 const ox = obj.pos.x;
                 const oz = obj.pos.z;
-                const rot = obj.mesh ? obj.mesh.rotation.y : (obj.initialRotationY || 0);
-                const dims = getBlockDimensions(obj.type, rot);
+                const dims = getPlacedSolidDimensions(obj);
                 const widthX = dims.widthX;
                 const widthZ = dims.widthZ;
 
@@ -8181,6 +8205,14 @@ export function initNeonBruiser(): Cleanup {
             if (benchCraft) return;
             if (isEating || recoveryTime !== null || mountainTumble) return;
             if (gameActive && myHealth > 0 && (isLocked || touchMode) && !mapOpen && !chatOpen && !inventoryOpen && !furnaceUIOpen && !chestUIOpen) {
+                if (e.button === 2 || e.touchAction) {
+                    const gate = getFenceGateAimTarget();
+                    if (gate) {
+                        e.preventDefault();
+                        toggleFenceGate(gate);
+                        return;
+                    }
+                }
                 const aimedBench = getCraftingBenchAimTarget();
                 if (aimedBench) {
                     e.preventDefault();
@@ -10536,6 +10568,7 @@ export function initNeonBruiser(): Cleanup {
                 capitalExtraBedsGenerated,
                 capitalGapBedsGenerated,
                 capitalMiddleBedsGenerated,
+                capitalPenGenerated,
                 strongholdChestGenerated,
                 strongholdSecondFloorChestGenerated,
                 savedCycleMs: savedCycleMs,
@@ -10719,13 +10752,14 @@ export function initNeonBruiser(): Cleanup {
              if (save.placedObjects) {
                  save.placedObjects.forEach(obj => {
                      const pos = new THREE.Vector3(obj.x, obj.y, obj.z);
-                     const spawned = spawnPlacedObject(obj.type, pos, false, obj.id, obj.torchNormal, obj.torchLit);
+                     const spawned = spawnPlacedObject(obj.type, pos, false, obj.id, obj.torchNormal, obj.torchLit, obj.initialRotationY, isDimensionCave(obj.inCave));
                      if (spawned) {
                          spawned.isOpen = !!obj.isOpen;
                          spawned.initialRotationY = typeof obj.initialRotationY === 'number' ? obj.initialRotationY : (spawned.mesh ? spawned.mesh.rotation.y : 0);
                          spawned.inCave = obj.inCave !== undefined ? isDimensionCave(obj.inCave) : false;
                          if (spawned.mesh) {
-                             spawned.mesh.rotation.y = spawned.initialRotationY + (spawned.isOpen ? Math.PI / 2 : 0);
+                             spawned.mesh.rotation.y = spawned.initialRotationY + (spawned.isOpen && spawned.type !== 'fence_gate' ? Math.PI / 2 : 0);
+                             if (spawned.type === 'fence_gate') poseFenceGate(spawned.mesh, spawned.isOpen);
                              spawned.mesh.visible = (isDimensionCave(spawned.inCave) === isDimensionCave(playerInCave));
                          }
                          if (obj.furnaceState) {
@@ -10749,6 +10783,7 @@ export function initNeonBruiser(): Cleanup {
              capitalExtraBedsGenerated = !!save.capitalExtraBedsGenerated;
              capitalGapBedsGenerated = !!save.capitalGapBedsGenerated;
              capitalMiddleBedsGenerated = !!save.capitalMiddleBedsGenerated;
+             capitalPenGenerated = !!save.capitalPenGenerated;
              const migratedCapital = ensureCapitalObjects();
              strongholdChestGenerated = !!save.strongholdChestGenerated;
              strongholdSecondFloorChestGenerated = !!save.strongholdSecondFloorChestGenerated;
@@ -11099,6 +11134,7 @@ export function initNeonBruiser(): Cleanup {
                 if (type === 'door') return 2.2;
                 if (type === 'stone_slab' || type === 'bed') return 0.45;
                 if (type === 'banner') return BANNER_SIZE.height;
+                if (isFencePiece(type) || type === 'hay_bale') return getBlockDimensions(type).height;
                 return 0.9;
             };
 
@@ -11139,6 +11175,7 @@ export function initNeonBruiser(): Cleanup {
                 if (obj.falling) {
                     const gravityVal = (physicsMode === 'moon') ? (9.8 * 0.55) : (9.8 * 2.2);
                     obj.vy -= gravityVal * delta;
+                    const oldFence = isFencePiece(obj.type) ? { type: obj.type, pos: obj.pos.clone(), inCave: obj.inCave } : null;
                     obj.pos.y += obj.vy * delta;
 
                     const terrainY = getTerrainHeight(obj.pos.x, obj.pos.z, obj.inCave);
@@ -11174,6 +11211,10 @@ export function initNeonBruiser(): Cleanup {
                             offset = 0.225;
                         }
                         obj.mesh.position.y = obj.pos.y + offset;
+                    }
+                    if (oldFence) {
+                        refreshFenceConnections(oldFence);
+                        refreshFenceConnections(obj);
                     }
                 }
             });
@@ -11399,6 +11440,7 @@ export function initNeonBruiser(): Cleanup {
             capitalExtraBedsGenerated = false;
             capitalGapBedsGenerated = false;
             capitalMiddleBedsGenerated = false;
+            capitalPenGenerated = false;
             resetAdmin();
             timeOffset = 30000 - (Date.now() % (CYCLE_DURATION * 1000));
             respawnPoint = null;
@@ -11619,6 +11661,7 @@ export function initNeonBruiser(): Cleanup {
                     capitalExtraBedsGenerated = !!msg.capitalExtraBedsGenerated;
                     capitalGapBedsGenerated = !!msg.capitalGapBedsGenerated;
                     capitalMiddleBedsGenerated = !!msg.capitalMiddleBedsGenerated;
+                    capitalPenGenerated = !!msg.capitalPenGenerated;
                     strongholdChestGenerated = !!msg.strongholdChestGenerated;
                     strongholdSecondFloorChestGenerated = !!msg.strongholdSecondFloorChestGenerated;
                     // Clear guest's state
@@ -11650,13 +11693,14 @@ export function initNeonBruiser(): Cleanup {
                     if (msg.placedObjects) {
                         msg.placedObjects.forEach(obj => {
                             const pos = new THREE.Vector3(obj.x, obj.y, obj.z);
-                            const spawned = spawnPlacedObject(obj.type, pos, false, obj.id, obj.torchNormal, obj.torchLit);
+                            const spawned = spawnPlacedObject(obj.type, pos, false, obj.id, obj.torchNormal, obj.torchLit, obj.initialRotationY, isDimensionCave(obj.inCave));
                             if (spawned) {
                                 spawned.isOpen = !!obj.isOpen;
                                 spawned.initialRotationY = typeof obj.initialRotationY === 'number' ? obj.initialRotationY : (spawned.mesh ? spawned.mesh.rotation.y : 0);
                                 spawned.inCave = obj.inCave !== undefined ? isDimensionCave(obj.inCave) : false;
                                 if (spawned.mesh) {
-                                    spawned.mesh.rotation.y = spawned.initialRotationY + (spawned.isOpen ? Math.PI / 2 : 0);
+                                    spawned.mesh.rotation.y = spawned.initialRotationY + (spawned.isOpen && spawned.type !== 'fence_gate' ? Math.PI / 2 : 0);
+                                    if (spawned.type === 'fence_gate') poseFenceGate(spawned.mesh, spawned.isOpen);
                                     spawned.mesh.visible = (isDimensionCave(spawned.inCave) === isDimensionCave(playerInCave));
                                 }
                                 if (obj.furnaceState) {
@@ -11676,6 +11720,8 @@ export function initNeonBruiser(): Cleanup {
                         });
                     }
                     
+                    if (capitalPenGenerated) spawnCapitalPenHorses();
+
                     // Sync terrain alterations
                     if (msg.minedStoneCoords) {
                         msg.minedStoneCoords.forEach(coord => {
@@ -11825,13 +11871,29 @@ export function initNeonBruiser(): Cleanup {
                     takeDamage(msg.damage, msg.knockbackX, msg.knockbackZ, "Killed by Opponent!");
                     break;
                 case 'place-block': {
-                    const spawned = spawnPlacedObject(msg.blockType, new THREE.Vector3(msg.x, msg.y, msg.z), false, msg.id, msg.torchNormal, msg.torchLit, msg.initialRotationY);
+                    if (msg.id && placedObjects.some(obj => obj.id === msg.id)) break;
+                    const inCave = isDimensionCave(msg.inCave ?? opponentInCave);
+                    const spawned = spawnPlacedObject(msg.blockType, new THREE.Vector3(msg.x, msg.y, msg.z),
+                        false, msg.id, msg.torchNormal, msg.torchLit, msg.initialRotationY, inCave);
                     if (spawned) {
                         spawned.inCave = msg.inCave !== undefined ? isDimensionCave(msg.inCave) : isDimensionCave(opponentInCave);
                         spawned.mesh.visible = (isDimensionCave(spawned.inCave) === isDimensionCave(playerInCave));
+                        if (isHost && isFencePiece(spawned.type)) saveWorld(false);
                     }
                     break;
                 }
+                case 'fence-gate-toggle':
+                    if (isHost) {
+                        const gate = placedObjects.find(obj => obj.id === msg.id && obj.type === 'fence_gate');
+                        if (gate) toggleFenceGate(gate);
+                    }
+                    break;
+                case 'fence-gate-state':
+                    if (!isHost) {
+                        const gate = placedObjects.find(obj => obj.id === msg.id && obj.type === 'fence_gate');
+                        if (gate) setFenceGateOpen(gate, msg.open === true);
+                    }
+                    break;
                 case 'torch-state': {
                     const torch = placedObjects.find(o => o.id === msg.id && o.type === 'torch');
                     if (torch) { setTorchLit(torch, !!msg.lit, false); if (isHost) saveWorld(false); }
@@ -12382,6 +12444,7 @@ export function initNeonBruiser(): Cleanup {
                 capitalExtraBedsGenerated,
                 capitalGapBedsGenerated,
                 capitalMiddleBedsGenerated,
+                capitalPenGenerated,
                 strongholdChestGenerated,
                 strongholdSecondFloorChestGenerated,
                 trashCans: trashCanCoords,
@@ -13817,14 +13880,14 @@ export function initNeonBruiser(): Cleanup {
 
         function tumbleSurfaceHeight(x, z) {
             let height = getTerrainHeight(x, z, false);
-            for (const obj of placedObjects) {
-                if (obj.inCave || obj.type === 'ladder' || obj.type === 'fire' || (obj.type === 'door' && obj.isOpen)) continue;
-                const dims = getBlockDimensions(obj.type, obj.mesh ? obj.mesh.rotation.y : (obj.initialRotationY || 0));
+            visitPlacedSolids(obj => {
+                if ((obj.source ?? obj).inCave) return;
+                const dims = getPlacedSolidDimensions(obj);
                 if (Math.abs(x - obj.pos.x) < dims.widthX / 2 + TUMBLE_RADIUS &&
                     Math.abs(z - obj.pos.z) < dims.widthZ / 2 + TUMBLE_RADIUS) {
                     height = Math.max(height, obj.pos.y + dims.height);
                 }
-            }
+            }, false);
             return height;
         }
 
@@ -14197,17 +14260,13 @@ export function initNeonBruiser(): Cleanup {
             let shouldStepUp = false;
 
             // Check collision with placed blocks
-            placedObjects.forEach(obj => {
-                if (obj.type === 'ladder' || obj.type === 'fire') return; // Ladders and fire do not block player movement horizontally
-                if (obj.type === 'door' && obj.isOpen) return; // Open doors do not block player
-
+            visitPlacedSolids(obj => {
                 const px = camera.position.x;
                 const pz = camera.position.z;
                 const ox = obj.pos.x;
                 const oz = obj.pos.z;
                 
-                const rot = obj.mesh ? obj.mesh.rotation.y : (obj.initialRotationY || 0);
-                const dims = getBlockDimensions(obj.type, rot);
+                const dims = getPlacedSolidDimensions(obj);
                 const widthX = dims.widthX;
                 const widthZ = dims.widthZ;
                 const playerRadius = 0.4;
@@ -14224,34 +14283,17 @@ export function initNeonBruiser(): Cleanup {
                 
                 if (dx < limitX && dz < limitZ && py < oy + height && py + 1.8 > oy) {
                     const stepHeight = (oy + height) - py;
-                    if (stepHeight > 0 && stepHeight <= 1.05) {
+                    if (!isFencePiece(obj.type) && stepHeight > 0 && stepHeight <= 1.05) {
                         // Check if player's body would collide with anything at the stepped-up position
-                        let wouldCollide = false;
                         const testPy = oy + height;
-                        for (let k = 0; k < placedObjects.length; k++) {
-                            const o2 = placedObjects[k];
-                            if (o2 === obj) continue;
-                            if (o2.type === 'ladder' || o2.type === 'fire') continue;
-                            if (o2.type === 'door' && o2.isOpen) continue;
-                            
-                            const o2Rot = o2.mesh ? o2.mesh.rotation.y : (o2.initialRotationY || 0);
-                            const o2Dims = getBlockDimensions(o2.type, o2Rot);
-                            const o2WidthX = o2Dims.widthX;
-                            const o2WidthZ = o2Dims.widthZ;
-                            const o2LimitX = o2WidthX / 2 + playerRadius;
-                            const o2LimitZ = o2WidthZ / 2 + playerRadius;
-                            const o2Height = o2Dims.height;
-                            
-                            const o2dx = Math.abs(px - o2.pos.x);
-                            const o2dz = Math.abs(pz - o2.pos.z);
-                            const o2py = o2.pos.y;
-                            
-                            if (o2dx < o2LimitX && o2dz < o2LimitZ && testPy < o2py + o2Height && testPy + 1.8 > o2py) {
-                                wouldCollide = true;
-                                break;
-                            }
-                        }
-                        
+                        const wouldCollide = visitPlacedSolids(other => {
+                            if ((other.source ?? other) === (obj.source ?? obj)) return false;
+                            const dims = getPlacedSolidDimensions(other);
+                            return Math.abs(px - other.pos.x) < dims.widthX / 2 + playerRadius &&
+                                Math.abs(pz - other.pos.z) < dims.widthZ / 2 + playerRadius &&
+                                testPy < other.pos.y + dims.height && testPy + 1.8 > other.pos.y;
+                        });
+
                         if (!wouldCollide) {
                             shouldStepUp = true;
                             if (oy + height > stepUpY) {
@@ -14357,17 +14399,13 @@ export function initNeonBruiser(): Cleanup {
             camera.position.y += velocity.y * delta;
 
             // Resolve vertical AABB collision with placed blocks (grounding & head bump)
-            placedObjects.forEach(obj => {
-                if (obj.type === 'ladder' || obj.type === 'fire') return;
-                if (obj.type === 'door' && obj.isOpen) return;
-
+            visitPlacedSolids(obj => {
                 const px = camera.position.x;
                 const pz = camera.position.z;
                 const ox = obj.pos.x;
                 const oz = obj.pos.z;
 
-                const rot = obj.mesh ? obj.mesh.rotation.y : (obj.initialRotationY || 0);
-                const dims = getBlockDimensions(obj.type, rot);
+                const dims = getPlacedSolidDimensions(obj);
                 const widthX = dims.widthX;
                 const widthZ = dims.widthZ;
                 const playerRadius = 0.4;
@@ -16409,7 +16447,7 @@ export function initNeonBruiser(): Cleanup {
             turtle_shell: '🐢',
             boat: '🛶',
             stone_stairs: '🪜',
-            wooden_stairs: '🪜',
+            wooden_stairs: '🪜', fence: '🪵', fence_gate: '🪵', hay_bale: '🌾',
             stone_slab: '➖',
             door: '🚪',
             ladder: '🪜',
@@ -16483,7 +16521,7 @@ export function initNeonBruiser(): Cleanup {
             turtle_shell: 'Turtle Shell',
             boat: 'Boat',
             stone_stairs: 'Stone Stairs',
-            wooden_stairs: 'Wooden Stairs',
+            wooden_stairs: 'Wooden Stairs', fence: 'Wooden Fence', fence_gate: 'Wooden Fence Gate', hay_bale: 'Hay Bale',
             stone_slab: 'Stone Slab',
             door: 'Door',
             ladder: 'Ladder',
@@ -16519,7 +16557,39 @@ export function initNeonBruiser(): Cleanup {
             ctx.clearRect(0, 0, 64, 64);
             ctx.imageSmoothingEnabled = true;
 
-            if (type === 'banner') {
+            if (isFencePiece(type)) {
+                ctx.fillStyle = '#82502f';
+                ctx.fillRect(7, 21, 50, 7);
+                ctx.fillRect(7, 38, 50, 7);
+                ctx.fillStyle = '#bc8751';
+                ctx.fillRect(7, 20, 50, 3);
+                ctx.fillRect(7, 37, 50, 3);
+                for (const x of type === 'fence' ? [10, 45] : [11, 30, 46]) {
+                    ctx.fillStyle = '#9e683d';
+                    ctx.fillRect(x, 13, 8, 39);
+                    ctx.fillStyle = '#d6a56a';
+                    ctx.fillRect(x, 13, 8, 3);
+                }
+                if (type === 'fence_gate') {
+                    ctx.fillStyle = '#403b33';
+                    ctx.fillRect(28, 21, 12, 4);
+                }
+            } else if (type === 'hay_bale') {
+                ctx.fillStyle = '#d29a37';
+                ctx.fillRect(15, 13, 28, 37);
+                ctx.fillStyle = '#efba52';
+                ctx.beginPath();
+                ctx.ellipse(40, 31.5, 17, 19, 0, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.strokeStyle = '#a56b23';
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                for (let i = 0; i <= 48; i++) {
+                    const angle = i * .32;
+                    ctx.lineTo(40 + Math.cos(angle) * i * .27, 31.5 + Math.sin(angle) * i * .31);
+                }
+                ctx.stroke();
+            } else if (type === 'banner') {
                 ctx.fillStyle = '#65412a';
                 ctx.fillRect(13, 5, 38, 5);
                 ctx.fillStyle = '#ffffff';
@@ -18055,6 +18125,13 @@ export function initNeonBruiser(): Cleanup {
                 mesh.castShadow = true;
                 group.add(mesh);
             }
+            else if (isFencePiece(type) || type === 'hay_bale') {
+                const item = type === 'fence' ? createFenceMesh() : type === 'fence_gate' ? createFenceGateMesh() : createHayBaleMesh();
+                if (type === 'fence') item.userData.arms.slice(0, 2).forEach(arm => { arm.visible = true; });
+                item.scale.setScalar(.17);
+                item.position.y = -.09;
+                group.add(item);
+            }
             else if (type === 'banner') {
                 const banner = createBannerMesh(false);
                 banner.scale.setScalar(.15);
@@ -18625,6 +18702,20 @@ export function initNeonBruiser(): Cleanup {
                 outputs: [{ type: 'ladder', count: 3 }]
             },
             {
+                id: 'fence',
+                name: 'Wooden Fence (x3)',
+                requiresBench: true,
+                inputs: [{ type: 'planks', count: 4 }, { type: 'sticks', count: 2 }],
+                outputs: [{ type: 'fence', count: 3 }]
+            },
+            {
+                id: 'fence_gate',
+                name: 'Wooden Fence Gate',
+                requiresBench: true,
+                inputs: [{ type: 'sticks', count: 4 }, { type: 'planks', count: 2 }],
+                outputs: [{ type: 'fence_gate', count: 1 }]
+            },
+            {
                 id: 'wooden_stairs',
                 name: 'Wooden Stairs (x4)',
                 inputs: [{ type: 'planks', count: 6 }],
@@ -19120,6 +19211,7 @@ export function initNeonBruiser(): Cleanup {
             
             placedObjects.forEach(obj => {
                 if (obj.type === 'fire') return; // Cannot aim at/mine fire blocks
+                if ((isFencePiece(obj.type) || obj.type === 'hay_bale') && obj.inCave !== isDimensionCave(playerInCave)) return;
                 const ox = obj.pos.x;
                 const oy = obj.pos.y + (obj.type === 'banner' ? 1 : 0.45);
                 const oz = obj.pos.z;
@@ -19177,6 +19269,7 @@ export function initNeonBruiser(): Cleanup {
             const index = placedObjects.indexOf(obj);
             if (index !== -1) {
                 placedObjects.splice(index, 1);
+                if (isFencePiece(obj.type)) refreshFenceConnections(obj);
             }
             spawnDroppedFood(obj.type, obj.pos.clone().add(new THREE.Vector3(0, 0.3, 0)));
             if (isConnected) {
@@ -19215,6 +19308,8 @@ export function initNeonBruiser(): Cleanup {
                 }
                 scene.remove(obj.mesh);
                 placedObjects.splice(index, 1);
+                if (isFencePiece(obj.type)) refreshFenceConnections(obj);
+                if (isHost && (isFencePiece(obj.type) || obj.type === 'hay_bale')) saveWorld(false);
             }
         }
 
@@ -19225,7 +19320,7 @@ export function initNeonBruiser(): Cleanup {
             let html = '';
             RECIPES.forEach(recipe => {
                 if (!isRecipeUnlocked(recipe)) return;
-                if (recipe.id === 'banner' && !craftingBenchContext) return;
+                if (recipe.requiresBench && !craftingBenchContext) return;
 
                 let canCraft = true;
                 const inputListHTML = recipe.inputs.map(input => {
@@ -19393,10 +19488,11 @@ export function initNeonBruiser(): Cleanup {
             const item = hotbarItems[selectedHotbarIndex];
             if (!item) return null;
             
+            const fenceItem = isFencePiece(item);
             const dims = item === 'banner' ? getBlockDimensions(item, bannerPlacementRotation()) : null;
-            const widthX = dims?.widthX ?? ((item === 'crafting_bench') ? 1.6 : 0.9);
-            const widthZ = dims?.widthZ ?? ((item === 'crafting_bench') ? 0.7 : 0.9);
-            const height = dims?.height ?? ((item === 'crafting_bench') ? 1.0 : (item === 'door' ? 1.8 : (item === 'stone_slab' ? 0.45 : 0.9)));
+            const widthX = fenceItem ? 1 : dims?.widthX ?? ((item === 'crafting_bench') ? 1.6 : 0.9);
+            const widthZ = fenceItem ? 1 : dims?.widthZ ?? ((item === 'crafting_bench') ? 0.7 : 0.9);
+            const height = fenceItem ? FENCE_HEIGHT : dims?.height ?? ((item === 'crafting_bench') ? 1.0 : (item === 'door' ? 1.8 : (item === 'stone_slab' ? 0.45 : 0.9)));
             
             const steps = 120;
             const stepSize = maxDist / steps;
@@ -19408,11 +19504,12 @@ export function initNeonBruiser(): Cleanup {
                 // 1. Check intersection with placed blocks
                 for (let i = 0; i < placedObjects.length; i++) {
                     const obj = placedObjects[i];
-                    if (obj.type === 'banner' && isDimensionCave(obj.inCave) !== isDimensionCave(playerInCave)) continue;
-                    const objDims = obj.type === 'banner' ? getBlockDimensions(obj.type, obj.initialRotationY) : null;
-                    const objWidthX = objDims?.widthX ?? ((obj.type === 'crafting_bench') ? 1.6 : 0.9);
-                    const objWidthZ = objDims?.widthZ ?? ((obj.type === 'crafting_bench') ? 0.7 : 0.9);
-                    const objHeight = objDims?.height ?? ((obj.type === 'crafting_bench') ? 1.0 : (obj.type === 'door' ? 1.8 : (obj.type === 'stone_slab' ? 0.45 : 0.9)));
+                    const fenceObj = isFencePiece(obj.type);
+                    if ((fenceItem || fenceObj || obj.type === 'banner') && obj.inCave !== isDimensionCave(playerInCave)) continue;
+                    const objDims = obj.type === 'banner' || obj.type === 'hay_bale' ? getBlockDimensions(obj.type, obj.initialRotationY) : null;
+                    const objWidthX = fenceObj ? 1 : objDims?.widthX ?? ((obj.type === 'crafting_bench') ? 1.6 : 0.9);
+                    const objWidthZ = fenceObj ? 1 : objDims?.widthZ ?? ((obj.type === 'crafting_bench') ? 0.7 : 0.9);
+                    const objHeight = fenceObj ? FENCE_HEIGHT : objDims?.height ?? ((obj.type === 'crafting_bench') ? 1.0 : (obj.type === 'door' ? 1.8 : (obj.type === 'stone_slab' ? 0.45 : 0.9)));
                     
                     const minX = obj.pos.x - objWidthX / 2;
                     const maxX = obj.pos.x + objWidthX / 2;
@@ -19454,6 +19551,7 @@ export function initNeonBruiser(): Cleanup {
                         } else if (normal.z === -1) {
                             placePos.set(obj.pos.x, obj.pos.y, obj.pos.z - objWidthZ / 2 - widthZ / 2);
                         }
+                        if (fenceItem) return snapFencePlacement(placePos);
                         return placePos;
                     }
                 }
@@ -19461,10 +19559,144 @@ export function initNeonBruiser(): Cleanup {
                 // 2. Check intersection with terrain height
                 const terrY = getTerrainHeight(pt.x, pt.z, playerInCave);
                 if (pt.y <= terrY) {
-                    return new THREE.Vector3(pt.x, terrY, pt.z);
+                    const pos = new THREE.Vector3(pt.x, terrY, pt.z);
+                    if (!fenceItem) return pos;
+                    pos.x = Math.round(pos.x);
+                    pos.z = Math.round(pos.z);
+                    pos.y = getTerrainHeight(pos.x, pos.z, playerInCave);
+                    return snapFencePlacement(pos);
                 }
             }
             return null;
+        }
+
+        function snapFencePlacement(pos) {
+            pos.x = Math.round(pos.x);
+            pos.z = Math.round(pos.z);
+            const inCave = isDimensionCave(playerInCave);
+            const occupied = placedObjects.some(obj => obj.inCave === inCave && obj.type !== 'fire' &&
+                Math.abs(obj.pos.x - pos.x) < .5 && Math.abs(obj.pos.z - pos.z) < .5 &&
+                pos.y < obj.pos.y + getBlockDimensions(obj.type).height - .01 && pos.y + FENCE_HEIGHT > obj.pos.y);
+            return occupied ? null : pos;
+        }
+
+        function fenceNeighbors(pos, inCave) {
+            return FENCE_DIRECTIONS.map(([dx, dz]) => placedObjects.find(obj =>
+                obj.inCave === inCave && isFencePiece(obj.type) && Math.abs(obj.pos.y - pos.y) < .05 &&
+                Math.abs(obj.pos.x - pos.x - dx) < .05 && Math.abs(obj.pos.z - pos.z - dz) < .05));
+        }
+
+        function fenceGateRotation(pos, inCave) {
+            const neighbors = fenceNeighbors(pos, inCave);
+            const alongX = Number(!!neighbors[0]) + Number(!!neighbors[1]);
+            const alongZ = Number(!!neighbors[2]) + Number(!!neighbors[3]);
+            if (alongX !== alongZ) return alongX > alongZ ? 0 : Math.PI / 2;
+            return Math.round(camera.rotation.y / (Math.PI / 2)) * (Math.PI / 2);
+        }
+
+        function refreshFenceConnections(changed) {
+            const nearby = fenceNeighbors(changed.pos, changed.inCave).filter(obj => obj?.type === 'fence');
+            if (changed.type === 'fence' && placedObjects.includes(changed)) nearby.push(changed);
+            for (const fence of nearby) {
+                fence.railSolids = [];
+                const neighbors = fenceNeighbors(fence.pos, fence.inCave);
+                FENCE_DIRECTIONS.forEach(([dx, dz], index) => {
+                    const neighbor = neighbors[index];
+                    const gateAlongZ = neighbor?.type === 'fence_gate' && Math.abs(Math.sin(neighbor.initialRotationY)) > .707;
+                    const connected = !!neighbor && (neighbor.type === 'fence' || gateAlongZ === (dz !== 0));
+                    fence.mesh.userData.arms[index].visible = connected;
+                    if (connected) {
+                        fence.railSolids.push({
+                            type: fence.type,
+                            source: fence,
+                            pos: fence.pos.clone().add(new THREE.Vector3(dx * .25, 0, dz * .25)),
+                            dimensions: { widthX: dx ? .52 : FENCE_RAIL_DEPTH, widthZ: dz ? .52 : FENCE_RAIL_DEPTH, height: FENCE_HEIGHT }
+                        });
+                    }
+                });
+            }
+        }
+
+        function getPlacedSolidDimensions(obj) {
+            return obj.dimensions ?? getBlockDimensions(obj.type, obj.mesh?.rotation.y ?? obj.initialRotationY ?? 0);
+        }
+
+        function visitPlacedSolids(visit, inCave = isDimensionCave(playerInCave)) {
+            for (const obj of placedObjects) {
+                if (obj.type === 'ladder' || obj.type === 'fire') continue;
+                if ((obj.type === 'door' || obj.type === 'fence_gate') && obj.isOpen) continue;
+                if ((isFencePiece(obj.type) || obj.type === 'hay_bale') && obj.inCave !== inCave) continue;
+                if (visit(obj)) return true;
+                for (const rail of obj.railSolids ?? []) {
+                    if (visit(rail)) return true;
+                }
+            }
+            return false;
+        }
+
+        function getFenceGateAimTarget() {
+            const inCave = isDimensionCave(playerInCave);
+            if (!placedObjects.some(obj => obj.type === 'fence_gate' && obj.inCave === inCave &&
+                obj.pos.distanceToSquared(camera.position) < 40)) return null;
+
+            const ray = new THREE.Ray(camera.position, camera.getWorldDirection(new THREE.Vector3()));
+            const box = new THREE.Box3();
+            const hit = new THREE.Vector3();
+            let best = null;
+            let distance = 6;
+            const check = (obj, dims, isGate) => {
+                box.min.set(obj.pos.x - dims.widthX / 2, obj.pos.y, obj.pos.z - dims.widthZ / 2);
+                box.max.set(obj.pos.x + dims.widthX / 2, obj.pos.y + dims.height, obj.pos.z + dims.widthZ / 2);
+                if (ray.intersectBox(box, hit) && hit.distanceTo(camera.position) < distance) {
+                    distance = hit.distanceTo(camera.position);
+                    best = isGate ? obj : null;
+                }
+            };
+            visitPlacedSolids(obj => {
+                if (obj.type !== 'fence_gate' && (obj.source ?? obj).inCave === inCave) {
+                    check(obj, getPlacedSolidDimensions(obj), false);
+                }
+            }, inCave);
+            if (!inCave && capitalDistance(camera.position.x, camera.position.z) < 35) {
+                for (const wall of CAPITAL_WALLS) {
+                    box.min.set(wall.minX, wall.minY, wall.minZ);
+                    box.max.set(wall.maxX, wall.maxY, wall.maxZ);
+                    if (ray.intersectBox(box, hit)) distance = Math.min(distance, hit.distanceTo(camera.position));
+                }
+            }
+            const gateRay = new THREE.Raycaster(ray.origin, ray.direction, 0, 6);
+            for (const gate of placedObjects) {
+                if (gate.type !== 'fence_gate' || gate.inCave !== inCave || gate.pos.distanceToSquared(camera.position) >= 40) continue;
+                const dims = getBlockDimensions(gate.type, gate.initialRotationY);
+                // Keep a usable target across the opening when both leaves are swung clear.
+                dims.height = 1.17;
+                check(gate, dims, true);
+                if (gate.isOpen) {
+                    gate.mesh.updateMatrixWorld(true);
+                    const strike = gateRay.intersectObject(gate.mesh, true)[0];
+                    if (strike && strike.distance < distance) {
+                        distance = strike.distance;
+                        best = gate;
+                    }
+                }
+            }
+            return best;
+        }
+
+        function setFenceGateOpen(gate, open) {
+            gate.isOpen = open;
+            poseFenceGate(gate.mesh, open);
+            AudioSynth.playHit(gate.pos);
+        }
+
+        function toggleFenceGate(gate) {
+            if (isConnected && !isHost) {
+                sendNetworkMessage({ type: 'fence-gate-toggle', id: gate.id });
+                return;
+            }
+            setFenceGateOpen(gate, !gate.isOpen);
+            if (isConnected) sendNetworkMessage({ type: 'fence-gate-state', id: gate.id, open: gate.isOpen });
+            saveWorld(false);
         }
 
         function createPlacedWoolMesh() {
@@ -19599,9 +19831,13 @@ export function initNeonBruiser(): Cleanup {
             return Math.round(camera.rotation.y / (Math.PI / 2)) * (Math.PI / 2);
         }
 
-        function spawnPlacedObject(type, pos, sendNetwork = false, existingId = null, torchNormal = null, torchLit = true, initialRotationY = undefined) {
+        function spawnPlacedObject(type, pos, sendNetwork = false, existingId = null, torchNormal = null, torchLit = true, initialRotationY = undefined, inCave = isDimensionCave(playerInCave)) {
             let mesh;
-            if (type === 'torch') {
+            if (isFencePiece(type) || type === 'hay_bale') {
+                mesh = type === 'fence' ? createFenceMesh() : type === 'fence_gate' ? createFenceGateMesh() : createHayBaleMesh();
+                mesh.position.copy(pos);
+                mesh.rotation.y = initialRotationY ?? (type === 'fence_gate' ? fenceGateRotation(pos, inCave) : 0);
+            } else if (type === 'torch') {
                 mesh = createPlacedTorchMesh(torchNormal, torchLit);
                 mesh.position.copy(pos);
             } else if (type === 'wool') {
@@ -19912,13 +20148,16 @@ export function initNeonBruiser(): Cleanup {
                     type: type,
                     mesh: mesh,
                     pos: pos.clone(),
-                    inCave: isDimensionCave(playerInCave),
+                    inCave,
                     initialRotationY: mesh.rotation.y,
+                    isOpen: type === 'fence_gate' ? false : undefined,
                     torchNormal: type === 'torch' ? (torchNormal || {x: 0, y: 1, z: 0}) : undefined,
                     torchLit: type === 'torch' ? torchLit !== false : undefined,
                     burnTimeLeft: type === 'campfire' ? 60.0 : 0
                 };
                 placedObjects.push(newObj);
+                mesh.visible = inCave === isDimensionCave(playerInCave);
+                if (isFencePiece(type)) refreshFenceConnections(newObj);
                 if (type === 'bed' && !existingId?.startsWith('capital_')) {
                     respawnPoint = {
                         x: pos.x,
@@ -19941,7 +20180,7 @@ export function initNeonBruiser(): Cleanup {
                         z: pos.z,
                         inCave: isDimensionCave(playerInCave),
                         id: newObj.id, torchNormal: newObj.torchNormal, torchLit: newObj.torchLit,
-                        initialRotationY: type === 'banner' ? newObj.initialRotationY : undefined
+                        initialRotationY: type === 'banner' || type === 'fence_gate' ? newObj.initialRotationY : undefined
                     });
                 }
                 return newObj;
@@ -19949,7 +20188,7 @@ export function initNeonBruiser(): Cleanup {
             return null;
         }
 
-        const PLACEABLE_ITEMS = new Set(['log', 'planks', 'crafting_bench', 'stone', 'iron_block', 'gold_block', 'smooth_stone', 'stone_cutter', 'boat', 'stone_stairs', 'stone_slab', 'wooden_stairs', 'door', 'ladder', 'wool', 'banner', 'bed', 'furnace', 'chest', 'coral', 'sand', 'tnt', 'unlit_campfire', 'torch']);
+        const PLACEABLE_ITEMS = new Set(['log', 'planks', 'crafting_bench', 'stone', 'iron_block', 'gold_block', 'smooth_stone', 'stone_cutter', 'boat', 'stone_stairs', 'stone_slab', 'wooden_stairs', 'door', 'ladder', 'wool', 'banner', 'bed', 'furnace', 'chest', 'coral', 'sand', 'tnt', 'unlit_campfire', 'torch', 'fence', 'fence_gate']);
 
         function updatePlacementPreview() {
             if (!placementPreview) return;
@@ -19968,6 +20207,14 @@ export function initNeonBruiser(): Cleanup {
             const widthX = dims?.widthX ?? ((item === 'crafting_bench') ? 1.6 : ((item === 'chest' || item === 'bed') ? 0.8 : ((item === 'unlit_campfire') ? 0.7 : 0.9)));
             const widthZ = dims?.widthZ ?? ((item === 'crafting_bench') ? 0.7 : ((item === 'chest' || item === 'bed') ? 0.8 : ((item === 'unlit_campfire') ? 0.7 : 0.9)));
             const height = dims?.height ?? ((item === 'crafting_bench') ? 1.0 : (item === 'door' ? 1.8 : ((item === 'stone_slab' || item === 'bed') ? 0.45 : ((item === 'unlit_campfire') ? 0.25 : 0.9))));
+            if (isFencePiece(item)) {
+                const rotation = item === 'fence_gate' ? fenceGateRotation(placePos, isDimensionCave(playerInCave)) : 0;
+                const size = getBlockDimensions(item, rotation);
+                placementPreview.scale.set(size.widthX, size.height, size.widthZ);
+                placementPreview.position.set(placePos.x, placePos.y + size.height / 2, placePos.z);
+                placementPreview.visible = true;
+                return;
+            }
             if (item === 'torch') { placementPreview.scale.set(0.12, 0.55, 0.12); placementPreview.position.set(placePos.x, placePos.y + 0.275, placePos.z); placementPreview.visible = true; return; }
             placementPreview.scale.set(widthX, height, widthZ);
             placementPreview.position.set(placePos.x, placePos.y + height / 2, placePos.z);
@@ -24000,6 +24247,7 @@ export function initNeonBruiser(): Cleanup {
                         maneGeo: new THREE.BoxGeometry(0.08, 0.55, 0.1),
                         headGeo: new THREE.BoxGeometry(0.32, 0.32, 0.55),
                         noseGeo: new THREE.BoxGeometry(0.28, 0.22, 0.15),
+                        jawGeo: new THREE.BoxGeometry(.26, .065, .23),
                         earGeo: new THREE.BoxGeometry(0.08, 0.16, 0.08),
                         eyeGeo: new THREE.BoxGeometry(0.04, 0.06, 0.04),
                         tailGeo: new THREE.BoxGeometry(0.1, 0.7, 0.1),
@@ -24317,32 +24565,38 @@ export function initNeonBruiser(): Cleanup {
             return group;
         }
 
-        function createHorseMesh() {
+        function createHorseMesh(coat = null) {
             const group = new THREE.Group();
             const a = getAnimalAssets();
             const h = a.horse;
+            const coatMat = coat === null ? h.horseMat : h.horseMat.clone();
+            if (coat !== null) coatMat.color.setHex(coat);
 
-            const torso = new THREE.Mesh(h.torsoGeo, h.horseMat);
+            const torso = new THREE.Mesh(h.torsoGeo, coatMat);
             torso.position.y = 0.95;
             torso.castShadow = true;
             torso.receiveShadow = true;
             group.add(torso);
 
-            const neck = new THREE.Mesh(h.neckGeo, h.horseMat);
-            neck.position.set(0, 1.35, 0.55);
+            const neckPivot = new THREE.Group();
+            neckPivot.position.set(0, 1.08, .34);
+            group.add(neckPivot);
+
+            const neck = new THREE.Mesh(h.neckGeo, coatMat);
+            neck.position.set(0, .27, .21);
             neck.rotation.x = -0.3;
             neck.castShadow = true;
-            group.add(neck);
+            neckPivot.add(neck);
 
             const mane = new THREE.Mesh(h.maneGeo, h.darkMat);
-            mane.position.set(0, 1.45, 0.45);
+            mane.position.set(0, .37, .11);
             mane.rotation.x = -0.3;
-            group.add(mane);
+            neckPivot.add(mane);
 
             const headGroup = new THREE.Group();
-            headGroup.position.set(0, 1.55, 0.75);
+            headGroup.position.set(0, .47, .41);
             
-            const head = new THREE.Mesh(h.headGeo, h.horseMat);
+            const head = new THREE.Mesh(h.headGeo, coatMat);
             head.position.set(0, 0, 0);
             head.castShadow = true;
             headGroup.add(head);
@@ -24352,9 +24606,9 @@ export function initNeonBruiser(): Cleanup {
             nose.castShadow = true;
             headGroup.add(nose);
 
-            const earL = new THREE.Mesh(h.earGeo, h.horseMat);
+            const earL = new THREE.Mesh(h.earGeo, coatMat);
             earL.position.set(-0.1, 0.22, -0.15);
-            const earR = new THREE.Mesh(h.earGeo, h.horseMat);
+            const earR = new THREE.Mesh(h.earGeo, coatMat);
             earR.position.set(0.1, 0.22, -0.15);
             headGroup.add(earL);
             headGroup.add(earR);
@@ -24366,7 +24620,15 @@ export function initNeonBruiser(): Cleanup {
             headGroup.add(leftEye);
             headGroup.add(rightEye);
 
-            group.add(headGroup);
+            neckPivot.add(headGroup);
+
+            const jaw = new THREE.Group();
+            jaw.position.set(0, -.095, .12);
+            const lowerLip = new THREE.Mesh(h.jawGeo, h.darkMat);
+            lowerLip.position.set(0, -.04, .12);
+            jaw.add(lowerLip);
+            jaw.visible = coat !== null;
+            headGroup.add(jaw);
 
             const tail = new THREE.Mesh(h.tailGeo, h.darkMat);
             tail.position.set(0, 0.8, -0.75);
@@ -24376,7 +24638,7 @@ export function initNeonBruiser(): Cleanup {
 
             const legFLGroup = new THREE.Group();
             legFLGroup.position.set(-0.25, 0.6, 0.5);
-            const legFL = new THREE.Mesh(h.legGeo, h.horseMat);
+            const legFL = new THREE.Mesh(h.legGeo, coatMat);
             legFL.position.y = -0.325;
             legFL.castShadow = true;
             const hoofFL = new THREE.Mesh(h.hoofGeo, h.darkMat);
@@ -24387,7 +24649,7 @@ export function initNeonBruiser(): Cleanup {
 
             const legFRGroup = new THREE.Group();
             legFRGroup.position.set(0.25, 0.6, 0.5);
-            const legFR = new THREE.Mesh(h.legGeo, h.horseMat);
+            const legFR = new THREE.Mesh(h.legGeo, coatMat);
             legFR.position.y = -0.325;
             legFR.castShadow = true;
             const hoofFR = new THREE.Mesh(h.hoofGeo, h.darkMat);
@@ -24398,7 +24660,7 @@ export function initNeonBruiser(): Cleanup {
 
             const legBLGroup = new THREE.Group();
             legBLGroup.position.set(-0.25, 0.6, -0.5);
-            const legBL = new THREE.Mesh(h.legGeo, h.horseMat);
+            const legBL = new THREE.Mesh(h.legGeo, coatMat);
             legBL.position.y = -0.325;
             legBL.castShadow = true;
             const hoofBL = new THREE.Mesh(h.hoofGeo, h.darkMat);
@@ -24409,7 +24671,7 @@ export function initNeonBruiser(): Cleanup {
 
             const legBRGroup = new THREE.Group();
             legBRGroup.position.set(0.25, 0.6, -0.5);
-            const legBR = new THREE.Mesh(h.legGeo, h.horseMat);
+            const legBR = new THREE.Mesh(h.legGeo, coatMat);
             legBR.position.y = -0.325;
             legBR.castShadow = true;
             const hoofBR = new THREE.Mesh(h.hoofGeo, h.darkMat);
@@ -24442,7 +24704,7 @@ export function initNeonBruiser(): Cleanup {
             saddleGroup.visible = false;
             group.add(saddleGroup);
 
-            group.userData = { type: 'horse', head: headGroup, legFL: legFLGroup, legFR: legFRGroup, legBL: legBLGroup, legBR: legBRGroup, saddle: saddleGroup };
+            group.userData = { type: 'horse', head: headGroup, neckPivot, jaw, legFL: legFLGroup, legFR: legFRGroup, legBL: legBLGroup, legBR: legBRGroup, saddle: saddleGroup };
             return group;
         }
 
@@ -25368,8 +25630,106 @@ export function initNeonBruiser(): Cleanup {
             }
         }
 
+        function spawnCapitalPenHorses() {
+            const { x, z } = CAPITAL_HORSE_PEN;
+            const coats = [0xa36238, 0x754831, 0xc69664];
+            for (let i = 0; i < 3; i++) {
+                const id = `capital_pen_horse_${i + 1}`;
+                if (animals.some(animal => animal.id === id)) continue;
+                const lane = (i - 1) * 1.09;
+                const mesh = createHorseMesh(coats[i]);
+                const spawnX = x + lane;
+                const spawnZ = z + [.78, .54, .88][i];
+                mesh.position.set(spawnX, CAPITAL.baseY, spawnZ);
+                mesh.rotation.y = Math.PI + (i - 1) * .13;
+                mesh.visible = !isDimensionCave(playerInCave);
+                scene.add(mesh);
+                animals.push({
+                    id, type: 'horse', mesh, x: spawnX, y: CAPITAL.baseY, z: spawnZ, spawnX, spawnZ,
+                    targetX: spawnX, targetZ: spawnZ, waitTime: .8 + i * .7, speed: .72 + i * .04,
+                    health: 50, maxHealth: 50, isDead: false, deathTime: 0, kx: 0, kz: 0,
+                    isRidden: false, rider: null, hasSaddle: false,
+                    pen: { lane, phase: 'roam', untilFeed: 4 + i * 5, eatingTime: 0, walkTime: 0 }
+                });
+            }
+        }
+
+        function updateCapitalPenHorse(horse, delta) {
+            const { x, z } = CAPITAL_HORSE_PEN;
+            const { pen, mesh } = horse;
+            const pos = mesh.position;
+            const rig = mesh.userData;
+            const hay = placedObjects.find(obj => obj.id === 'capital_pen_hay_0' && !obj.inCave);
+            pen.untilFeed -= delta;
+            if (!hay && pen.phase !== 'roam') {
+                pen.phase = 'roam';
+                horse.waitTime = 0;
+            }
+
+            const turnToward = (dx, dz) => {
+                const turn = Math.atan2(dx, dz) - mesh.rotation.y;
+                const shortestTurn = Math.atan2(Math.sin(turn), Math.cos(turn));
+                mesh.rotation.y += shortestTurn * Math.min(1, delta * 8);
+            };
+
+            // Three lanes give each horse a clear approach to a different side of the stack.
+            if (pen.phase === 'roam' && pen.untilFeed <= 0 && hay) {
+                pen.phase = 'approach';
+                horse.targetX = x + pen.lane;
+                horse.targetZ = z + (pen.lane === 0 ? -.02 : -.46);
+                horse.waitTime = 0;
+            }
+            horse.waitTime -= delta;
+            let moving = false;
+            if (pen.phase === 'eat') {
+                pen.eatingTime += delta;
+                turnToward(hay.pos.x - pos.x, hay.pos.z - pos.z);
+                if (pen.eatingTime >= 3.6) {
+                    pen.phase = 'roam';
+                    pen.untilFeed = 12 + Math.random() * 10;
+                    horse.waitTime = .9;
+                }
+            } else if (horse.waitTime <= 0) {
+                const dx = horse.targetX - pos.x;
+                const dz = horse.targetZ - pos.z;
+                const distance = Math.hypot(dx, dz);
+                if (distance <= .04) {
+                    if (pen.phase === 'approach') {
+                        pen.phase = 'eat';
+                        pen.eatingTime = 0;
+                    } else {
+                        horse.targetX = x + pen.lane + (Math.random() - .5) * .12;
+                        horse.targetZ = z + (pos.z > z + .46 ? .24 + Math.random() * .14 : .66 + Math.random() * .23);
+                        horse.waitTime = 1 + Math.random() * 2;
+                    }
+                } else {
+                    turnToward(dx, dz);
+                    const step = Math.min(distance, horse.speed * delta);
+                    pos.x = THREE.MathUtils.clamp(pos.x + dx / distance * step, x - 1.28, x + 1.28);
+                    pos.z = THREE.MathUtils.clamp(pos.z + dz / distance * step, z - .48, z + .91);
+                    moving = true;
+                    pen.walkTime += step * 12;
+                }
+            }
+
+            const eating = pen.phase === 'eat';
+            const chew = Math.sin(pen.eatingTime * 17);
+            const dip = eating ? Math.min(1, pen.eatingTime * 2.8, (3.6 - pen.eatingTime) * 3) : 0;
+            rig.neckPivot.rotation.x = .92 * dip;
+            rig.head.rotation.x = eating ? dip * (-.09 + chew * .055) : 0;
+            rig.jaw.rotation.x = eating ? dip * (.19 + chew * .15) : 0;
+            const stride = moving ? Math.sin(pen.walkTime) * .43 : 0;
+            rig.legFL.rotation.x = rig.legBR.rotation.x = stride;
+            rig.legFR.rotation.x = rig.legBL.rotation.x = -stride;
+            horse.kx = horse.kz = 0;
+            horse.x = pos.x;
+            horse.y = pos.y = getTerrainHeight(pos.x, pos.z);
+            horse.z = pos.z;
+        }
+
         function spawnInitialAnimals() {
             clearAnimals();
+            spawnCapitalPenHorses();
             
             spawnChunkMimics();
             // 1. Plains / Spawn Biome (more animals, spread out!)
@@ -25461,6 +25821,17 @@ export function initNeonBruiser(): Cleanup {
                     continue;
                 }
                 if (a.rider === 'local') {
+                    if (a.pen && !a.pen.released) {
+                        a.mesh.userData.neckPivot.rotation.x = 0;
+                        a.mesh.userData.head.rotation.x = 0;
+                        a.mesh.userData.jaw.rotation.x = 0;
+                        if (Math.abs(a.mesh.position.x - CAPITAL_HORSE_PEN.x) > 2 ||
+                            Math.abs(a.mesh.position.z - CAPITAL_HORSE_PEN.z) > 2) {
+                            a.pen.released = true;
+                            a.targetX = a.spawnX = a.mesh.position.x;
+                            a.targetZ = a.spawnZ = a.mesh.position.z;
+                        }
+                    }
                     // Update camera position to snap to horse
                     camera.position.set(a.mesh.position.x, a.mesh.position.y + (a.type === 'chunk_mimic' ? 2.8 : 1.8), a.mesh.position.z);
                     
@@ -25518,6 +25889,11 @@ export function initNeonBruiser(): Cleanup {
                     continue;
                 }
                 
+                if (a.pen && !a.pen.released) {
+                    updateCapitalPenHorse(a, delta);
+                    continue;
+                }
+
                 const isJoseph = (myAppearance.name || '').toLowerCase().includes('joseph');
                 if (isJoseph && !a.isDead && a.rider !== 'local' && myHealth > 0) {
                     const px = camera.position.x;
