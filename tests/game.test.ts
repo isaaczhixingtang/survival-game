@@ -3,6 +3,7 @@ import { initNeonBruiser } from '@/game/neonBruiser';
 import { captureRemainsPose } from '../src/game/pushableRagdoll';
 import { gameShellHtml } from '@/game/gameShell';
 import * as strongholdLoot from '@/game/strongholdChest';
+import { CAPITAL_METALS } from '@/game/capitalStronghold';
 
 // Mock WebRTC APIs to prevent PeerJS from throwing browser incompatibility errors
 global.RTCPeerConnection = class MockRTCPeerConnection {
@@ -1368,6 +1369,52 @@ describe('Survivalism Game Tests', () => {
   // ----------------------------------------------------
   // Feature Group 4: Inventory & Crafting System
   // ----------------------------------------------------
+  describe('Cloth banner crafting', () => {
+    it('requires a bench and both exact ingredients, then places and restores the crafted banner', () => {
+      api.startNewWorld();
+      api.inventoryItems.fill(null); api.inventoryCounts.fill(0);
+      api.hotbarItems.fill(null); api.hotbarCounts.fill(0);
+      api.inventoryItems[0] = 'sticks'; api.inventoryCounts[0] = 3;
+      api.inventoryItems[1] = 'wool'; api.inventoryCounts[1] = 6;
+      api.craftItem('banner');
+      expect(api.countItem('banner')).toBe(0);
+      const bench = api.placedObjects.find((obj: any) => obj.id === 'capital_bench');
+      api.craftingBenchContext = bench; api.toggleInventoryOverlay();
+      for (const [sticks, wool] of [[2, 6], [3, 5]]) {
+        api.inventoryCounts[0] = sticks; api.inventoryCounts[1] = wool;
+        api.craftItem('banner');
+        expect(api.benchCraft).toBeNull();
+        expect(api.countItem('sticks')).toBe(sticks);
+        expect(api.countItem('wool')).toBe(wool);
+        expect(api.countItem('banner')).toBe(0);
+      }
+      api.inventoryCounts[0] = 3; api.inventoryCounts[1] = 6;
+      api.craftItem('banner');
+      expect(api.benchCraft.pieces.filter((piece: any) => piece.material === 'wool')).toHaveLength(6);
+      expect(api.benchCraft.pieces.filter((piece: any) => piece.material === 'stick')).toHaveLength(3);
+      for (let i = 0; i < 122; i++) api.updateBenchCraft(.1);
+      expect(api.countItem('sticks')).toBe(0);
+      expect(api.countItem('wool')).toBe(0);
+      expect(api.countItem('banner')).toBe(1);
+      expect(api.hotbarItems[0]).toBe('banner');
+      const { x, z, baseY } = api.CAPITAL;
+      api.camera.position.set(x + 3, baseY + 1.6, z);
+      api.camera.lookAt(x, baseY, z);
+      api.camera.updateMatrixWorld(true);
+      expect(api.tryPlaceBlock()).toBe(true);
+      expect(api.countItem('banner')).toBe(0);
+      const placed = api.placedObjects.find((obj: any) => obj.type === 'banner');
+      const save = api.getSavedWorlds()[0];
+      api.loadWorld(save.id);
+      const banners = api.placedObjects.filter((obj: any) => obj.type === 'banner');
+      expect(banners).toHaveLength(1);
+      expect(banners[0].id).toBe(placed.id);
+      expect(banners[0].pos.toArray()).toEqual(placed.pos.toArray());
+      expect(banners[0].mesh.rotation.y).toBeCloseTo(Math.PI / 2);
+      expect(banners[0].mesh.getObjectByName('bannerCloth')).toBeDefined();
+    });
+  });
+
   describe('Gold progression and metal blocks', () => {
     function clearItems() {
       api.inventoryItems.fill(null); api.inventoryCounts.fill(0);
@@ -2044,6 +2091,54 @@ describe('Survivalism Game Tests', () => {
   });
 
   describe('Capital stronghold integration', () => {
+    it('relocates only surviving generated metals, keeps player builds, and persists the layout', () => {
+      api.startNewWorld();
+      for (const slot of CAPITAL_METALS) {
+        const obj = api.placedObjects.find((placed: any) => placed.id === slot.id);
+        expect(obj.pos.toArray()).toEqual([slot.x, api.CAPITAL.baseY, slot.z]);
+      }
+      const checkBanners = () => {
+        const capital = api.scene.getObjectByName('capitalStronghold');
+        const banners = capital.children.filter((child: any) => child.name.startsWith('capitalEntranceBanner_'));
+        expect(banners.map((banner: any) => banner.position.x - api.CAPITAL.x)).toEqual([-4, 4]);
+        expect(banners.every((banner: any) => banner.getObjectByName('bannerCloth'))).toBe(true);
+      };
+      checkBanners();
+      api.saveWorld(false);
+      const save = api.getSavedWorlds()[0];
+      const [blocked, harvested, , adjacentIron] = CAPITAL_METALS;
+      save.placedObjects = save.placedObjects.filter((obj: any) => obj.id !== harvested.id);
+      for (const obj of save.placedObjects) {
+        const slot = CAPITAL_METALS.find(slot => slot.id === obj.id);
+        if (slot) obj.x = slot.legacyX;
+      }
+      const playerBuild = { id: 'player-build', type: 'crafting_bench', x: blocked.x, y: api.CAPITAL.baseY, z: blocked.z };
+      const playerMetal = { ...playerBuild, id: 'player-metal', type: 'gold_block', x: harvested.legacyX, z: harvested.z };
+      save.placedObjects.push(playerBuild, playerMetal);
+      api.saveWorldsList([save]);
+      api.loadWorld(save.id);
+      checkBanners();
+      const migrated = api.getSavedWorlds()[0].placedObjects;
+      expect(migrated.filter((obj: any) => CAPITAL_METALS.some(slot => slot.id === obj.id))).toHaveLength(9);
+      expect(migrated.find((obj: any) => obj.id === harvested.id)).toBeUndefined();
+      for (const slot of CAPITAL_METALS.filter(slot => ![blocked, harvested, adjacentIron].includes(slot))) {
+        expect(migrated.find((obj: any) => obj.id === slot.id)).toMatchObject({ x: slot.x, z: slot.z });
+      }
+      for (const playerObject of [playerBuild, playerMetal]) {
+        expect(migrated.find((obj: any) => obj.id === playerObject.id)).toMatchObject(playerObject);
+      }
+      const diverted = [blocked, adjacentIron].map(slot => migrated.find((obj: any) => obj.id === slot.id));
+      for (const block of diverted) {
+        expect(block.x).toBeGreaterThan(api.CAPITAL.x);
+        expect(Math.abs(block.x - blocked.x) >= 1.25 || Math.abs(block.z - blocked.z) >= .8).toBe(true);
+      }
+      expect(new Set(diverted.map(block => `${block.x},${block.z}`)).size).toBe(2);
+      api.loadWorld(save.id);
+      const reloaded = api.placedObjects.find((obj: any) => obj.id === blocked.id);
+      expect(reloaded.pos.toArray()).toEqual([diverted[0].x, diverted[0].y, diverted[0].z]);
+      expect(api.ensureCapitalObjects()).toBe(false);
+    });
+
     it('renders lit wall torches in new and existing worlds and on guests', () => {
       const check = () => {
         const capital = api.scene.getObjectByName('capitalStronghold');
