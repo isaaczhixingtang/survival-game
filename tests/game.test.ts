@@ -3,7 +3,7 @@ import { initNeonBruiser } from '@/game/neonBruiser';
 import { captureRemainsPose } from '../src/game/pushableRagdoll';
 import { gameShellHtml } from '@/game/gameShell';
 import * as strongholdLoot from '@/game/strongholdChest';
-import { CAPITAL_HORSE_PEN, CAPITAL_PEN_OBJECTS, CAPITAL_METALS } from '@/game/capitalStronghold';
+import { CAPITAL_HORSE_PEN, CAPITAL_LEGACY_HORSE_PEN, CAPITAL_PEN_OBJECTS, CAPITAL_METALS } from '@/game/capitalStronghold';
 
 // Mock WebRTC APIs to prevent PeerJS from throwing browser incompatibility errors
 global.RTCPeerConnection = class MockRTCPeerConnection {
@@ -1407,6 +1407,42 @@ describe('Survivalism Game Tests', () => {
       expect(api.ensureCapitalObjects()).toBe(false);
     });
 
+    it('relocates an existing exterior pen without rebuilding mined pieces or overwriting player blocks', () => {
+      api.startNewWorld();
+      const save = api.getSavedWorlds()[0];
+      const dx = CAPITAL_LEGACY_HORSE_PEN.x - CAPITAL_HORSE_PEN.x;
+      const dz = CAPITAL_LEGACY_HORSE_PEN.z - CAPITAL_HORSE_PEN.z;
+      const missing = 'capital_pen_fence_1_-2';
+      const blocked = CAPITAL_PEN_OBJECTS.find(obj => obj.id === 'capital_pen_fence_-2_1')!;
+      save.placedObjects = save.placedObjects.filter((obj: any) => obj.id !== missing).map((obj: any) =>
+        obj.id.startsWith('capital_pen_') ? { ...obj, x: obj.x + dx, z: obj.z + dz, isOpen: obj.id === 'capital_pen_gate' } : obj
+      );
+      save.placedObjects.push({ ...blocked, id: 'courtyard-build', type: 'stone', inCave: false });
+      api.saveWorldsList([save]);
+      api.loadWorld(save.id);
+      expect(penObjects(api)).toHaveLength(17);
+      for (const obj of penObjects(api)) {
+        const target = CAPITAL_PEN_OBJECTS.find(item => item.id === obj.id)!;
+        expect(obj.pos.toArray()).toEqual(obj.id === blocked.id
+          ? [target.x + dx, target.y, target.z + dz] : [target.x, target.y, target.z]);
+      }
+      const gate = penObjects(api).find((obj: any) => obj.id === 'capital_pen_gate');
+      expect(gate.isOpen).toBe(true);
+      expect(Math.abs(gate.mesh.userData.leaves[0].rotation.y)).toBeCloseTo(Math.PI / 2);
+      const besideGate = penObjects(api).find((obj: any) => obj.id === 'capital_pen_fence_-1_2');
+      expect(besideGate.mesh.userData.arms[0].visible).toBe(true);
+      expect(horses(api)).toHaveLength(3);
+      expect(horses(api).every((horse: any) => Math.abs(horse.x - CAPITAL_HORSE_PEN.x) < 2)).toBe(true);
+
+      const migrated = api.getSavedWorlds()[0];
+      migrated.placedObjects = migrated.placedObjects.filter((obj: any) => obj.id !== 'courtyard-build');
+      api.saveWorldsList([migrated]);
+      api.loadWorld(save.id);
+      expect(penObjects(api).find((obj: any) => obj.id === blocked.id).pos.toArray()).toEqual([blocked.x, blocked.y, blocked.z]);
+      expect(api.ensureCapitalObjects()).toBe(false);
+      expect(penObjects(api)).toHaveLength(17);
+    });
+
     it('crafts both patterns at the bench and places connected fence pieces with an oriented gate', () => {
       api.startNewWorld();
       api.inventoryItems[0] = 'planks'; api.inventoryCounts[0] = 6;
@@ -1435,11 +1471,11 @@ describe('Survivalism Game Tests', () => {
         return api.placedObjects.at(-1);
       };
       const { x, z } = CAPITAL_HORSE_PEN;
-      const fence = place('fence', x - 5, z);
-      const another = place('fence', x - 5, z + 2);
-      const gate = place('fence_gate', x - 5, z + 1);
+      const fence = place('fence', x + 5, z);
+      const another = place('fence', x + 5, z + 2);
+      const gate = place('fence_gate', x + 5, z + 1);
       expect(gate.initialRotationY).toBeCloseTo(Math.PI / 2);
-      expect(gate.pos.toArray()).toEqual([x - 5, 3, z + 1]);
+      expect(gate.pos.toArray()).toEqual([x + 5, 3, z + 1]);
       expect(fence.mesh.userData.arms[2].visible).toBe(true);
       expect(another.mesh.userData.arms[3].visible).toBe(true);
       api.minePlacedObject(gate);

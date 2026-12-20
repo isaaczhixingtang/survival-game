@@ -50,7 +50,7 @@ describe('capital island blueprint', () => {
         expect(CAPITAL_TREES).toHaveLength(64);
         expect(CAPITAL_TREES.every(t => Math.hypot(t.x - CAPITAL.x, t.z - CAPITAL.z) >= 48.99)).toBe(true);
     });
-    it('puts a five-by-five pen west of the south entrance on the flat site', () => {
+    it('puts a five-by-five pen inside the courtyard across from the metal blocks', () => {
         const perimeter = CAPITAL_PEN_OBJECTS.filter(o => o.type !== 'hay_bale');
         expect(perimeter.filter(o => o.type === 'fence')).toHaveLength(15);
         const gate = perimeter.find(o => o.type === 'fence_gate')!;
@@ -58,8 +58,17 @@ describe('capital island blueprint', () => {
         expect(gate).toMatchObject({ x: CAPITAL_HORSE_PEN.x, z: CAPITAL_HORSE_PEN.z + 2, rotation: 0 });
         for (const piece of perimeter) {
             expect(Math.max(Math.abs(piece.x - CAPITAL_HORSE_PEN.x), Math.abs(piece.z - CAPITAL_HORSE_PEN.z))).toBe(2);
-            expect(piece.x).toBeLessThan(CAPITAL.x - 22);
+            expect(piece.x).toBeGreaterThan(CAPITAL.x - 17);
+            expect(piece.x).toBeLessThan(CAPITAL.x - 10);
+            expect(piece.z).toBeGreaterThan(CAPITAL.z - 7);
+            expect(piece.z).toBeLessThan(CAPITAL.z + 15);
+            expect(CAPITAL_WALLS.some(w => Math.abs(piece.x - (w.minX + .5)) < 1 &&
+                Math.abs(piece.z - (w.minZ + .5)) < 1)).toBe(false);
             expect(capitalTerrainHeight(piece.x, piece.z, 20)).toBe(piece.y);
+        }
+        for (const metal of CAPITAL_METALS) {
+            expect(metal.x).toBeGreaterThan(CAPITAL.x);
+            expect(Math.abs(metal.z - CAPITAL_HORSE_PEN.z)).toBeLessThanOrEqual(2);
         }
         const hay = CAPITAL_PEN_OBJECTS.filter(o => o.type === 'hay_bale');
         expect(hay).toHaveLength(2);

@@ -2,7 +2,12 @@
   "legacyWorld": {
     "uniquePenObjects": 18,
     "horses": 3,
-    "migrationSaved": true
+    "migrationSaved": true,
+    "courtyardGate": [
+      -13,
+      -1
+    ],
+    "piecesRemainingOutside": 0
   },
   "desktop": {
     "rightClickOpened": true,
@@ -17,7 +22,7 @@
     "approached": true,
     "ate": true,
     "resumed": true,
-    "distance": 0.84,
+    "distance": 0.71,
     "jawPoses": 44
   },
   "fence": {

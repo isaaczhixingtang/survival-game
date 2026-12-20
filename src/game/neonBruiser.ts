@@ -2,7 +2,7 @@
 import { updatePushableRagdoll, REMAINS_LIFETIME, captureRemainsPose, applyRemainsPose } from './pushableRagdoll';
 import { animateZombieRagdoll } from './zombieRagdoll';
 import { prepareGuardRagdoll } from './guardRagdoll';
-import { CAPITAL, CAPITAL_WALLS, CAPITAL_LADDERS, CAPITAL_OBJECTS, CAPITAL_TREES, CAPITAL_GUARDS, CAPITAL_ENTRANCE_BANNERS, CAPITAL_METALS, CAPITAL_HORSE_PEN, CAPITAL_PEN_OBJECTS, capitalDistance, capitalTerrainHeight } from './capitalStronghold';
+import { CAPITAL, CAPITAL_WALLS, CAPITAL_LADDERS, CAPITAL_OBJECTS, CAPITAL_TREES, CAPITAL_GUARDS, CAPITAL_ENTRANCE_BANNERS, CAPITAL_METALS, CAPITAL_HORSE_PEN, CAPITAL_LEGACY_HORSE_PEN, CAPITAL_PEN_OBJECTS, capitalDistance, capitalTerrainHeight } from './capitalStronghold';
 import { FENCE_HEIGHT, FENCE_POST, FENCE_RAIL_DEPTH, GATE_DEPTH, HAY_WIDTH, FENCE_DIRECTIONS,
     isFencePiece, createFenceMesh, createFenceGateMesh, poseFenceGate, createHayBaleMesh } from './horsePen';
 import { BANNER_SIZE, createBannerMesh, updateBannerWind } from './banner';
@@ -5246,19 +5246,7 @@ export function initNeonBruiser(): Cleanup {
         function ensureCapitalObjects() {
             if (!isHost) return false;
             const metalsChanged = ensureCapitalMetals();
-            const penChanged = !capitalPenGenerated;
-            if (penChanged) {
-                for (const item of CAPITAL_PEN_OBJECTS) {
-                    if (item.id === 'capital_pen_hay_1' && !placedObjects.some(obj => obj.id === 'capital_pen_hay_0')) continue;
-                    // Existing construction takes priority over a generated piece.
-                    if (placedObjects.some(obj => obj.id === item.id || (!obj.inCave &&
-                        !obj.id.startsWith('capital_pen_') && Math.abs(obj.pos.x - item.x) < .8 &&
-                        Math.abs(obj.pos.z - item.z) < .8 && Math.abs(obj.pos.y - item.y) < 1))) continue;
-                    spawnPlacedObject(item.type, new THREE.Vector3(item.x, item.y, item.z),
-                        false, item.id, null, true, item.rotation, false);
-                }
-                capitalPenGenerated = true;
-            }
+            const penChanged = ensureCapitalPen();
             if (capitalObjectsGenerated && capitalExtraBedsGenerated && capitalGapBedsGenerated && capitalMiddleBedsGenerated) return metalsChanged || penChanged;
             const previousRespawn = respawnPoint;
             for (const item of CAPITAL_OBJECTS) {
@@ -5284,6 +5272,43 @@ export function initNeonBruiser(): Cleanup {
             capitalGapBedsGenerated = true;
             capitalMiddleBedsGenerated = true;
             return true;
+        }
+
+        function ensureCapitalPen() {
+            const dx = CAPITAL_HORSE_PEN.x - CAPITAL_LEGACY_HORSE_PEN.x;
+            const dz = CAPITAL_HORSE_PEN.z - CAPITAL_LEGACY_HORSE_PEN.z;
+            let changed = !capitalPenGenerated;
+            for (const item of CAPITAL_PEN_OBJECTS) {
+                const existing = placedObjects.find(obj => obj.id === item.id);
+                if (existing) {
+                    if (existing.type !== item.type || existing.inCave || existing.pos.x !== item.x - dx ||
+                        Math.abs(existing.pos.z - (item.z - dz)) > .001 || existing.pos.y !== item.y) continue;
+                } else if (capitalPenGenerated) continue;
+
+                if (item.id === 'capital_pen_hay_1') {
+                    const lowerBale = placedObjects.find(obj => obj.id === 'capital_pen_hay_0');
+                    if ((!existing && !lowerBale) || (lowerBale && lowerBale.pos.z !== item.z)) continue;
+                }
+                // Preserve player construction and retry a blocked move on a later load.
+                if (placedObjects.some(obj => obj !== existing && !obj.inCave &&
+                    !obj.id.startsWith('capital_pen_') && Math.abs(obj.pos.x - item.x) < .8 &&
+                    Math.abs(obj.pos.z - item.z) < .8 && Math.abs(obj.pos.y - item.y) < 1)) continue;
+                if (existing) {
+                    const oldLocation = { pos: existing.pos.clone(), inCave: false };
+                    existing.pos.set(item.x, item.y, item.z);
+                    existing.mesh.position.copy(existing.pos);
+                    if (isFencePiece(existing.type)) {
+                        refreshFenceConnections(oldLocation);
+                        refreshFenceConnections(existing);
+                    }
+                } else {
+                    spawnPlacedObject(item.type, new THREE.Vector3(item.x, item.y, item.z),
+                        false, item.id, null, true, item.rotation, false);
+                }
+                changed = true;
+            }
+            capitalPenGenerated = true;
+            return changed;
         }
 
         function ensureCapitalMetals() {

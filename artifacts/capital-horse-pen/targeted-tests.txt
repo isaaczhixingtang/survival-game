@@ -7,7 +7,7 @@
 
 
  Test Files  3 passed (3)
-      Tests  16 passed | 144 skipped (160)
-   Start at  15:03:14
-   Duration  4.24s (transform 921ms, setup 0ms, import 1.07s, tests 2.84s, environment 1.75s)
+      Tests  17 passed | 144 skipped (161)
+   Start at  15:12:35
+   Duration  5.02s (transform 850ms, setup 0ms, import 1.04s, tests 3.41s, environment 2.44s)
 

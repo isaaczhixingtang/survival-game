@@ -3,6 +3,10 @@
   "snapshot": {
     "objectCount": 18,
     "uniqueObjectIds": 18,
+    "courtyardGate": [
+      -13,
+      -1
+    ],
     "horseCount": 3,
     "uniqueHorseIds": 3
   },

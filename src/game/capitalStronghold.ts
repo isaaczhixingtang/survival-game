@@ -72,7 +72,8 @@ export const CAPITAL_METALS = [
     return { id: `capital_${suffix}`, type, x: CAPITAL.x + x, z: CAPITAL.z + z, legacyX: CAPITAL.x - x };
 });
 
-export const CAPITAL_HORSE_PEN = { x: CAPITAL.x - 26, z: CAPITAL.z + 23 };
+export const CAPITAL_HORSE_PEN = { x: CAPITAL.x - 13, z: CAPITAL.z - 3 };
+export const CAPITAL_LEGACY_HORSE_PEN = { x: CAPITAL.x - 26, z: CAPITAL.z + 23 };
 export const CAPITAL_PEN_OBJECTS: { id: string; type: string; x: number; y: number; z: number; rotation: number }[] = [];
 for (let z = -2; z <= 2; z++) for (let x = -2; x <= 2; x++) {
     if (Math.max(Math.abs(x), Math.abs(z)) !== 2) continue;
