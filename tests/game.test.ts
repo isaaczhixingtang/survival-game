@@ -1371,6 +1371,11 @@ describe('Survivalism Game Tests', () => {
   // ----------------------------------------------------
   describe('Cloth banner crafting', () => {
     it('requires a bench and both exact ingredients, then places and restores the crafted banner', () => {
+      const expectBlankCloth = (mesh: THREE.Object3D) => {
+        const cloth = mesh.getObjectByName('bannerCloth') as THREE.Mesh<THREE.PlaneGeometry, THREE.MeshStandardMaterial>;
+        expect(cloth.material.color.getHex()).toBe(0xffffff);
+        expect(cloth.material.map).toBeNull();
+      };
       api.startNewWorld();
       api.inventoryItems.fill(null); api.inventoryCounts.fill(0);
       api.hotbarItems.fill(null); api.hotbarCounts.fill(0);
@@ -1404,6 +1409,7 @@ describe('Survivalism Game Tests', () => {
       expect(api.tryPlaceBlock()).toBe(true);
       expect(api.countItem('banner')).toBe(0);
       const placed = api.placedObjects.find((obj: any) => obj.type === 'banner');
+      expectBlankCloth(placed.mesh);
       const save = api.getSavedWorlds()[0];
       api.loadWorld(save.id);
       const banners = api.placedObjects.filter((obj: any) => obj.type === 'banner');
@@ -1411,7 +1417,10 @@ describe('Survivalism Game Tests', () => {
       expect(banners[0].id).toBe(placed.id);
       expect(banners[0].pos.toArray()).toEqual(placed.pos.toArray());
       expect(banners[0].mesh.rotation.y).toBeCloseTo(Math.PI / 2);
-      expect(banners[0].mesh.getObjectByName('bannerCloth')).toBeDefined();
+      expectBlankCloth(banners[0].mesh);
+      api.minePlacedObject(banners[0]);
+      const dropped = api.droppedFoods.find((item: any) => item.type === 'banner');
+      expectBlankCloth(dropped.mesh);
     });
   });
 
@@ -2101,7 +2110,9 @@ describe('Survivalism Game Tests', () => {
         const capital = api.scene.getObjectByName('capitalStronghold');
         const banners = capital.children.filter((child: any) => child.name.startsWith('capitalEntranceBanner_'));
         expect(banners.map((banner: any) => banner.position.x - api.CAPITAL.x)).toEqual([-4, 4]);
-        expect(banners.every((banner: any) => banner.getObjectByName('bannerCloth'))).toBe(true);
+        for (const banner of banners) {
+          expect(banner.getObjectByName('bannerCloth').material.map).toBeInstanceOf(THREE.CanvasTexture);
+        }
       };
       checkBanners();
       api.saveWorld(false);

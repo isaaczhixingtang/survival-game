@@ -2,7 +2,7 @@ import * as THREE from 'three';
 
 export const BANNER_SIZE = { width: .9, depth: .2, height: 1.8 };
 
-export function drawBannerPattern(ctx: CanvasRenderingContext2D, x: number, y: number, width: number, height: number) {
+function drawCapitalBannerPattern(ctx: CanvasRenderingContext2D, x: number, y: number, width: number, height: number) {
     ctx.fillStyle = '#eaf0ed';
     ctx.fillRect(x, y, width, height);
     const stripes = [
@@ -25,17 +25,20 @@ export function drawBannerPattern(ctx: CanvasRenderingContext2D, x: number, y: n
     ctx.fill();
 }
 
-export function createBannerMesh(onStand: boolean) {
-    const banner = new THREE.Group();
+function createCapitalBannerTexture() {
     const canvas = document.createElement('canvas');
     canvas.width = 256;
     canvas.height = 512;
     const ctx = canvas.getContext('2d');
-    if (ctx) drawBannerPattern(ctx, 0, 0, canvas.width, canvas.height);
+    if (ctx) drawCapitalBannerPattern(ctx, 0, 0, canvas.width, canvas.height);
     const texture = new THREE.CanvasTexture(canvas);
     texture.colorSpace = THREE.SRGBColorSpace;
     texture.anisotropy = 4;
+    return texture;
+}
 
+export function createBannerMesh(onStand: boolean, { capitalPattern = false } = {}) {
+    const banner = new THREE.Group();
     const cloth = new THREE.PlaneGeometry(.76, 1.48, 32, 24);
     const vertices = cloth.attributes.position;
     for (let i = 0; i < vertices.count; i++) {
@@ -47,7 +50,12 @@ export function createBannerMesh(onStand: boolean) {
             .035 + (.018 + down * .045) * fold);
     }
     cloth.computeVertexNormals();
-    const fabric = new THREE.Mesh(cloth, new THREE.MeshStandardMaterial({ map: texture, side: THREE.DoubleSide, roughness: 1 }));
+    const fabric = new THREE.Mesh(cloth, new THREE.MeshStandardMaterial({
+        color: 0xffffff,
+        map: capitalPattern ? createCapitalBannerTexture() : null,
+        side: THREE.DoubleSide,
+        roughness: 1
+    }));
     fabric.name = 'bannerCloth';
     banner.add(fabric);
 

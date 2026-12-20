@@ -1,0 +1,107 @@
+{
+  "seededInventory": true,
+  "animationStepped": true,
+  "errors": [],
+  "newWorld": [
+    [
+      [
+        171,
+        41,
+        34,
+        255
+      ],
+      [
+        255,
+        216,
+        59,
+        255
+      ],
+      [
+        32,
+        32,
+        37,
+        255
+      ]
+    ],
+    [
+      [
+        171,
+        41,
+        34,
+        255
+      ],
+      [
+        255,
+        216,
+        59,
+        255
+      ],
+      [
+        32,
+        32,
+        37,
+        255
+      ]
+    ]
+  ],
+  "insufficient": {
+    "withoutBench": 0,
+    "tries": [
+      {
+        "sticks": 2,
+        "wool": 6,
+        "banners": 0,
+        "crafting": false
+      },
+      {
+        "sticks": 3,
+        "wool": 5,
+        "banners": 0,
+        "crafting": false
+      }
+    ]
+  },
+  "icon": {
+    "clothPixels": 1372,
+    "allOpaqueWhite": true
+  },
+  "crafted": {
+    "sticks": 0,
+    "wool": 0,
+    "banners": 1
+  },
+  "placed": {
+    "id": "banner_1797744379965_347",
+    "position": [
+      -3476,
+      3,
+      3934.240566037736
+    ],
+    "rotation": 0,
+    "cloth": {
+      "color": 16777215,
+      "textured": false
+    },
+    "remaining": 0,
+    "saveId": "world_1797744344081"
+  },
+  "reloaded": [
+    {
+      "id": "banner_1797744379965_347",
+      "position": [
+        -3476,
+        3,
+        3934.240566037736
+      ],
+      "rotation": 0,
+      "cloth": {
+        "color": 16777215,
+        "textured": false
+      }
+    }
+  ],
+  "dropped": {
+    "color": 16777215,
+    "textured": false
+  }
+}

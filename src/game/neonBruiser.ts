@@ -3,7 +3,7 @@ import { updatePushableRagdoll, REMAINS_LIFETIME, captureRemainsPose, applyRemai
 import { animateZombieRagdoll } from './zombieRagdoll';
 import { prepareGuardRagdoll } from './guardRagdoll';
 import { CAPITAL, CAPITAL_WALLS, CAPITAL_LADDERS, CAPITAL_OBJECTS, CAPITAL_TREES, CAPITAL_GUARDS, CAPITAL_ENTRANCE_BANNERS, CAPITAL_METALS, capitalDistance, capitalTerrainHeight } from './capitalStronghold';
-import { BANNER_SIZE, createBannerMesh, drawBannerPattern } from './banner';
+import { BANNER_SIZE, createBannerMesh } from './banner';
 import { strongholdRemainsFloor } from './strongholdFloor';
 import { STRONGHOLD_SECOND_FLOOR_CHEST_ID, STRONGHOLD_CHEST_ID, rollStrongholdLoot } from './strongholdChest';
 import * as ThreeLib from 'three';
@@ -5346,7 +5346,7 @@ export function initNeonBruiser(): Cleanup {
                 g.position.set(ladder.x, ladder.bottom, ladder.z); group.add(g);
             }
             for (const [index, anchor] of CAPITAL_ENTRANCE_BANNERS.entries()) {
-                const banner = createBannerMesh(false);
+                const banner = createBannerMesh(false, { capitalPattern: true });
                 banner.name = `capitalEntranceBanner_${index + 1}`;
                 banner.position.set(anchor.x, anchor.y, anchor.z);
                 banner.scale.setScalar(1.85);
@@ -16508,7 +16508,8 @@ export function initNeonBruiser(): Cleanup {
             if (type === 'banner') {
                 ctx.fillStyle = '#65412a';
                 ctx.fillRect(13, 5, 38, 5);
-                drawBannerPattern(ctx, 18, 9, 28, 49);
+                ctx.fillStyle = '#ffffff';
+                ctx.fillRect(18, 9, 28, 49);
             } else if (['bricks', 'shield', 'elementium_ore'].includes(type)) {
                 ctx.fillStyle = { bricks: '#b9694c', shield: '#63758b', elementium_ore: '#8666bb' }[type];
                 ctx.fillRect(8, 8, 48, 48);
