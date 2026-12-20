@@ -12,8 +12,12 @@ export function capitalTerrainHeight(x: number, z: number, original: number): nu
     const shore = 101 + Math.sin(Math.atan2(z - CAPITAL.z, x - CAPITAL.x) * 5) * 4;
     return CAPITAL.baseY - 11 * smooth(Math.min(1, (d - 45) / (shore - 45)));
 }
-const columns = new Map<string, { x: number; z: number; bottom: number }>();
-function column(x: number, z: number, bottom = 0) { columns.set(`${x},${z}`, { x, z, bottom }); }
+const roofBottom = CAPITAL.baseY + CAPITAL.wallHeight;
+export const CAPITAL_ROOF_Y = roofBottom + .5;
+const columns = new Map<string, { x: number; z: number; bottom: number; top: number }>();
+function column(x: number, z: number, bottom = 0, top = roofBottom) {
+    columns.set(`${x},${z}`, { x, z, bottom, top });
+}
 for (let x = -18; x <= 18; x++) column(x, -20);
 for (let z = -19; z <= 15; z++) { column(-18, z); column(18, z); }
 for (let x = -14; x <= 14; x++) column(x, 20, Math.abs(x) <= 2 ? 3 : 0);
@@ -25,19 +29,45 @@ for (const side of [-1, 1]) {
         if (r < 3.3 || r > 4.5) continue;
         // Wide north/inward opening from each tower into the courtyard.
         if (dz <= -2 && dx * side <= -1) continue;
-        column(side * 18 + dx, 20 + dz);
+        column(side * 18 + dx, 20 + dz, 0, CAPITAL_ROOF_Y);
     }
 }
 export const CAPITAL_WALLS: CapitalBox[] = [...columns.values()].map(p => ({
     minX: CAPITAL.x + p.x - .5, maxX: CAPITAL.x + p.x + .5,
     minZ: CAPITAL.z + p.z - .5, maxZ: CAPITAL.z + p.z + .5,
-    minY: CAPITAL.baseY + p.bottom, maxY: CAPITAL.baseY + CAPITAL.wallHeight
+    minY: CAPITAL.baseY + p.bottom, maxY: p.top
 }));
+export const CAPITAL_MAIN_LADDER = {
+    x: CAPITAL.x + 17.25, z: CAPITAL.z - 5, rotation: Math.PI / 2,
+    bottom: CAPITAL.baseY, top: CAPITAL_ROOF_Y
+};
+export const CAPITAL_ROOF_HATCH = {
+    minX: CAPITAL_MAIN_LADDER.x - 1.25, maxX: CAPITAL.x + 17.5,
+    minZ: CAPITAL_MAIN_LADDER.z - 1.25, maxZ: CAPITAL_MAIN_LADDER.z + 1.25
+};
+const hatch = CAPITAL_ROOF_HATCH;
+const westEdge = CAPITAL.x - 18.5;
+const eastEdge = CAPITAL.x + 18.5;
+const towerStart = CAPITAL.z + 15.5;
+function roof(minX: number, maxX: number, minZ: number, maxZ: number): CapitalBox {
+    return { minX, maxX, minZ, maxZ, minY: roofBottom, maxY: CAPITAL_ROOF_Y };
+}
+export const CAPITAL_ROOF = [
+    roof(westEdge, eastEdge, CAPITAL.z - 20.5, hatch.minZ),
+    roof(westEdge, hatch.minX, hatch.minZ, hatch.maxZ),
+    roof(hatch.maxX, eastEdge, hatch.minZ, hatch.maxZ),
+    roof(westEdge, eastEdge, hatch.maxZ, towerStart),
+    // End above the front entrance, between the two tower footprints.
+    roof(CAPITAL.x - 13.5, CAPITAL.x + 13.5, towerStart, CAPITAL.z + 20.5)
+];
+export const CAPITAL_SOLIDS = [...CAPITAL_WALLS, ...CAPITAL_ROOF];
 export const CAPITAL_LADDERS = [
-    { x: CAPITAL.x + 17.25, z: CAPITAL.z - 5, rotation: Math.PI / 2 },
-    { x: CAPITAL.x - 21.25, z: CAPITAL.z + 20, rotation: Math.PI / 2 },
-    { x: CAPITAL.x + 21.25, z: CAPITAL.z + 20, rotation: Math.PI / 2 }
-].map(l => ({ ...l, bottom: CAPITAL.baseY, top: CAPITAL.baseY + 5 }));
+    CAPITAL_MAIN_LADDER,
+    ...[-1, 1].map(side => ({
+        x: CAPITAL.x + side * 21.25, z: CAPITAL.z + 20, rotation: Math.PI / 2,
+        bottom: CAPITAL.baseY, top: CAPITAL_ROOF_Y
+    }))
+];
 export const CAPITAL_TREES = Array.from({ length: 64 }, (_, i) => {
     const angle = i * 2.399963229728653;
     const radius = 49 + ((i * 17) % 33);

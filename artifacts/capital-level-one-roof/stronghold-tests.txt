@@ -1,0 +1,13 @@
+
+> neon-bruiser@1.0.0 test
+> vitest run tests/capitalStronghold.test.ts tests/game.test.ts -t capital|Capital
+
+
+ RUN  v4.1.10 /Users/isaac/Documents/GitHub/survival-game/.worktrees/bro-capital-level-one-roof
+
+
+ Test Files  2 passed (2)
+      Tests  29 passed | 134 skipped (163)
+   Start at  19:39:54
+   Duration  40.71s (transform 2.50s, setup 0ms, import 2.98s, tests 35.52s, environment 4.58s)
+

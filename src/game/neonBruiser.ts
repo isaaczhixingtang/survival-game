@@ -2,7 +2,7 @@
 import { updatePushableRagdoll, REMAINS_LIFETIME, captureRemainsPose, applyRemainsPose } from './pushableRagdoll';
 import { animateZombieRagdoll } from './zombieRagdoll';
 import { prepareGuardRagdoll } from './guardRagdoll';
-import { CAPITAL, CAPITAL_WALLS, CAPITAL_LADDERS, CAPITAL_OBJECTS, CAPITAL_TREES, CAPITAL_GUARDS, CAPITAL_ENTRANCE_BANNERS, CAPITAL_METALS, CAPITAL_HORSE_PEN, CAPITAL_LEGACY_HORSE_PEN, CAPITAL_PREVIOUS_COURTYARD_PEN, CAPITAL_PEN_BOUNDS, CAPITAL_PEN_FEEDERS, CAPITAL_PEN_OBJECTS, capitalPenPoint, capitalDistance, capitalTerrainHeight } from './capitalStronghold';
+import { CAPITAL, CAPITAL_WALLS, CAPITAL_ROOF, CAPITAL_SOLIDS, CAPITAL_MAIN_LADDER, CAPITAL_ROOF_HATCH, CAPITAL_LADDERS, CAPITAL_OBJECTS, CAPITAL_TREES, CAPITAL_GUARDS, CAPITAL_ENTRANCE_BANNERS, CAPITAL_METALS, CAPITAL_HORSE_PEN, CAPITAL_LEGACY_HORSE_PEN, CAPITAL_PREVIOUS_COURTYARD_PEN, CAPITAL_PEN_BOUNDS, CAPITAL_PEN_FEEDERS, CAPITAL_PEN_OBJECTS, capitalPenPoint, capitalDistance, capitalTerrainHeight } from './capitalStronghold';
 import { FENCE_HEIGHT, FENCE_POST, FENCE_RAIL_DEPTH, GATE_DEPTH, HAY_WIDTH, FENCE_DIRECTIONS,
     isFencePiece, createFenceMesh, createFenceGateMesh, poseFenceGate, createHayBaleMesh } from './horsePen';
 import { BANNER_SIZE, createBannerMesh, updateBannerWind } from './banner';
@@ -5375,16 +5375,40 @@ export function initNeonBruiser(): Cleanup {
             const wallMat = new THREE.MeshStandardMaterial({ map: texture, color: 0xb7b0a5, roughness: .9 });
             const geo = new THREE.BoxGeometry(1, 1, 1);
             // Individual block courses make the five-block height visible.
-            const count = CAPITAL_WALLS.reduce((n, box) => n + box.maxY - box.minY, 0);
+            const count = CAPITAL_WALLS.reduce((n, box) => n + Math.ceil(box.maxY - box.minY), 0);
             const walls = new THREE.InstancedMesh(geo, wallMat, count);
             const matrix = new THREE.Matrix4();
             let index = 0;
             for (const box of CAPITAL_WALLS) for (let y = box.minY; y < box.maxY; y++) {
-                matrix.makeTranslation((box.minX + box.maxX) / 2, y + .5, (box.minZ + box.maxZ) / 2);
+                const height = Math.min(1, box.maxY - y);
+                matrix.makeScale(1, height, 1);
+                matrix.setPosition((box.minX + box.maxX) / 2, y + height / 2, (box.minZ + box.maxZ) / 2);
                 walls.setMatrixAt(index++, matrix);
             }
             walls.castShadow = walls.receiveShadow = true;
             group.add(walls);
+            const roof = new THREE.Group();
+            roof.name = 'capitalRoof';
+            for (const box of CAPITAL_ROOF) {
+                const width = box.maxX - box.minX;
+                const height = box.maxY - box.minY;
+                const depth = box.maxZ - box.minZ;
+                const geometry = new THREE.BoxGeometry(width, height, depth);
+                const { position, normal, uv } = geometry.attributes;
+                const x = (box.minX + box.maxX) / 2;
+                const z = (box.minZ + box.maxZ) / 2;
+                // Tile in world units so the brick courses line up across the roof sections.
+                for (let i = 0; i < uv.count; i++) {
+                    const u = normal.getX(i) ? position.getZ(i) + z - CAPITAL.z : position.getX(i) + x - CAPITAL.x;
+                    const v = normal.getY(i) ? position.getZ(i) + z - CAPITAL.z : position.getY(i) + height / 2;
+                    uv.setXY(i, u, v);
+                }
+                const slab = new THREE.Mesh(geometry, wallMat);
+                slab.position.set(x, box.minY + height / 2, z);
+                slab.castShadow = slab.receiveShadow = true;
+                roof.add(slab);
+            }
+            group.add(roof);
             const floorMat = new THREE.MeshStandardMaterial({ color: 0x777570, roughness: .95, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
             const floor = new THREE.Mesh(new THREE.BoxGeometry(37, .3, 41), floorMat);
             floor.position.set(CAPITAL.x, CAPITAL.baseY - .15, CAPITAL.z);
@@ -5396,12 +5420,13 @@ export function initNeonBruiser(): Cleanup {
             }
             const wood = new THREE.MeshStandardMaterial({ color: 0x9b693c, roughness: .9 });
             for (const ladder of CAPITAL_LADDERS) {
+                const height = ladder.top - ladder.bottom;
                 const g = new THREE.Group();
                 for (const x of [-.3, .3]) {
-                    const rail = new THREE.Mesh(new THREE.BoxGeometry(.08, 5, .08), wood);
-                    rail.position.set(x, 2.5, 0); g.add(rail);
+                    const rail = new THREE.Mesh(new THREE.BoxGeometry(.08, height, .08), wood);
+                    rail.position.set(x, height / 2, 0); g.add(rail);
                 }
-                for (let y = .2; y < 5; y += .25) {
+                for (let y = .2; y < height; y += .25) {
                     const rung = new THREE.Mesh(new THREE.BoxGeometry(.65, .06, .08), wood);
                     rung.position.y = y; g.add(rung);
                 }
@@ -14126,12 +14151,24 @@ export function initNeonBruiser(): Cleanup {
                 { x: 520, z: 923.4, bottom: strongholdBaseY + 8, top: strongholdBaseY + 12 }
             );
             if (!playerInCave) ladders.push(...CAPITAL_LADDERS);
-            const candidate = ladders.find(l => Math.hypot(camera.position.x - l.x, camera.position.z - l.z) < 0.8 && feetY >= l.bottom - 0.2 && feetY <= l.top + 0.2);
+            const roofLadder = CAPITAL_MAIN_LADDER;
+            const hatch = CAPITAL_ROOF_HATCH;
+            const atRoofHeight = Math.abs(feetY - roofLadder.top) < .01;
+            // Allow backward input to catch the ladder from the solid side of the hatch rim.
+            const roofEntry = !playerInCave && atRoofHeight && moveForces.backward &&
+                camera.position.x >= hatch.minX - .6 && camera.position.x <= roofLadder.x &&
+                camera.position.z >= hatch.minZ - .6 && camera.position.z <= hatch.maxZ + .6;
+            const candidate = roofEntry ? roofLadder : ladders.find(l => Math.hypot(camera.position.x - l.x, camera.position.z - l.z) < 0.8 && feetY >= l.bottom - 0.2 && feetY <= l.top + 0.2);
             ladderReleaseTimer = Math.max(0, ladderReleaseTimer - delta);
             const facingX = -Math.sin(camera.rotation.y), facingZ = -Math.cos(camera.rotation.y);
             if (ladderGrip) {
                 const stillThere = ladders.some(l => Math.hypot(l.x - ladderGrip.x, l.z - ladderGrip.z) < 0.15 && feetY >= l.bottom - 0.25 && feetY <= l.top + 0.25);
                 if (shouldReleaseLadder(stillThere, moveForces.left || moveForces.right, facingX * ladderGrip.faceX + facingZ * ladderGrip.faceZ)) {
+                    if (ladderGrip.roof && atRoofHeight && moveForces.left !== moveForces.right) {
+                        // A sideways step at the top clears the hatch rim before releasing the ladder.
+                        const right = Number(moveForces.right) - Number(moveForces.left);
+                        camera.position.z = right * -Math.sin(camera.rotation.y) > 0 ? hatch.maxZ + .05 : hatch.minZ - .05;
+                    }
                     ladderGrip = null;
                     ladderReleaseTimer = 0.8;
                     velocity.y = Math.min(velocity.y, 0);
@@ -14141,7 +14178,12 @@ export function initNeonBruiser(): Cleanup {
                 const dx = candidate.x - camera.position.x, dz = candidate.z - camera.position.z;
                 const distance = Math.hypot(dx, dz);
                 if (distance > 0.05 && (dx * facingX + dz * facingZ) / distance > 0.45) {
-                    ladderGrip = { x: candidate.x, z: candidate.z, faceX: dx / distance, faceZ: dz / distance };
+                    const roof = candidate === roofLadder;
+                    if (roof && atRoofHeight) {
+                        camera.position.x = roofLadder.x - .5;
+                        camera.position.z = roofLadder.z;
+                    }
+                    ladderGrip = { x: candidate.x, z: candidate.z, faceX: dx / distance, faceZ: dz / distance, roof };
                     velocity.x = velocity.z = velocity.y = 0;
                 }
             }
@@ -14149,6 +14191,9 @@ export function initNeonBruiser(): Cleanup {
             ladderDirection = nearLadder ? ladderClimbInput(moveForces.forward, moveForces.backward) : 0;
             if (nearLadder) {
                 velocity.y = ladderDirection * 2.2;
+                if (ladderGrip.roof && velocity.y > 0) {
+                    velocity.y = Math.min(velocity.y, Math.max(0, roofLadder.top + 1.6 - camera.position.y) / delta);
+                }
                 ladderPhase += ladderDirection * delta * 7;
                 velocity.x = velocity.z = 0;
                 isGrounded = true;
@@ -14258,7 +14303,7 @@ export function initNeonBruiser(): Cleanup {
                     { minX: 512, maxX: 528, minY: strongholdBaseY + 4, maxY: strongholdBaseY + 12, minZ: 937, maxZ: 938 }
                 ];
                 
-                const collisionBoxes = capitalDistance(px, pz) < 40 ? CAPITAL_WALLS : strongholdAABBs;
+                const collisionBoxes = capitalDistance(px, pz) < 40 ? CAPITAL_SOLIDS : strongholdAABBs;
                 collisionBoxes.forEach(box => {
                     const cx = Math.max(box.minX, Math.min(px, box.maxX));
                     const cz = Math.max(box.minZ, Math.min(pz, box.maxZ));
@@ -14435,6 +14480,7 @@ export function initNeonBruiser(): Cleanup {
                 groundedThisFrame = true;
             }
 
+            const previousEyeY = camera.position.y;
             camera.position.y += velocity.y * delta;
 
             // Resolve vertical AABB collision with placed blocks (grounding & head bump)
@@ -14530,13 +14576,19 @@ export function initNeonBruiser(): Cleanup {
             }
 
             if (!playerInCave && capitalDistance(camera.position.x, camera.position.z) < 40) {
-                const feet = camera.position.y - 1.6;
-                for (const box of CAPITAL_WALLS) {
-                    if (camera.position.x < box.minX - .3 || camera.position.x > box.maxX + .3 || camera.position.z < box.minZ - .3 || camera.position.z > box.maxZ + .3) continue;
-                    if (velocity.y <= 0 && feet >= box.maxY - .35 && feet <= box.maxY) {
-                        camera.position.y = box.maxY + 1.6; velocity.y = 0; groundedThisFrame = true;
-                    } else if (velocity.y > 0 && feet + 1.8 >= box.minY && feet + 1.8 <= box.minY + .3) {
-                        camera.position.y = box.minY - .201; velocity.y = 0;
+                for (const box of CAPITAL_SOLIDS) {
+                    const dx = Math.max(box.minX - camera.position.x, 0, camera.position.x - box.maxX);
+                    const dz = Math.max(box.minZ - camera.position.z, 0, camera.position.z - box.maxZ);
+                    if (dx * dx + dz * dz >= .4 ** 2) continue;
+                    const landingY = box.maxY + 1.6;
+                    const ceilingY = box.minY - .2;
+                    if (velocity.y <= 0 && previousEyeY >= landingY && camera.position.y <= landingY) {
+                        camera.position.y = landingY;
+                        velocity.y = 0;
+                        groundedThisFrame = true;
+                    } else if (velocity.y > 0 && previousEyeY <= ceilingY && camera.position.y >= ceilingY) {
+                        camera.position.y = ceilingY;
+                        velocity.y = 0;
                     }
                 }
             }
@@ -19697,9 +19749,9 @@ export function initNeonBruiser(): Cleanup {
                 }
             }, inCave);
             if (!inCave && capitalDistance(camera.position.x, camera.position.z) < 35) {
-                for (const wall of CAPITAL_WALLS) {
-                    box.min.set(wall.minX, wall.minY, wall.minZ);
-                    box.max.set(wall.maxX, wall.maxY, wall.maxZ);
+                for (const solid of CAPITAL_SOLIDS) {
+                    box.min.set(solid.minX, solid.minY, solid.minZ);
+                    box.max.set(solid.maxX, solid.maxY, solid.maxZ);
                     if (ray.intersectBox(box, hit)) distance = Math.min(distance, hit.distanceTo(camera.position));
                 }
             }

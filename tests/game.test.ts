@@ -3,7 +3,7 @@ import { initNeonBruiser } from '@/game/neonBruiser';
 import { captureRemainsPose } from '../src/game/pushableRagdoll';
 import { gameShellHtml } from '@/game/gameShell';
 import * as strongholdLoot from '@/game/strongholdChest';
-import { CAPITAL_HORSE_PEN, CAPITAL_LEGACY_HORSE_PEN, CAPITAL_PREVIOUS_COURTYARD_PEN, CAPITAL_PEN_BOUNDS, CAPITAL_PEN_OBJECTS, CAPITAL_METALS } from '@/game/capitalStronghold';
+import { CAPITAL_ROOF, CAPITAL_ROOF_Y, CAPITAL_HORSE_PEN, CAPITAL_LEGACY_HORSE_PEN, CAPITAL_PREVIOUS_COURTYARD_PEN, CAPITAL_PEN_BOUNDS, CAPITAL_PEN_OBJECTS, CAPITAL_METALS } from '@/game/capitalStronghold';
 
 // Mock WebRTC APIs to prevent PeerJS from throwing browser incompatibility errors
 global.RTCPeerConnection = class MockRTCPeerConnection {
@@ -2558,27 +2558,99 @@ describe('Survivalism Game Tests', () => {
       const renderedTree = api.scene.children.find((o: any) => Math.abs(o.position.x - tree.x) < .01 && Math.abs(o.position.z - tree.z) < .01);
       expect(renderedTree.visible).toBe(false);
     });
-    it('allows entrance and tower traversal, blocks walls and climbs each first-level ladder', () => {
+    it('keeps the main, rear and tower entrances passable and all three ladders usable', () => {
       api.startNewWorld();
-      api.camera.position.set(-3480, 4.6, 3950); api.updatePlayerPhysics(.016);
-      expect(api.camera.position.z).toBeCloseTo(3950);
-      api.camera.position.set(-3462, 4.6, 3930); api.updatePlayerPhysics(.016);
-      expect(Math.abs(api.camera.position.x - -3462)).toBeGreaterThan(.5);
+      const { x, z, baseY } = api.CAPITAL;
+      const position = api.camera.position;
+      const standAt = (dx: number, dz: number, yaw: number) => {
+        position.set(x + dx, baseY + 1.6, z + dz);
+        api.camera.rotation.set(0, yaw, 0);
+        api.velocity.set(0, 0, 0);
+      };
+      const move = (code: string, frames: number) => {
+        api.onKeyDown({ code, preventDefault() {} });
+        for (let i = 0; i < frames; i++) api.updatePlayerPhysics(1 / 60);
+        api.onKeyUp({ code });
+      };
+      standAt(0, 22, 0);
+      move('KeyW', 65);
+      expect(position.z).toBeLessThan(z + 19);
+      standAt(-10, -5, 0);
+      move('KeyW', 65);
+      expect(position.z).toBeLessThan(z - 8);
+      standAt(16, 0, -Math.PI / 2);
+      move('KeyW', 65);
+      expect(position.x).toBeCloseTo(x + 17.1);
       for (const side of [-1, 1]) {
-        api.camera.position.set(-3480 + side * 16, 4.6, 3947); api.updatePlayerPhysics(.016);
-        expect(api.camera.position.x).toBeCloseTo(-3480 + side * 16);
+        standAt(side * 15, 16, -side * Math.PI * 3 / 4);
+        move('KeyW', 85);
+        expect(position.z).toBeGreaterThan(z + 19);
       }
-      for (const ladder of api.CAPITAL_LADDERS) {
-        api.onKeyUp({ code: 'KeyW' });
-        api.camera.position.set(ladder.x - .5, 4.6, ladder.z); api.camera.rotation.set(0, -Math.PI / 2, 0);
-        api.onKeyDown({ code: 'KeyW', preventDefault() {} });
-        api.updatePlayerPhysics(.1);
-        expect(api.camera.position.y).toBeGreaterThan(4.6);
-        api.onKeyUp({ code: 'KeyW' });
-        api.onKeyDown({ code: 'KeyA', preventDefault() {} }); api.updatePlayerPhysics(.1);
-        api.onKeyUp({ code: 'KeyA' });
-        for (let i = 0; i < 10; i++) api.updatePlayerPhysics(.1);
+      for (const [index, ladder] of api.CAPITAL_LADDERS.entries()) {
+        const side = index === 1 ? -1 : 1;
+        standAt(ladder.x - x - .5 * side, ladder.z - z, -side * Math.PI / 2);
+        move('KeyW', 150);
+        expect(position.y - 1.6, `ladder ${index} at ${position.toArray()}`).toBeGreaterThanOrEqual(ladder.top - .01);
+        move('KeyS', 165);
+        expect(position.y).toBeCloseTo(baseY + 1.6);
+        move('KeyA', 1);
+        for (let i = 0; i < 50; i++) api.updatePlayerPhysics(1 / 60);
       }
+    });
+
+    it('renders and supports the roof, and lets players step off and climb back through the hatch', () => {
+      api.startNewWorld();
+      const [ladder] = api.CAPITAL_LADDERS;
+      const { x, z, baseY } = api.CAPITAL;
+      const { position, rotation } = api.camera;
+      const roof = api.scene.getObjectByName('capitalRoof');
+      expect(roof.children).toHaveLength(CAPITAL_ROOF.length);
+      roof.children.forEach((mesh: THREE.Mesh, i: number) => {
+        const b = CAPITAL_ROOF[i];
+        const bounds = new THREE.Box3().setFromObject(mesh);
+        expect(bounds.min.toArray()).toEqual([b.minX, b.minY, b.minZ]);
+        expect(bounds.max.toArray()).toEqual([b.maxX, b.maxY, b.maxZ]);
+      });
+      const step = (frames: number) => {
+        for (let i = 0; i < frames; i++) api.updatePlayerPhysics(1 / 60);
+      };
+      const move = (code: string, frames: number) => {
+        api.onKeyDown({ code, preventDefault() {} });
+        step(frames);
+        api.onKeyUp({ code });
+      };
+      position.set(ladder.x - .5, baseY + 1.6, ladder.z);
+      rotation.set(0, -Math.PI / 2, 0);
+      move('KeyW', 160);
+      expect(position.y).toBeCloseTo(CAPITAL_ROOF_Y + 1.6);
+      move('KeyD', 8);
+      expect(position.z).toBeGreaterThan(ladder.z + 1.25);
+      expect(position.y).toBeCloseTo(CAPITAL_ROOF_Y + 1.6);
+      rotation.set(0, Math.PI / 2, 0);
+      move('KeyW', 36);
+      expect(position.x).toBeLessThan(ladder.x - 2);
+      expect(position.y).toBeCloseTo(CAPITAL_ROOF_Y + 1.6);
+      rotation.set(0, -Math.PI / 2, 0);
+      move('KeyW', 30);
+      step(45); // Let the ladder release cooldown elapse.
+      api.camera.lookAt(ladder.x, position.y, ladder.z);
+      move('KeyS', 160);
+      expect(position.y).toBeCloseTo(baseY + 1.6);
+      expect(position.x).toBeCloseTo(ladder.x - .5);
+      expect(position.z).toBeCloseTo(ladder.z);
+
+      // Leave the bottom of the ladder before checking the solid ceiling.
+      move('KeyA', 1);
+      position.set(x, 7.7, z);
+      api.velocity.set(0, 8, 0);
+      step(1);
+      expect(position.y).toBeCloseTo(7.8);
+      expect(api.velocity.y).toBe(0);
+      // A fast fall crosses the roof surface in one frame.
+      position.set(x, 11, z - 12);
+      api.velocity.set(0, -65, 0);
+      step(1);
+      expect(position.y).toBeCloseTo(CAPITAL_ROOF_Y + 1.6);
     });
   });
 
