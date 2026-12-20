@@ -3,8 +3,13 @@ export type QuantomStage = typeof QUANTOM_STAGES[number];
 
 const FLICKER_DURATION = .24;
 
+function nextShiftDelay(random: () => number) {
+    // Favor quick changes and mix in occasional longer holds.
+    return .75 + 3 * random() ** 2;
+}
+
 export function createQuantomPlantState(stage: QuantomStage, random = Math.random) {
-    return { stage, untilShift: 2.5 + random() * 9, flicker: 0 };
+    return { stage, untilShift: nextShiftDelay(random), flicker: 0 };
 }
 
 export function advanceQuantomPlant(state: ReturnType<typeof createQuantomPlantState>, delta: number, random = Math.random) {
@@ -14,7 +19,7 @@ export function advanceQuantomPlant(state: ReturnType<typeof createQuantomPlantS
         const current = QUANTOM_STAGES.indexOf(state.stage);
         const offset = 1 + Math.floor(random() * (QUANTOM_STAGES.length - 1));
         state.stage = QUANTOM_STAGES[(current + offset) % QUANTOM_STAGES.length];
-        state.untilShift = 3.5 + random() * 7;
+        state.untilShift = nextShiftDelay(random);
         state.flicker = FLICKER_DURATION;
     }
     return {
