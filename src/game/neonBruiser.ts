@@ -8175,7 +8175,7 @@ export function initNeonBruiser(): Cleanup {
                             }
                         }
                         return;
-                    } else if (item && ['log', 'planks', 'crafting_bench', 'stone', 'iron_block', 'gold_block', 'smooth_stone', 'stone_cutter', 'boat', 'stone_stairs', 'stone_slab', 'wooden_stairs', 'door', 'ladder', 'wool', 'bed', 'furnace', 'chest', 'sand', 'tnt', 'unlit_campfire'].includes(item)) {
+                    } else if (item && ['log', 'planks', 'crafting_bench', 'stone', 'iron_block', 'gold_block', 'smooth_stone', 'stone_cutter', 'boat', 'stone_stairs', 'stone_slab', 'wooden_stairs', 'door', 'ladder', 'wool', 'bed', 'furnace', 'chest', 'sand', 'tnt', 'unlit_campfire', 'torch'].includes(item)) {
                         const placed = tryPlaceBlock();
                         if (placed) return;
                         triggerWeaponSwing(item);
@@ -8183,7 +8183,7 @@ export function initNeonBruiser(): Cleanup {
                         const now = Date.now();
                         if (now - lastWeaponSwingTime >= 400) {
                             triggerWeaponSwing(item);
-                            const aimedObj = getPlacedObjectAimTarget();
+                            const aimedObj = getTorchAimTarget() || getPlacedObjectAimTarget();
                             if (aimedObj) {
                                 aimedObj.hits = (aimedObj.hits || 0) + 1;
                                 AudioSynth.playHit(aimedObj.pos);
@@ -8214,6 +8214,13 @@ export function initNeonBruiser(): Cleanup {
                     }
                 } else if (e.button === 2) { // Right click
                     e.preventDefault();
+                    const target = getTorchAimTarget();
+                    const held = hotbarItems[selectedHotbarIndex];
+                    if (target && !target.torchLit && (held === 'torch' || held === 'flint_and_steel')) {
+                        setTorchLit(target, true, true);
+                        if (held === 'flint_and_steel') useToolInHand();
+                        return;
+                    }
                     triggerKick();
                 }
             }
@@ -10335,7 +10342,8 @@ export function initNeonBruiser(): Cleanup {
                 chestInventoryItems: obj.chestInventoryItems || null,
                 chestInventoryCounts: obj.chestInventoryCounts || null,
                 chestInventoryDurability: obj.chestInventoryDurability || null,
-                inCave: isDimensionCave(obj.inCave)
+                inCave: isDimensionCave(obj.inCave),
+                torchLit: obj.torchLit, torchNormal: obj.torchNormal
             }));
             
             const savedCycleMs = (Date.now() + timeOffset) % (CYCLE_DURATION * 1000);
@@ -10536,7 +10544,7 @@ export function initNeonBruiser(): Cleanup {
              if (save.placedObjects) {
                  save.placedObjects.forEach(obj => {
                      const pos = new THREE.Vector3(obj.x, obj.y, obj.z);
-                     const spawned = spawnPlacedObject(obj.type, pos, false, obj.id);
+                     const spawned = spawnPlacedObject(obj.type, pos, false, obj.id, obj.torchNormal, obj.torchLit);
                      if (spawned) {
                          spawned.isOpen = !!obj.isOpen;
                          spawned.initialRotationY = typeof obj.initialRotationY === 'number' ? obj.initialRotationY : (spawned.mesh ? spawned.mesh.rotation.y : 0);
@@ -11457,7 +11465,7 @@ export function initNeonBruiser(): Cleanup {
                     if (msg.placedObjects) {
                         msg.placedObjects.forEach(obj => {
                             const pos = new THREE.Vector3(obj.x, obj.y, obj.z);
-                            const spawned = spawnPlacedObject(obj.type, pos, false, obj.id);
+                            const spawned = spawnPlacedObject(obj.type, pos, false, obj.id, obj.torchNormal, obj.torchLit);
                             if (spawned) {
                                 spawned.isOpen = !!obj.isOpen;
                                 spawned.initialRotationY = typeof obj.initialRotationY === 'number' ? obj.initialRotationY : (spawned.mesh ? spawned.mesh.rotation.y : 0);
@@ -11632,13 +11640,18 @@ export function initNeonBruiser(): Cleanup {
                     takeDamage(msg.damage, msg.knockbackX, msg.knockbackZ, "Killed by Opponent!");
                     break;
                 case 'place-block':
-                    spawnPlacedObject(msg.blockType, new THREE.Vector3(msg.x, msg.y, msg.z), false, msg.id);
+                    spawnPlacedObject(msg.blockType, new THREE.Vector3(msg.x, msg.y, msg.z), false, msg.id, msg.torchNormal, msg.torchLit);
                     const spawned = placedObjects[placedObjects.length - 1];
                     if (spawned) {
                         spawned.inCave = msg.inCave !== undefined ? isDimensionCave(msg.inCave) : isDimensionCave(opponentInCave);
                         spawned.mesh.visible = (isDimensionCave(spawned.inCave) === isDimensionCave(playerInCave));
                     }
                     break;
+                case 'torch-state': {
+                    const torch = placedObjects.find(o => o.id === msg.id && o.type === 'torch');
+                    if (torch) { setTorchLit(torch, !!msg.lit, false); if (isHost) saveWorld(false); }
+                    break;
+                }
                 case 'chest-open-request':
                     if (isHost) {
                         const requestedChest = placedObjects.find(o => o.type === 'chest' && o.id === msg.id);
@@ -12201,7 +12214,8 @@ export function initNeonBruiser(): Cleanup {
                     chestInventoryItems: obj.chestInventoryItems || null,
                     chestInventoryCounts: obj.chestInventoryCounts || null,
                     chestInventoryDurability: obj.chestInventoryDurability || null,
-                    inCave: isDimensionCave(obj.inCave)
+                    inCave: isDimensionCave(obj.inCave),
+                    torchLit: obj.torchLit, torchNormal: obj.torchNormal
                 })),
                 minedStoneCoords: Array.from(minedStoneCoords),
                 choppedTreeCoords: Array.from(choppedTreeCoords),
@@ -12538,6 +12552,7 @@ export function initNeonBruiser(): Cleanup {
                 updateHunger(delta);
                 updateFurnaces(delta);
                 updateCampfires(delta);
+                updatePlacedTorches();
                 updateBlockCracksDecay(delta);
                 updateFishing(delta);
                 updateFloatingBlocks(delta);
@@ -19284,9 +19299,79 @@ export function initNeonBruiser(): Cleanup {
             return group;
         }
 
-        function spawnPlacedObject(type, pos, sendNetwork = false, existingId = null) {
+        function createPlacedTorchMesh(normal, lit) {
+            const group = new THREE.Group();
+            const stick = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.52, 0.10), new THREE.MeshStandardMaterial({color: 0x80512d}));
+            stick.position.y = 0.26; group.add(stick);
+            const flame = new THREE.Group(); flame.name = 'torchFlame';
+            const core = new THREE.Mesh(new THREE.SphereGeometry(0.105, 8, 6), new THREE.MeshBasicMaterial({color: 0xffb52e}));
+            core.scale.y = 1.4; core.position.y = 0.57; flame.add(core);
+            const light = new THREE.PointLight(0xffa23b, 2, 12, 2); light.position.y = 0.65; flame.add(light);
+            flame.visible = lit !== false; group.add(flame);
+            if (normal && !normal.y) { group.rotation.z = -normal.x * 0.45; group.rotation.x = normal.z * 0.45; }
+            return group;
+        }
+
+        function getTorchPlacement() {
+            const direction = new THREE.Vector3(); camera.getWorldDirection(direction);
+            const ray = new THREE.Raycaster(camera.position, direction, 0, 6);
+            const surfaces = placedObjects.filter(o => o.type !== 'torch' && o.type !== 'fire' && isDimensionCave(o.inCave) === isDimensionCave(playerInCave));
+            surfaces.forEach(o => o.mesh.updateMatrixWorld(true));
+            const hits = ray.intersectObjects(surfaces.map(o => o.mesh), true);
+            let terrain = null;
+            for (let distance = 0; distance <= 6; distance += 0.05) {
+                const point = camera.position.clone().addScaledVector(direction, distance);
+                const height = getTerrainHeight(point.x, point.z, playerInCave);
+                if (point.y <= height) { terrain = new THREE.Vector3(point.x, height, point.z); break; }
+            }
+            if (hits.length && (!terrain || hits[0].distance <= camera.position.distanceTo(terrain) + 0.1)) {
+                const hit = hits[0];
+                const n = hit.face.normal.clone().transformDirection(hit.object.matrixWorld);
+                if (n.y < -0.5) return null;
+                const normal = n.y > 0.5 ? {x: 0, y: 1, z: 0} : Math.abs(n.x) > Math.abs(n.z) ? {x: Math.sign(n.x), y: 0, z: 0} : {x: 0, y: 0, z: Math.sign(n.z)};
+                return {pos: hit.point.clone().addScaledVector(new THREE.Vector3(normal.x, normal.y, normal.z), 0.02), normal};
+            }
+            return terrain ? {pos: terrain, normal: {x: 0, y: 1, z: 0}} : null;
+        }
+
+        function getTorchAimTarget() {
+            const dir = new THREE.Vector3(); camera.getWorldDirection(dir);
+            const ray = new THREE.Raycaster(camera.position, dir, 0, 6);
+            const objects = placedObjects.filter(o => isDimensionCave(o.inCave) === isDimensionCave(playerInCave));
+            objects.filter(o => o.mesh).forEach(o => o.mesh.updateMatrixWorld(true));
+            const hits = ray.intersectObjects(objects.filter(o => o.mesh).map(o => o.mesh), true);
+            if (!hits.length) return null;
+            let node = hits[0].object;
+            while (node && !objects.some(o => o.mesh === node)) node = node.parent;
+            return objects.find(o => o.mesh === node && o.type === 'torch') || null;
+        }
+
+        function setTorchLit(obj, lit, sync) {
+            obj.torchLit = lit;
+            const flame = obj.mesh.getObjectByName('torchFlame'); if (flame) flame.visible = lit;
+            if (sync && isConnected) sendNetworkMessage({type: 'torch-state', id: obj.id, lit});
+            if (sync) saveWorld(false);
+        }
+
+        function updatePlacedTorches() {
+            if (currentWeather !== 'rain' && currentWeather !== 'thunder') return;
+            if (isConnected && !isHost) return;
+            for (const obj of placedObjects) {
+                if (obj.type !== 'torch' || !obj.torchLit || isDimensionCave(obj.inCave)) continue;
+                const origin = obj.pos.clone().add(new THREE.Vector3(0, 0.65, 0));
+                const ray = new THREE.Raycaster(origin, new THREE.Vector3(0, 1, 0), 0.01, 1000);
+                const roofs = placedObjects.filter(o => o !== obj && o.type !== 'torch' && o.type !== 'fire' && isDimensionCave(o.inCave) === isDimensionCave(obj.inCave));
+                roofs.filter(o => o.mesh).forEach(o => o.mesh.updateMatrixWorld(true));
+                if (!ray.intersectObjects(roofs.filter(o => o.mesh).map(o => o.mesh), true).length) setTorchLit(obj, false, true);
+            }
+        }
+
+        function spawnPlacedObject(type, pos, sendNetwork = false, existingId = null, torchNormal = null, torchLit = true) {
             let mesh;
-            if (type === 'wool') {
+            if (type === 'torch') {
+                mesh = createPlacedTorchMesh(torchNormal, torchLit);
+                mesh.position.copy(pos);
+            } else if (type === 'wool') {
                 mesh = createPlacedWoolMesh();
                 mesh.position.copy(pos);
             } else if (type === 'bed') {
@@ -19592,6 +19677,8 @@ export function initNeonBruiser(): Cleanup {
                     pos: pos.clone(),
                     inCave: isDimensionCave(playerInCave),
                     initialRotationY: mesh.rotation.y,
+                    torchNormal: type === 'torch' ? (torchNormal || {x: 0, y: 1, z: 0}) : undefined,
+                    torchLit: type === 'torch' ? torchLit !== false : undefined,
                     burnTimeLeft: type === 'campfire' ? 60.0 : 0
                 };
                 placedObjects.push(newObj);
@@ -19616,7 +19703,7 @@ export function initNeonBruiser(): Cleanup {
                         y: pos.y,
                         z: pos.z,
                         inCave: isDimensionCave(playerInCave),
-                        id: newObj.id
+                        id: newObj.id, torchNormal: newObj.torchNormal, torchLit: newObj.torchLit
                     });
                 }
                 return newObj;
@@ -19627,12 +19714,13 @@ export function initNeonBruiser(): Cleanup {
         function updatePlacementPreview() {
             if (!placementPreview) return;
             const item = hotbarItems[selectedHotbarIndex];
-            const placeableItems = ['log', 'planks', 'crafting_bench', 'stone', 'iron_block', 'gold_block', 'smooth_stone', 'stone_cutter', 'boat', 'stone_stairs', 'stone_slab', 'wooden_stairs', 'door', 'ladder', 'wool', 'bed', 'furnace', 'chest', 'coral', 'sand', 'tnt', 'unlit_campfire'];
+            const placeableItems = ['log', 'planks', 'crafting_bench', 'stone', 'iron_block', 'gold_block', 'smooth_stone', 'stone_cutter', 'boat', 'stone_stairs', 'stone_slab', 'wooden_stairs', 'door', 'ladder', 'wool', 'bed', 'furnace', 'chest', 'coral', 'sand', 'tnt', 'unlit_campfire', 'torch'];
             if (!item || !placeableItems.includes(item)) {
                 placementPreview.visible = false;
                 return;
             }
-            const placePos = getGroundIntersectPoint(6.0);
+            const torchPlacement = item === 'torch' ? getTorchPlacement() : null;
+            const placePos = item === 'torch' ? torchPlacement?.pos : getGroundIntersectPoint(6.0);
             if (!placePos) {
                 placementPreview.visible = false;
                 return;
@@ -19640,6 +19728,7 @@ export function initNeonBruiser(): Cleanup {
             const widthX = (item === 'crafting_bench') ? 1.6 : ((item === 'chest' || item === 'bed') ? 0.8 : ((item === 'unlit_campfire') ? 0.7 : 0.9));
             const widthZ = (item === 'crafting_bench') ? 0.7 : ((item === 'chest' || item === 'bed') ? 0.8 : ((item === 'unlit_campfire') ? 0.7 : 0.9));
             const height = (item === 'crafting_bench') ? 1.0 : (item === 'door' ? 1.8 : ((item === 'stone_slab' || item === 'bed') ? 0.45 : ((item === 'unlit_campfire') ? 0.25 : 0.9)));
+            if (item === 'torch') { placementPreview.scale.set(0.12, 0.55, 0.12); placementPreview.position.set(placePos.x, placePos.y + 0.275, placePos.z); placementPreview.visible = true; return; }
             placementPreview.scale.set(widthX, height, widthZ);
             placementPreview.position.set(placePos.x, placePos.y + height / 2, placePos.z);
             placementPreview.visible = true;
@@ -19668,10 +19757,11 @@ export function initNeonBruiser(): Cleanup {
 
         function tryPlaceBlock() {
             const item = hotbarItems[selectedHotbarIndex];
-            const placeableItems = ['log', 'planks', 'crafting_bench', 'stone', 'iron_block', 'gold_block', 'smooth_stone', 'stone_cutter', 'boat', 'stone_stairs', 'stone_slab', 'wooden_stairs', 'door', 'ladder', 'wool', 'bed', 'furnace', 'chest', 'coral', 'sand', 'tnt', 'unlit_campfire'];
+            const placeableItems = ['log', 'planks', 'crafting_bench', 'stone', 'iron_block', 'gold_block', 'smooth_stone', 'stone_cutter', 'boat', 'stone_stairs', 'stone_slab', 'wooden_stairs', 'door', 'ladder', 'wool', 'bed', 'furnace', 'chest', 'coral', 'sand', 'tnt', 'unlit_campfire', 'torch'];
             if (!item || !placeableItems.includes(item)) return false;
             
-            const placePos = getGroundIntersectPoint(6.0);
+            const torchPlacement = item === 'torch' ? getTorchPlacement() : null;
+            const placePos = item === 'torch' ? torchPlacement?.pos : getGroundIntersectPoint(6.0);
             if (!placePos) return false;
             
             hotbarCounts[selectedHotbarIndex]--;
@@ -19682,7 +19772,7 @@ export function initNeonBruiser(): Cleanup {
             updateHotbarUI();
             updateInventoryUI();
             
-            spawnPlacedObject(item, placePos, true);
+            spawnPlacedObject(item, placePos, true, null, torchPlacement?.normal);
             AudioSynth.playHit(placePos);
             saveWorld(false);
             return true;
@@ -27654,7 +27744,7 @@ export function initNeonBruiser(): Cleanup {
             // Internal functions
             takeDamage,
             handleFallLanding,
-            spawnPlacedObject,
+            spawnPlacedObject, setWeather, updatePlacedTorches, setTorchLit, getTorchPlacement, getTorchAimTarget,
             CAPITAL, CAPITAL_WALLS, CAPITAL_LADDERS, CAPITAL_OBJECTS, CAPITAL_TREES, ensureCapitalObjects, updateChunks, updateDayNightCycle,
             get capitalObjectsGenerated() { return capitalObjectsGenerated; },
             rollStrongholdLoot, ensureStrongholdChest, openChestUI, closeChestUI,
