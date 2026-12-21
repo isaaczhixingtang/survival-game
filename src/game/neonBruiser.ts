@@ -1873,6 +1873,7 @@ export function initNeonBruiser(): Cleanup {
         let capitalGarden;
         let respawnPoint = null; // { x, y, z, inCave }
         let capitalObjectsGenerated = false;
+        let capitalChestLootInitialized = false;
         let capitalExtraBedsGenerated = false;
         let capitalGapBedsGenerated = false;
         let capitalMiddleBedsGenerated = false;
@@ -5316,7 +5317,9 @@ export function initNeonBruiser(): Cleanup {
             if (!isHost) return false;
             const metalsChanged = ensureCapitalMetals();
             const penChanged = ensureCapitalPen();
-            if (capitalObjectsGenerated && capitalExtraBedsGenerated && capitalGapBedsGenerated && capitalMiddleBedsGenerated) return metalsChanged || penChanged;
+            if (capitalObjectsGenerated && capitalExtraBedsGenerated && capitalGapBedsGenerated && capitalMiddleBedsGenerated) {
+                return ensureCapitalChestLoot() || metalsChanged || penChanged;
+            }
             const previousRespawn = respawnPoint;
             for (const item of CAPITAL_OBJECTS) {
                 if (item.type === 'iron_block' || item.type === 'gold_block') continue;
@@ -5340,6 +5343,18 @@ export function initNeonBruiser(): Cleanup {
             capitalExtraBedsGenerated = true;
             capitalGapBedsGenerated = true;
             capitalMiddleBedsGenerated = true;
+            ensureCapitalChestLoot();
+            return true;
+        }
+
+        function ensureCapitalChestLoot() {
+            if (capitalChestLootInitialized) return false;
+            for (const item of CAPITAL_OBJECTS) {
+                if (item.type !== 'chest') continue;
+                const chest = placedObjects.find(obj => obj.id === item.id && obj.type === 'chest');
+                if (chest && !chest.chestInventoryItems?.some(Boolean)) fillStrongholdChest(chest);
+            }
+            capitalChestLootInitialized = true;
             return true;
         }
 
@@ -5583,6 +5598,17 @@ export function initNeonBruiser(): Cleanup {
             for (const light of capitalTorchLights) light.visible = visible;
         }
 
+        function fillStrongholdChest(chest) {
+            chest.chestInventoryItems = new Array(27).fill(null);
+            chest.chestInventoryCounts = new Array(27).fill(0);
+            chest.chestInventoryDurability = new Array(27).fill(null);
+            rollStrongholdLoot().forEach((stack, i) => {
+                chest.chestInventoryItems[i] = stack.type;
+                chest.chestInventoryCounts[i] = stack.count;
+                chest.chestInventoryDurability[i] = isTool(stack.type) ? getMaxDurability(stack.type) : null;
+            });
+        }
+
         function ensureStrongholdChest() {
             if (!isHost) return false;
             let changed = false;
@@ -5594,14 +5620,7 @@ export function initNeonBruiser(): Cleanup {
                     const chest = spawnPlacedObject('chest', new THREE.Vector3(524, strongholdBaseY + (floor - 1) * 4, 934), false, id);
                     chest.inCave = false;
                     chest.mesh.visible = !isDimensionCave(playerInCave);
-                    chest.chestInventoryItems = new Array(27).fill(null);
-                    chest.chestInventoryCounts = new Array(27).fill(0);
-                    chest.chestInventoryDurability = new Array(27).fill(null);
-                    rollStrongholdLoot().forEach((stack, i) => {
-                        chest.chestInventoryItems[i] = stack.type;
-                        chest.chestInventoryCounts[i] = stack.count;
-                        chest.chestInventoryDurability[i] = isTool(stack.type) ? getMaxDurability(stack.type) : null;
-                    });
+                    fillStrongholdChest(chest);
                 }
                 // Also mark existing objects without rerolling their contents during migration.
                 if (floor === 3) strongholdChestGenerated = true;
@@ -10753,6 +10772,7 @@ export function initNeonBruiser(): Cleanup {
                 physicsMode: physicsMode,
                 date: new Date().toLocaleString(),
                 capitalObjectsGenerated,
+                capitalChestLootInitialized,
                 capitalExtraBedsGenerated,
                 capitalGapBedsGenerated,
                 capitalMiddleBedsGenerated,
@@ -10969,6 +10989,7 @@ export function initNeonBruiser(): Cleanup {
              }
              
              capitalObjectsGenerated = !!save.capitalObjectsGenerated;
+             capitalChestLootInitialized = !!save.capitalChestLootInitialized;
              capitalExtraBedsGenerated = !!save.capitalExtraBedsGenerated;
              capitalGapBedsGenerated = !!save.capitalGapBedsGenerated;
              capitalMiddleBedsGenerated = !!save.capitalMiddleBedsGenerated;
@@ -11627,6 +11648,7 @@ export function initNeonBruiser(): Cleanup {
 
         function resetGameScene() {
             capitalObjectsGenerated = false;
+            capitalChestLootInitialized = false;
             capitalExtraBedsGenerated = false;
             capitalGapBedsGenerated = false;
             capitalMiddleBedsGenerated = false;
@@ -11849,6 +11871,7 @@ export function initNeonBruiser(): Cleanup {
                     break;
                 case 'init-map':
                     capitalObjectsGenerated = !!msg.capitalObjectsGenerated;
+                    capitalChestLootInitialized = !!msg.capitalChestLootInitialized;
                     capitalExtraBedsGenerated = !!msg.capitalExtraBedsGenerated;
                     capitalGapBedsGenerated = !!msg.capitalGapBedsGenerated;
                     capitalMiddleBedsGenerated = !!msg.capitalMiddleBedsGenerated;
@@ -12633,6 +12656,7 @@ export function initNeonBruiser(): Cleanup {
             sendNetworkMessage({
                 type: 'init-map',
                 capitalObjectsGenerated,
+                capitalChestLootInitialized,
                 capitalExtraBedsGenerated,
                 capitalGapBedsGenerated,
                 capitalMiddleBedsGenerated,

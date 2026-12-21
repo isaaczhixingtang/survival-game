@@ -1,0 +1,119 @@
+Automated tests — npm test -- --reporter=verbose
+
+ ✓ tests/capitalStronghold.test.ts > capital island blueprint > supports the roof on six third-floor pillars and lines the three-course perimeter with inward-facing torches 9ms
+ ✓ tests/capitalStronghold.test.ts > capital island blueprint > is exactly 5000 blocks from Stronghold 1 and leaves all existing islands untouched 3ms
+ ✓ tests/capitalStronghold.test.ts > capital island blueprint > copies the third-floor perimeter, pillars and inward-facing torches to the fourth floor 4ms
+ ✓ tests/capitalStronghold.test.ts > capital island blueprint > keeps a flat castle site and a complete ocean ring despite arbitrary procedural mountains 12ms
+ ✓ tests/capitalStronghold.test.ts > capital island blueprint > continues the exterior footprint and leaves a door and stair shaft in each tower 4ms
+ ✓ tests/capitalStronghold.test.ts > capital island blueprint > covers the courtyard and rear room with a single-level roof while leaving a clear ladder hatch 9ms
+ ✓ tests/capitalStronghold.test.ts > capital island blueprint > lines the shallow pool with grass and leaves the hatch and its landing clear 131ms
+ ✓ tests/capitalStronghold.test.ts > capital island blueprint > leaves both stair shafts open and builds exactly four full courses above the fourth roof 2ms
+ ✓ tests/capitalStronghold.test.ts > capital island blueprint > covers the centered 18-by-18 garden opening with a flat fourth roof and retains the lower openings 401ms
+ ✓ tests/capitalStronghold.test.ts > capital island blueprint > leaves human-sized main, rear room and tower entrances open 1ms
+ ✓ tests/capitalStronghold.test.ts > capital island blueprint > fits eleven beds in each of four rows, clear of walls, furniture and the rear entrance 3ms
+ ✓ tests/capitalStronghold.test.ts > capital island blueprint > matches the furnishing inventory and keeps deterministic harvestable trees clear of the castle 0ms
+ ✓ tests/capitalStronghold.test.ts > capital island blueprint > fits a 15-by-10 pen inside the courtyard across from the metal blocks 10ms
+ ✓ tests/capitalStronghold.test.ts > capital island blueprint > flanks the exterior doorway and groups all ten metal blocks on the right in the courtyard 4ms
+ ✓ tests/strongholdChest.test.ts > independent stronghold chest loot > allows an empty chest at every exact exclusive threshold 2ms
+ ✓ tests/strongholdChest.test.ts > independent stronghold chest loot > awards iron_sword just below its threshold independently 1ms
+ ✓ tests/strongholdChest.test.ts > independent stronghold chest loot > awards stone_axe just below its threshold independently 0ms
+ ✓ tests/strongholdChest.test.ts > independent stronghold chest loot > awards bricks just below its threshold independently 0ms
+ ✓ tests/strongholdChest.test.ts > independent stronghold chest loot > awards shield just below its threshold independently 0ms
+ ✓ tests/strongholdChest.test.ts > independent stronghold chest loot > awards iron_ingot just below its threshold independently 0ms
+ ✓ tests/strongholdChest.test.ts > independent stronghold chest loot > awards elementium_ore just below its threshold independently 0ms
+ ✓ tests/strongholdChest.test.ts > independent stronghold chest loot > allows all six rewards in one chest 2ms
+ ✓ tests/strongholdChest.test.ts > independent stronghold chest loot > gives stone_axe an equal quarter of the stone-tool pool 0ms
+ ✓ tests/strongholdChest.test.ts > independent stronghold chest loot > gives stone_pickaxe an equal quarter of the stone-tool pool 0ms
+ ✓ tests/strongholdChest.test.ts > independent stronghold chest loot > gives stone_shovel an equal quarter of the stone-tool pool 0ms
+ ✓ tests/strongholdChest.test.ts > independent stronghold chest loot > gives stone_sword an equal quarter of the stone-tool pool 0ms
+ ✓ tests/strongholdChest.test.ts > independent stronghold chest loot > includes quantity bucket 0 for bricks and ingots 0ms
+ ✓ tests/strongholdChest.test.ts > independent stronghold chest loot > includes quantity bucket 1 for bricks and ingots 0ms
+ ✓ tests/strongholdChest.test.ts > independent stronghold chest loot > includes quantity bucket 2 for bricks and ingots 0ms
+ ✓ tests/strongholdChest.test.ts > minimum occupied stronghold loot slots > fills failed rolls with five separate brick stacks using the original quantity range 0ms
+ ✓ tests/strongholdChest.test.ts > minimum occupied stronghold loot slots > preserves all six successful rewards without extra rolls 0ms
+ ✓ tests/strongholdChest.test.ts > minimum occupied stronghold loot slots > fills around successful rare rewards without rolling them again 1ms
+ ✓ tests/game.test.ts > Survivalism Game Tests > two-floor stronghold chest generation > rolls each new chest independently and fills at least five occupied slots 476ms
+ ✓ tests/game.test.ts > Survivalism Game Tests > two-floor stronghold chest generation > preserves legacy third-floor contents with generation flag true 406ms
+ ✓ tests/game.test.ts > Survivalism Game Tests > two-floor stronghold chest generation > preserves legacy third-floor contents with generation flag false 386ms
+ ✓ tests/game.test.ts > Survivalism Game Tests > two-floor stronghold chest generation > keeps an empty legacy third-floor chest empty during migration 433ms
+ ✓ tests/game.test.ts > Survivalism Game Tests > two-floor stronghold chest generation > adds only the second-floor chest when the legacy third-floor chest was removed 338ms
+ ✓ tests/game.test.ts > Survivalism Game Tests > stronghold floor 2 chest > places one accessible chest with initialized loot and durability 346ms
+ ✓ tests/game.test.ts > Survivalism Game Tests > stronghold floor 2 chest > sends stable chest IDs and contents in the map and synchronizes slot changes 395ms
+ ✓ tests/game.test.ts > Survivalism Game Tests > stronghold floor 3 chest > places one accessible chest with initialized loot and durability 314ms
+ ✓ tests/game.test.ts > Survivalism Game Tests > stronghold floor 3 chest > sends stable chest IDs and contents in the map and synchronizes slot changes 396ms
+ ✓ tests/game.test.ts > Survivalism Game Tests > Capital stronghold integration > rolls both capital chests independently and preserves depletion across repeated reloads 792ms
+ ✓ tests/game.test.ts > Survivalism Game Tests > Capital stronghold integration > seeds an empty legacy chest once with the other chest stocked 1205ms
+ ✓ tests/game.test.ts > Survivalism Game Tests > Capital stronghold integration > seeds an empty legacy chest once with the other chest removed 801ms
+ ✓ tests/game.test.ts > Survivalism Game Tests > Capital stronghold integration > replays the host snapshot without duplicating or regenerating guest objects 503ms
+ ✓ tests/game.test.ts > Survivalism Game Tests > Capital stronghold integration > keeps the main, rear and tower entrances passable and preserves both east-side ladders 449ms
+ ✓ tests/game.test.ts > Survivalism Game Tests > Capital stronghold integration > renders and supports the roof, and lets players step off and climb back through the hatch 372ms
+ ✓ tests/game.test.ts > Survivalism Game Tests > Capital stronghold integration > climbs from the garden to the third floor, steps onto the landing and descends again 371ms
+ ✓ tests/game.test.ts > Survivalism Game Tests > Capital stronghold integration > walks up and down both tower spirals and onto each deck in a new world 748ms
+ ✓ tests/game.test.ts > Survivalism Game Tests > Capital stronghold integration > walks up and down both tower spirals and onto each deck in an existing world 694ms
+ ✓ tests/game.test.ts > Survivalism Game Tests > Capital stronghold integration > renders and collides with both upper floors and the fourth roof while leaving the garden opening clear 378ms
+ ✓ tests/game.test.ts > Survivalism Game Tests > Stronghold Guards Mechanics > Pause Menu & Save & Quit (ESC Key) > should resume game when pressing ESC a 3rd time while pause menu is open 393ms
+
+ Test Files  15 passed (15)
+      Tests  261 passed (261)
+   Start at  19:43:30
+   Duration  76.56s (transform 3.19s, setup 0ms, import 4.22s, tests 74.99s, environment 13.00s)
+
+
+Gameplay capture — Chromium against the production preview
+
+Captured flat-fourth-roof
+Captured lower-garden-openings
+capital_chest_west [{"type":"stone_sword","i":0,"count":1,"durability":130},{"type":"iron_ingot","i":1,"count":7,"durability":null},{"type":"bricks","i":2,"count":12,"durability":null},{"type":"bricks","i":3,"count":10,"durability":null},{"type":"bricks","i":4,"count":10,"durability":null}] transferred 12 bricks
+capital_chest_east [{"type":"bricks","i":0,"count":10,"durability":null},{"type":"bricks","i":1,"count":10,"durability":null},{"type":"bricks","i":2,"count":11,"durability":null},{"type":"bricks","i":3,"count":12,"durability":null},{"type":"bricks","i":4,"count":10,"durability":null}] transferred 10 bricks
+Player brick count: 0 → 22
+Gameplay recording complete with no page errors
+
+Multiplayer — independent Chromium clients with a local WebRTC data channel
+
+Connected two isolated Chromium clients over a local WebRTC data channel.
+Both guest chests received the exact host items, counts and durability.
+capital_chest_west guest transfer updated and saved on the host.
+capital_chest_east guest transfer updated and saved on the host.
+Both transfers persisted through two host reloads. No page errors.
+
+Type-check — tsc --noEmit
+
+Exit code 0. No diagnostics.
+
+Production build — npm run build
+
+> neon-bruiser@1.0.0 build
+> next build
+
+ ⚠ Warning: Next.js inferred your workspace root, but it may not be correct.
+ We detected multiple lockfiles and selected the directory of /Users/isaac/Documents/GitHub/survival-game/package-lock.json as the root directory.
+ To silence this warning, set `outputFileTracingRoot` in your Next.js config, or consider removing one of the lockfiles if it's not needed.
+   See https://nextjs.org/docs/app/api-reference/config/next-config-js/output#caveats for more information.
+ Detected additional lockfiles: 
+   * /Users/isaac/Documents/GitHub/survival-game/.worktrees/bro-capital-roof-and-loot/package-lock.json
+
+   ▲ Next.js 15.5.19
+
+   Creating an optimized production build ...
+ ✓ Compiled successfully in 2.2s
+   Linting and checking validity of types ...
+   Collecting page data ...
+   Generating static pages (0/4) ...
+   Generating static pages (1/4) 
+   Generating static pages (2/4) 
+   Generating static pages (3/4) 
+ ✓ Generating static pages (4/4)
+   Finalizing page optimization ...
+   Collecting build traces ...
+
+Route (app)                                 Size  First Load JS
+┌ ○ /                                    1.28 kB         104 kB
+└ ○ /_not-found                            990 B         104 kB
++ First Load JS shared by all             103 kB
+  ├ chunks/18-a47b0171361e28d2.js        46.3 kB
+  ├ chunks/87c73c54-24122e7b92478d00.js  54.2 kB
+  └ other shared chunks (total)           2.1 kB
+
+
+○  (Static)  prerendered as static content
+
