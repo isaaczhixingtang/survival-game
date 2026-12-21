@@ -2465,6 +2465,27 @@ describe('Survivalism Game Tests', () => {
       api.loadWorld('legacy-capital-torches'); check();
     });
 
+    it('keeps torch flames visible and restores their lighting on approach to the capital', () => {
+      api.startNewWorld();
+      const capital = api.scene.getObjectByName('capitalStronghold') as THREE.Group;
+      const torches: THREE.PointLight[] = [];
+      capital.traverse(object => {
+        if (object instanceof THREE.PointLight) torches.push(object);
+      });
+      expect(torches).toHaveLength(6 + CAPITAL_THIRD_TORCHES.length);
+      expect(torches.every(light => !light.visible && light.parent?.visible)).toBe(true);
+
+      const { x, baseY, z } = api.CAPITAL;
+      const frame = animationCallbacks.at(-1)!;
+      api.camera.position.set(x, baseY + 1.6, z + 30);
+      frame(0);
+      expect(torches.every(light => light.visible)).toBe(true);
+
+      api.camera.position.set(60, 2, 20);
+      frame(0);
+      expect(torches.every(light => !light.visible && light.parent?.visible)).toBe(true);
+    });
+
     it('generates furnishings once, keeps the chosen respawn, and migrates old saves', () => {
       api.startNewWorld();
       expect(api.placedObjects.filter((o: any) => o.id.startsWith('capital_') && !o.id.startsWith('capital_pen_'))).toHaveLength(58);

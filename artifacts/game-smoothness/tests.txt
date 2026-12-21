@@ -1,0 +1,13 @@
+
+> neon-bruiser@1.0.0 test
+> vitest run
+
+
+ RUN  v4.1.10 /Users/isaac/Documents/GitHub/survival-game/.worktrees/bro-fix-game-lag
+
+
+ Test Files  15 passed (15)
+      Tests  255 passed (255)
+   Start at  09:46:13
+   Duration  74.94s (transform 3.14s, setup 0ms, import 4.26s, tests 72.95s, environment 15.51s)
+
