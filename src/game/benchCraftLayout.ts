@@ -18,6 +18,11 @@ export function benchCraftLayout(recipeId: string): BenchPiece[] {
     case 'gold_leggings': return goldGrid('GGG', 'G.G', 'G.G');
     case 'gold_boots': return goldGrid('G.G', 'G.G');
 
+    case 'empty_bucket': return [
+      { row: 0, column: 0, material: 'iron' },
+      { row: 0, column: 2, material: 'iron' },
+      { row: 1, column: 1, material: 'iron' },
+    ];
     case 'iron_block':
     case 'gold_block':
     case 'gold_ingot': return Array.from({ length: 9 }, (_, i) => ({ row: Math.floor(i / 3), column: i % 3, material: recipeId === 'iron_block' ? 'iron' : 'gold' }));

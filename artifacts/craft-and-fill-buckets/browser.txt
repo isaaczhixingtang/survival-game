@@ -1,0 +1,16 @@
+Desktop world loaded
+Lake aim {
+  origin: [ -22, 1.1887825764735258, 60 ],
+  direction: [ -0.921258335247103, -0.38895125624907856, -0 ]
+}
+Recipe visible 16.682
+Empty bucket visible 19.919
+Water Bucket visible 20.928
+Garden aim {
+  origin: [ -3474, 10.1, 3939 ],
+  direction: [ -0.8107365461470708, -0.3578822753706355, -0.4632780263697548 ]
+}
+Essence Bucket visible 25.362
+Inventory visible 27.344
+Desktop recipe button and both left-click scoops passed; captured five screenshots and the recording.
+Mobile touchscreen taps filled both buckets; actual browser reload restored both icons and item counts.

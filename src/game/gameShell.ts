@@ -357,6 +357,7 @@ export const gameShellHtml = `<div id="canvas-container"></div>
 
     <!-- Minecraft Active HUD -->
     <div id="minecraft-hud">
+        <div id="selected-bucket-name" role="status"></div>
         <div id="minecraft-status-bars">
             <div id="minecraft-health"></div>
             <div id="minecraft-hunger"></div>
