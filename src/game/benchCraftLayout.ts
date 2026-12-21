@@ -1,5 +1,5 @@
 /** Visual layouts only. Recipe costs remain in RECIPES. Rows run from back to front. */
-export type BenchPiece = { row: number; column: number; material: 'plank' | 'stick' | 'iron' | 'gold' | 'wool' | 'brick' };
+export type BenchPiece = { row: number; column: number; material: 'plank' | 'stick' | 'iron' | 'gold' | 'wool' };
 
 export function benchCraftLayout(recipeId: string): BenchPiece[] {
   const plank = (row: number, column: number): BenchPiece => ({ row, column, material: 'plank' });
@@ -9,9 +9,6 @@ export function benchCraftLayout(recipeId: string): BenchPiece[] {
     [...row].flatMap((piece, x) => piece === 'G' ? [gold(y, x)] : piece === 'S' ? [stick(y, x)] : [])
   );
   switch (recipeId) {
-    case 'brick_block': return Array.from({ length: 9 }, (_, i) => ({
-      row: Math.floor(i / 3), column: i % 3, material: 'brick'
-    }));
     case 'gold_sword': return goldGrid('.G.', 'SG.', '.S.');
     case 'gold_pickaxe': return goldGrid('GGG', '.S.', '.S.');
     case 'gold_axe': return goldGrid('GG.', 'GS.', '.S.');

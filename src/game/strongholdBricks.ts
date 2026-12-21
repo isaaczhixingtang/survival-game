@@ -1,7 +1,6 @@
 import * as THREE from 'three';
 import type { CapitalBox } from './capitalStronghold';
 
-export const BRICK_COLOR = 0xb45b43;
 export const BRICK_SIZE = { widthX: .9, widthZ: .9, height: .45 };
 const CELL = 4;
 const EPSILON = 1e-7;
