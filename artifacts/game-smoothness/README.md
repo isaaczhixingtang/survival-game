@@ -27,10 +27,10 @@ Serve each revision locally with `npm run build` and `npm exec -- next start --h
 ```sh
 PROFILE_DEPS="$(mktemp -d)"
 npm install --prefix "$PROFILE_DEPS" playwright@1.66.1
-NODE_PATH="$PROFILE_DEPS/node_modules" \
+NODE_PATH="$PROFILE_DEPS/node_modules" SCENARIOS=solo,crossings,capital DIAGNOSTICS=1 \
   VIEWPORT_WIDTH=1440 VIEWPORT_HEIGHT=900 DEVICE_SCALE_FACTOR=2 \
   node artifacts/game-lag/profile.cjs http://127.0.0.1:3191 /tmp/survival-smooth-before
-NODE_PATH="$PROFILE_DEPS/node_modules" \
+NODE_PATH="$PROFILE_DEPS/node_modules" SCENARIOS=solo,crossings,capital DIAGNOSTICS=1 \
   VIEWPORT_WIDTH=1440 VIEWPORT_HEIGHT=900 DEVICE_SCALE_FACTOR=2 \
   node artifacts/game-lag/profile.cjs http://127.0.0.1:3192 /tmp/survival-smooth-after
 ```

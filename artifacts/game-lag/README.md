@@ -27,9 +27,9 @@ Build and serve each revision with `npm ci`, `npm run build` and `npm exec -- ne
 ```sh
 PROFILE_DEPS="$(mktemp -d)"
 npm install --prefix "$PROFILE_DEPS" playwright@1.66.1
-NODE_PATH="$PROFILE_DEPS/node_modules" \
+NODE_PATH="$PROFILE_DEPS/node_modules" SCENARIOS=solo,crossings,capital DIAGNOSTICS=1 \
   node artifacts/game-lag/profile.cjs http://127.0.0.1:3186 /tmp/survival-lag-baseline-results
-NODE_PATH="$PROFILE_DEPS/node_modules" \
+NODE_PATH="$PROFILE_DEPS/node_modules" SCENARIOS=solo,crossings,capital DIAGNOSTICS=1 \
   node artifacts/game-lag/profile.cjs http://127.0.0.1:3188 /tmp/survival-lag-fixed-results
 ```
 

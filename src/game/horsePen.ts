@@ -137,13 +137,18 @@ export function createHayBaleMesh() {
         bale.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(points),
             new THREE.LineBasicMaterial({ color: 0xa36a24 })));
     }
+    const strands = straw.map(() => [] as THREE.BufferGeometry[]);
     for (let i = 0; i < 48; i++) {
         const angle = i * 2.399963;
         const radius = .41 + (i % 3) * .006;
-        const strand = new THREE.Mesh(new THREE.BoxGeometry(.013, .011, .12 + (i % 5) * .033), straw[i % straw.length]);
-        strand.position.set(Math.cos(angle) * radius, .41 + Math.sin(angle) * radius, ((i * 17) % 41 - 20) * .014);
-        strand.rotation.z = angle - Math.PI / 2;
-        bale.add(strand);
+        const strand = new THREE.BoxGeometry(.013, .011, .12 + (i % 5) * .033)
+            .rotateZ(angle - Math.PI / 2)
+            .translate(Math.cos(angle) * radius, .41 + Math.sin(angle) * radius, ((i * 17) % 41 - 20) * .014);
+        strands[i % straw.length].push(strand);
     }
+    strands.forEach((pieces, i) => {
+        bale.add(new THREE.Mesh(mergeGeometries(pieces)!, straw[i]));
+        pieces.forEach(piece => piece.dispose());
+    });
     return bale;
 }
