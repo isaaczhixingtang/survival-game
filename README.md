@@ -1,6 +1,6 @@
-# Neon Bruiser
+# Survivalism
 
-Neon Bruiser is a browser-based first-person 3D arena game built with Next.js, React, Three.js, and PeerJS. It supports solo play and peer-to-peer multiplayer rooms, with a procedural arena, melee combat, bow combat, turrets, radar, chat, character customization, inventory, hunger, animals, hostile mobs, and a day-night cycle.
+Survivalism is a browser-based first-person 3D arena game built with Next.js, React, Three.js, and PeerJS. It supports solo play and peer-to-peer multiplayer rooms, melee combat, bow combat, turrets, chat, character customization, inventory, hunger, animals, hostile mobs, and a day-night cycle.
 
 ## Features
 
@@ -8,11 +8,12 @@ Neon Bruiser is a browser-based first-person 3D arena game built with Next.js, R
 - Solo mode for local play.
 - PeerJS multiplayer rooms with shareable room links.
 - Character customization with persisted colors in `localStorage`.
-- Punch, kick, bow, food, hotbar, and inventory interactions.
+- Punch, bow, food, hotbar, and inventory interactions.
 - Procedural terrain with forests, villages, ocean, mountains, portals, and quantum lands.
-- Capital Stronghold island at (-3480, 3930), exactly 5,000 blocks from Stronghold 1. With cheats enabled, use `/tp capital` (or `/tp capitalstronghold`) to visit its entrance. Climb the east courtyard ladder to the second-floor garden, then take the ladder farther south along the east wall to the torch-lined third floor. Brick pillars support a roof with an opening aligned over the garden. Strafe at the top to step off the ladder.
+- Teleport cheats and structures.
 - Day-night cycle with hostile mob spawns.
-- Tactical radar, in-game chat, Web Audio sound effects, and pointer-lock mouse controls.
+- In-game chat, Web Audio sound effects, and pointer-lock mouse controls.
+- Two different dimensions.
 
 ## Requirements
 
@@ -68,13 +69,10 @@ In multiplayer, the game uses PeerJS for peer-to-peer data channels. The room ID
 | W/A/S/D or Arrow Keys | Move |
 | Space | Jump |
 | 1-9 | Select hotbar slot |
-| 1 | Fists |
-| 2 | Kick |
-| 3 | Bow |
+| Left click | Attack |
 | E | Open or close inventory |
 | F | Enter or exit bushes and turrets when nearby |
-| R | Mount or dismount quantum cubes when nearby |
-| M | Open or close tactical radar |
+| M | Eat in survival |
 | T | Open or close chat |
 | Enter | Send chat message while chat is open |
 | Escape | Close chat input |
