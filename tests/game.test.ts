@@ -3,6 +3,8 @@ import { initNeonBruiser } from '@/game/neonBruiser';
 import { captureRemainsPose } from '../src/game/pushableRagdoll';
 import { gameShellHtml } from '@/game/gameShell';
 import * as strongholdLoot from '@/game/strongholdChest';
+import { brickTiles } from '@/game/strongholdBricks';
+import { benchCraftLayout } from '@/game/benchCraftLayout';
 import { CAPITAL_ROOF, CAPITAL_ROOF_Y, CAPITAL_HORSE_PEN, CAPITAL_LEGACY_HORSE_PEN, CAPITAL_PREVIOUS_COURTYARD_PEN, CAPITAL_PEN_BOUNDS, CAPITAL_PEN_OBJECTS, CAPITAL_METALS } from '@/game/capitalStronghold';
 import { CAPITAL_THIRD_FLOOR, CAPITAL_THIRD_FLOOR_Y, CAPITAL_THIRD_HATCH, CAPITAL_THIRD_LADDER, CAPITAL_THIRD_PILLARS, CAPITAL_THIRD_ROOF, CAPITAL_THIRD_ROOF_Y, CAPITAL_THIRD_TORCHES, CAPITAL_THIRD_WALLS, CAPITAL_MAIN_LADDER, CAPITAL_FOURTH_ROOF, CAPITAL_FOURTH_ROOF_Y, CAPITAL_FOURTH_PILLARS, CAPITAL_FOURTH_TORCHES, CAPITAL_FOURTH_WALLS, CAPITAL_TOWER_STAIRS, CAPITAL_TOWER_TORCHES } from '@/game/capitalStronghold';
 
@@ -114,6 +116,8 @@ Object.defineProperty(HTMLElement.prototype, 'innerText', {
 // Mock HTMLCanvasElement context to avoid needing canvas package in jsdom
 HTMLCanvasElement.prototype.getContext = (() => {
   const dummyContext = {
+    createLinearGradient: () => ({ addColorStop() {} }),
+    createRadialGradient: () => ({ addColorStop() {} }),
     getImageData: () => ({ data: new Uint8ClampedArray(4) }),
     createImageData: () => ({ data: new Uint8ClampedArray(4) }),
   };
@@ -189,6 +193,117 @@ describe('Survivalism Game Tests', () => {
     vi.restoreAllMocks();
     animationCallbacks = [];
     document.body.innerHTML = '';
+  });
+
+  function expectBrickInstances(name: string, boxes: Parameters<typeof brickTiles>[0][]) {
+    const mesh = api.scene.getObjectByName(name) as THREE.InstancedMesh;
+    expect(mesh).toBeInstanceOf(THREE.InstancedMesh);
+    const tiles = boxes.flatMap(brickTiles);
+    expect(mesh.count).toBe(tiles.length);
+    const matrix = new THREE.Matrix4();
+    const cube = new THREE.Box3(new THREE.Vector3(-.5, -.5, -.5), new THREE.Vector3(.5, .5, .5));
+    tiles.forEach((tile, i) => {
+      mesh.getMatrixAt(i, matrix);
+      const bounds = cube.clone().applyMatrix4(matrix);
+      expect(bounds.min.toArray()).toEqual([tile.minX, tile.minY, tile.minZ].map(v => expect.closeTo(v, 3)));
+      expect(bounds.max.toArray()).toEqual([tile.maxX, tile.maxY, tile.maxZ].map(v => expect.closeTo(v, 3)));
+    });
+  }
+
+  it('mines individual masonry, synchronizes the removal once, and restores openings in old and new saves', () => {
+    api.startNewWorld();
+    const save = api.getSavedWorlds()[0];
+    delete save.removedStrongholdBricks;
+    api.saveWorldsList([save]);
+    api.loadWorld(save.id);
+    expect(api.strongholdBricks.removedIds()).toEqual([]);
+
+    const { x, z, baseY } = api.CAPITAL;
+    const targets = [
+      { x: 515.5, y: api.strongholdBaseY + 1.75, z: 940, face: 938 },
+      { x: x + 7, y: baseY + 1.75, z: z + 23, face: z + 20.5 }
+    ];
+    const sent: any[] = [];
+    api.isConnected = true;
+    api.connection = { open: true, send: (text: string) => sent.push(JSON.parse(text)), close() {} };
+    const ids = targets.map(target => {
+      api.camera.position.set(target.x, target.y, target.z);
+      api.camera.lookAt(target.x, target.y, target.face);
+      const tile = api.getPlacedObjectAimTarget();
+      expect(tile.type).toBe('brick_block');
+      const adjacent = () => api.strongholdBricks.aim(new THREE.Ray(
+        new THREE.Vector3(target.x + 1, target.y, target.z), new THREE.Vector3(0, 0, -1)), 3)?.tile;
+      const neighbor = adjacent();
+      expect(neighbor?.id).not.toBe(tile.id);
+      const initialDrops = api.droppedFoods.length;
+      api.minePlacedObject(tile);
+      api.minePlacedObject(tile);
+      expect(api.droppedFoods.length).toBe(initialDrops + 1);
+      expect(api.droppedFoods.at(-1).type).toBe('brick_block');
+      expect(adjacent()).toBe(neighbor);
+      expect(api.strongholdBricks.nearby(tile.pos.x, tile.pos.z, .4)).not.toContain(tile);
+      const matrix = new THREE.Matrix4();
+      tile.batch.getMatrixAt(tile.index, matrix);
+      expect(new THREE.Vector3().setFromMatrixScale(matrix).toArray()).toEqual([0, 0, 0]);
+      return tile.id;
+    });
+    expect(sent.filter(packet => packet.type === 'stronghold-brick-broken').map(packet => packet.id)).toEqual(ids);
+    api.sendMapToPeer();
+    const snapshot = sent.find(packet => packet.type === 'init-map');
+    expect(snapshot.removedStrongholdBricks).toEqual(ids);
+    api.loadWorld(save.id);
+    expect(api.strongholdBricks.removedIds()).toEqual(ids);
+
+    api.startNewWorld();
+    expect(api.strongholdBricks.removedIds()).toEqual([]);
+    api.isHost = false;
+    api.handleNetworkMessage(JSON.stringify({ type: 'init-map', removedStrongholdBricks: ids }));
+    expect(api.strongholdBricks.removedIds()).toEqual(ids);
+    api.handleNetworkMessage(JSON.stringify({ type: 'stronghold-brick-broken', id: ids[0], minedByGuest: true }));
+    expect(api.droppedFoods.filter((drop: { type: string }) => drop.type === 'brick_block')).toHaveLength(0);
+  });
+
+  it('targets a placed Brick Block before a crafting bench behind it', () => {
+    api.startNewWorld();
+    api.camera.position.set(100, 10, 100);
+    api.camera.lookAt(100, 10, 98);
+    api.spawnPlacedObject('crafting_bench', new THREE.Vector3(100, 9.5, 96));
+    const brick = api.spawnPlacedObject('brick_block', new THREE.Vector3(100, 9.75, 98));
+    api.hotbarItems[0] = null;
+    api.isLocked = true;
+
+    expect(api.getPlacedObjectAimTarget()).toBe(brick);
+    const click = new MouseEvent('mousedown', { button: 0 });
+    const overlay = document.getElementById('large-inventory-overlay')!;
+    api.onWindowMouseDown(click);
+    expect(overlay.style.display).not.toBe('flex');
+    api.onWindowMouseUp(new MouseEvent('mouseup', { button: 0 }));
+    api.minePlacedObject(brick);
+    api.onWindowMouseDown(click);
+    expect(overlay.style.display).toBe('flex');
+  });
+
+  it('requires nine bricks and matches all eight gold recipes to their iron counterparts', () => {
+    api.startNewWorld();
+    type Stack = { type: string; count: number };
+    const find = (id: string) => (api.recipes as { id: string; requiresBench?: boolean; inputs: Stack[]; outputs: Stack[] }[])
+      .find(recipe => recipe.id === id)!;
+    expect(find('brick_block')).toMatchObject({
+      requiresBench: true, inputs: [{ type: 'bricks', count: 9 }], outputs: [{ type: 'brick_block', count: 1 }]
+    });
+    expect(benchCraftLayout('brick_block').filter(piece => piece.material === 'brick')).toHaveLength(9);
+    for (const part of ['sword', 'pickaxe', 'axe', 'shovel', 'helmet', 'chestplate', 'leggings', 'boots']) {
+      const gold = find(`gold_${part}`);
+      const iron = find(`iron_${part}`);
+      const pieces = benchCraftLayout(gold.id);
+      expect(gold.requiresBench).toBe(true);
+      expect(gold.inputs).toEqual(iron.inputs.map(({ type, count }) => ({
+        type: type === 'iron_ingot' ? 'gold_ingot' : type, count
+      })));
+      expect(gold.outputs).toEqual([{ type: gold.id, count: 1 }]);
+      expect(pieces.filter(piece => piece.material === 'gold')).toHaveLength(gold.inputs.find(input => input.type === 'gold_ingot')!.count);
+      expect(pieces.filter(piece => piece.material === 'stick')).toHaveLength(gold.inputs.find(input => input.type === 'sticks')?.count ?? 0);
+    }
   });
 
   it('keeps both sides of a starter terrain seam aligned when loading a legacy saved hole', () => {
@@ -2747,14 +2862,7 @@ describe('Survivalism Game Tests', () => {
       const [ladder] = api.CAPITAL_LADDERS;
       const { x, z, baseY } = api.CAPITAL;
       const { position, rotation } = api.camera;
-      const roof = api.scene.getObjectByName('capitalRoof');
-      expect(roof.children).toHaveLength(CAPITAL_ROOF.length);
-      roof.children.forEach((mesh: THREE.Mesh, i: number) => {
-        const b = CAPITAL_ROOF[i];
-        const bounds = new THREE.Box3().setFromObject(mesh);
-        expect(bounds.min.toArray()).toEqual([b.minX, b.minY, b.minZ]);
-        expect(bounds.max.toArray()).toEqual([b.maxX, b.maxY, b.maxZ]);
-      });
+      expectBrickInstances('capitalRoof', CAPITAL_ROOF);
       const step = (frames: number) => {
         for (let i = 0; i < frames; i++) api.updatePlayerPhysics(1 / 60);
       };
@@ -2882,34 +2990,15 @@ describe('Survivalism Game Tests', () => {
       const { x, z } = api.CAPITAL;
       const { position, rotation } = api.camera;
       const capital = api.scene.getObjectByName('capitalStronghold');
-      const expectSlabs = (name: string, boxes: typeof CAPITAL_THIRD_FLOOR) => {
-        const slabs = capital.getObjectByName(name);
-        expect(slabs.children).toHaveLength(boxes.length);
-        slabs.children.forEach((mesh: THREE.Mesh, i: number) => {
-          const box = boxes[i];
-          const bounds = new THREE.Box3().setFromObject(mesh);
-          expect(bounds.min.toArray()).toEqual([box.minX, box.minY, box.minZ].map(v => expect.closeTo(v, 6)));
-          expect(bounds.max.toArray()).toEqual([box.maxX, box.maxY, box.maxZ].map(v => expect.closeTo(v, 6)));
-        });
-      };
-      expectSlabs('capitalThirdFloor', CAPITAL_THIRD_FLOOR);
-      expectSlabs('capitalThirdRoof', CAPITAL_THIRD_ROOF);
-      expectSlabs('capitalFourthRoof', CAPITAL_FOURTH_ROOF);
-      const stairs = capital.getObjectByName('capitalTowerStairs') as THREE.InstancedMesh;
-      expect(stairs.count).toBe(CAPITAL_TOWER_STAIRS.length);
-      const matrix = new THREE.Matrix4();
-      const cube = new THREE.Box3(new THREE.Vector3(-.5, -.5, -.5), new THREE.Vector3(.5, .5, .5));
-      CAPITAL_TOWER_STAIRS.forEach((tread, i) => {
-        stairs.getMatrixAt(i, matrix);
-        const bounds = cube.clone().applyMatrix4(matrix);
-        expect(bounds.min.toArray()).toEqual([tread.minX, tread.minY, tread.minZ].map(v => expect.closeTo(v, 3)));
-        expect(bounds.max.toArray()).toEqual([tread.maxX, tread.maxY, tread.maxZ].map(v => expect.closeTo(v, 3)));
-      });
-      expect(capital.getObjectByName('capitalFourthPillars').count).toBe(CAPITAL_FOURTH_PILLARS.length * 3);
-      expect(capital.getObjectByName('capitalFourthWalls').count).toBe(CAPITAL_FOURTH_WALLS.length * 3);
+      expectBrickInstances('capitalThirdFloor', CAPITAL_THIRD_FLOOR);
+      expectBrickInstances('capitalThirdRoof', CAPITAL_THIRD_ROOF);
+      expectBrickInstances('capitalFourthRoof', CAPITAL_FOURTH_ROOF);
+      expectBrickInstances('capitalTowerStairs', CAPITAL_TOWER_STAIRS);
+      expectBrickInstances('capitalFourthPillars', CAPITAL_FOURTH_PILLARS);
+      expectBrickInstances('capitalFourthWalls', CAPITAL_FOURTH_WALLS);
       expect(capital.getObjectByName('capitalFourthTorches').children).toHaveLength(CAPITAL_FOURTH_TORCHES.length);
-      expect(capital.getObjectByName('capitalThirdPillars').count).toBe(CAPITAL_THIRD_PILLARS.length * 3);
-      expect(capital.getObjectByName('capitalThirdWalls').count).toBe(CAPITAL_THIRD_WALLS.length * 3);
+      expectBrickInstances('capitalThirdPillars', CAPITAL_THIRD_PILLARS);
+      expectBrickInstances('capitalThirdWalls', CAPITAL_THIRD_WALLS);
       const torches = capital.getObjectByName('capitalThirdTorches').children;
       expect(torches).toHaveLength(CAPITAL_THIRD_TORCHES.length);
       for (const torch of torches) {

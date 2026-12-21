@@ -1,0 +1,83 @@
+{
+  "stronghold": {
+    "miningHits": 3,
+    "neighboringBrickPreserved": true,
+    "pickup": 1
+  },
+  "capital": {
+    "miningHits": 3,
+    "neighboringBrickPreserved": true,
+    "pickup": 1,
+    "openingAfterPageReload": true
+  },
+  "collision": {
+    "wallFace": 3950.5,
+    "intact": 3950.9,
+    "open": 3947.569269806184,
+    "additionalBlocks": 3
+  },
+  "crafting": {
+    "input": 9,
+    "output": 1,
+    "placed": [
+      -3492,
+      3,
+      3913.5
+    ],
+    "recovered": true
+  },
+  "armor": {
+    "equipped": {
+      "helmet": "gold_helmet",
+      "chestplate": "gold_chestplate",
+      "leggings": "gold_leggings",
+      "gauntlets": null,
+      "boots": "gold_boots"
+    },
+    "damage": 13
+  },
+  "gold": {
+    "crafted": [
+      "gold_sword",
+      "gold_pickaxe",
+      "gold_axe",
+      "gold_shovel",
+      "gold_helmet",
+      "gold_chestplate",
+      "gold_leggings",
+      "gold_boots"
+    ],
+    "pickaxeDurability": [
+      250,
+      249
+    ],
+    "recipeMatch": "covered by regression tests"
+  },
+  "ore": {
+    "inventory": true,
+    "dropped": true,
+    "capitalEssenceStillPresent": true
+  },
+  "pageErrors": [],
+  "stronghold1Collision": {
+    "wallFace": 938,
+    "intact": 938.4,
+    "open": 935.0692698061825,
+    "blocks": 4
+  },
+  "goldAfterReload": {
+    "armor": {
+      "helmet": "gold_helmet",
+      "chestplate": "gold_chestplate",
+      "leggings": "gold_leggings",
+      "gauntlets": null,
+      "boots": "gold_boots"
+    },
+    "pickaxeDurability": 249
+  },
+  "multiplayerPacketSimulation": {
+    "messages": 1,
+    "hostReward": 0,
+    "guestReward": 1
+  }
+}

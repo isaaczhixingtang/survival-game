@@ -7,7 +7,7 @@ import {
     CAPITAL_THIRD_FLOOR, CAPITAL_THIRD_ROOF, CAPITAL_THIRD_PILLARS, CAPITAL_THIRD_WALLS, CAPITAL_THIRD_TORCHES,
     CAPITAL_FOURTH_ROOF, CAPITAL_FOURTH_PILLARS, CAPITAL_FOURTH_WALLS, CAPITAL_FOURTH_TORCHES,
     CAPITAL_TOWER_LANDINGS, CAPITAL_TOWER_POSTS, CAPITAL_TOWER_STAIRS, CAPITAL_TOWER_TORCHES, CAPITAL_TOWER_WALLS,
-    CAPITAL_SOLIDS, CAPITAL_LADDER_HATCHES, CAPITAL_LADDERS, CAPITAL_OBJECTS, CAPITAL_TREES,
+    CAPITAL_LADDER_HATCHES, CAPITAL_LADDERS, CAPITAL_OBJECTS, CAPITAL_TREES,
     CAPITAL_GUARDS, CAPITAL_ENTRANCE_BANNERS, CAPITAL_METALS, CAPITAL_HORSE_PEN, CAPITAL_LEGACY_HORSE_PEN,
     CAPITAL_PREVIOUS_COURTYARD_PEN, CAPITAL_PEN_BOUNDS, CAPITAL_PEN_FEEDERS, CAPITAL_PEN_OBJECTS,
     capitalPenPoint, capitalDistance, capitalTerrainHeight, capitalPlayerOverlaps, capitalStairStepY, capitalStairDropY
@@ -15,7 +15,7 @@ import {
 import { FENCE_HEIGHT, FENCE_POST, FENCE_RAIL_DEPTH, GATE_DEPTH, HAY_WIDTH, FENCE_DIRECTIONS,
     isFencePiece, createFenceMesh, createFenceGateMesh, poseFenceGate, createHayBaleMesh } from './horsePen';
 import { BANNER_SIZE, createBannerMesh, updateBannerWind } from './banner';
-import { strongholdRemainsFloor } from './strongholdFloor';
+import { STRONGHOLD_STONE_SLABS, strongholdRemainsFloor } from './strongholdFloor';
 import { createCapitalGarden } from './capitalGarden';
 import { STRONGHOLD_SECOND_FLOOR_CHEST_ID, STRONGHOLD_CHEST_ID, rollStrongholdLoot } from './strongholdChest';
 import * as ThreeLib from 'three';
@@ -29,6 +29,8 @@ import { rollRockyGold, METAL_RECIPES, goldSmeltRecipe } from './goldProgression
 import { benchCraftLayout } from './benchCraftLayout';
 import { advanceWalkSwing, walkSwingOffset } from './walkSwing';
 import { createMiningCracks } from './miningCracks';
+import { createElementiumOreMesh, drawElementiumOre } from './elementiumOre';
+import { BRICK_COLOR, BRICK_SIZE, createBrickMaterial, createStrongholdBricks, type StrongholdBrick } from './strongholdBricks';
 
 // Skip work for fragments outside a point light's range. On scenes with many
 // unshadowed lights, use a regular loop to avoid emitting a copy per light.
@@ -60,6 +62,7 @@ type Cleanup = () => void;
 export function initNeonBruiser(): Cleanup {
     const THREE = ThreeLib;
     const miningCracks = createMiningCracks();
+    const strongholdBricks = createStrongholdBricks();
     const PLACED_BREAK_HITS = 3;
     const STONE_BREAK_HITS = 10;
     const CORAL_BREAK_HITS = 4;
@@ -2012,6 +2015,8 @@ export function initNeonBruiser(): Cleanup {
         let activeHorse = null;
 
         let playerMeshGroup = null;
+        const goldArmorMeshes: Partial<Record<keyof typeof armorItems, THREE.Mesh[]>> = {};
+        const goldArmorMaterial = new THREE.MeshStandardMaterial({ color: 0xffc63e, metalness: .38, roughness: .32 });
         let playerHead = null, playerLArm = null, playerRArm = null, playerLLeg = null, playerRLeg = null;
 
         // Opponent
@@ -2252,6 +2257,8 @@ export function initNeonBruiser(): Cleanup {
             } else if (type === 'hay_bale') {
                 widthX = widthZ = HAY_WIDTH;
                 height = .76;
+            } else if (type === 'brick_block') {
+                return BRICK_SIZE;
             } else if (type === 'stone_slab' || type === 'bed') {
                 height = 0.45;
             } else if (type === 'banner') {
@@ -3921,43 +3928,6 @@ export function initNeonBruiser(): Cleanup {
             }
         }
 
-        function createBrickTexture() {
-            const canvas = document.createElement('canvas');
-            canvas.width = 128;
-            canvas.height = 128;
-            const ctx = canvas.getContext('2d');
-            
-            ctx.fillStyle = '#8c3d3a';
-            ctx.fillRect(0, 0, 128, 128);
-            
-            ctx.strokeStyle = '#5a2522';
-            ctx.lineWidth = 2;
-            
-            for (let y = 0; y <= 128; y += 16) {
-                ctx.beginPath();
-                ctx.moveTo(0, y);
-                ctx.lineTo(128, y);
-                ctx.stroke();
-            }
-            
-            for (let row = 0; row < 8; row++) {
-                const y = row * 16;
-                const offset = (row % 2) * 32;
-                for (let x = offset; x <= 128 + 32; x += 64) {
-                    ctx.beginPath();
-                    ctx.moveTo(x % 128, y);
-                    ctx.lineTo(x % 128, y + 16);
-                    ctx.stroke();
-                }
-            }
-            
-            const texture = new THREE.CanvasTexture(canvas);
-            texture.wrapS = THREE.RepeatWrapping;
-            texture.wrapT = THREE.RepeatWrapping;
-            texture.repeat.set(4, 4);
-            return texture;
-        }
-
         function createStoneFloorTexture() {
             const canvas = document.createElement('canvas');
             canvas.width = 128;
@@ -5480,65 +5450,19 @@ export function initNeonBruiser(): Cleanup {
             if (scene.getObjectByName('capitalStronghold')) return;
             const group = new THREE.Group();
             group.name = 'capitalStronghold';
-            const texture = createBrickTexture();
-            texture.repeat.set(1, 1);
-            const wallMat = new THREE.MeshStandardMaterial({ map: texture, color: 0xb7b0a5, roughness: .9 });
-            const geo = new THREE.BoxGeometry(1, 1, 1);
-            // Individual block courses make the wall and pillar heights visible.
-            const addWalls = (boxes, name) => {
-                const count = boxes.reduce((n, box) => n + Math.ceil(box.maxY - box.minY), 0);
-                const walls = new THREE.InstancedMesh(geo, wallMat, count);
-                walls.name = name;
-                const matrix = new THREE.Matrix4();
-                let index = 0;
-                for (const box of boxes) for (let y = box.minY; y < box.maxY; y++) {
-                    const height = Math.min(1, box.maxY - y);
-                    matrix.makeScale(box.maxX - box.minX, height, box.maxZ - box.minZ);
-                    matrix.setPosition((box.minX + box.maxX) / 2, y + height / 2, (box.minZ + box.maxZ) / 2);
-                    walls.setMatrixAt(index++, matrix);
-                }
-                walls.castShadow = walls.receiveShadow = true;
-                group.add(walls);
+            const masonry = {
+                capitalLowerWalls: CAPITAL_WALLS, capitalUpperWalls: CAPITAL_UPPER_WALLS,
+                capitalThirdPillars: CAPITAL_THIRD_PILLARS, capitalThirdWalls: CAPITAL_THIRD_WALLS,
+                capitalFourthPillars: CAPITAL_FOURTH_PILLARS, capitalFourthWalls: CAPITAL_FOURTH_WALLS,
+                capitalTowerWalls: CAPITAL_TOWER_WALLS, capitalTowerPosts: CAPITAL_TOWER_POSTS,
+                capitalTowerStairs: CAPITAL_TOWER_STAIRS, capitalRoof: CAPITAL_ROOF,
+                capitalUpperDeckExtension: CAPITAL_DECK_EXTENSION, capitalThirdFloor: CAPITAL_THIRD_FLOOR,
+                capitalThirdRoof: CAPITAL_THIRD_ROOF, capitalFourthRoof: CAPITAL_FOURTH_ROOF,
+                capitalTowerLandings: CAPITAL_TOWER_LANDINGS
             };
-            addWalls(CAPITAL_WALLS, 'capitalLowerWalls');
-            addWalls(CAPITAL_UPPER_WALLS, 'capitalUpperWalls');
-            addWalls(CAPITAL_THIRD_PILLARS, 'capitalThirdPillars');
-            addWalls(CAPITAL_THIRD_WALLS, 'capitalThirdWalls');
-            addWalls(CAPITAL_FOURTH_PILLARS, 'capitalFourthPillars');
-            addWalls(CAPITAL_FOURTH_WALLS, 'capitalFourthWalls');
-            addWalls(CAPITAL_TOWER_WALLS, 'capitalTowerWalls');
-            addWalls(CAPITAL_TOWER_POSTS, 'capitalTowerPosts');
-            addWalls(CAPITAL_TOWER_STAIRS, 'capitalTowerStairs');
-            const addSlabs = (boxes, name) => {
-                const slabs = new THREE.Group();
-                slabs.name = name;
-                for (const box of boxes) {
-                    const width = box.maxX - box.minX;
-                    const height = box.maxY - box.minY;
-                    const depth = box.maxZ - box.minZ;
-                    const geometry = new THREE.BoxGeometry(width, height, depth);
-                    const { position, normal, uv } = geometry.attributes;
-                    const x = (box.minX + box.maxX) / 2;
-                    const z = (box.minZ + box.maxZ) / 2;
-                    // Tile in world units so the brick courses line up across the slabs.
-                    for (let i = 0; i < uv.count; i++) {
-                        const u = normal.getX(i) ? position.getZ(i) + z - CAPITAL.z : position.getX(i) + x - CAPITAL.x;
-                        const v = normal.getY(i) ? position.getZ(i) + z - CAPITAL.z : position.getY(i) + height / 2;
-                        uv.setXY(i, u, v);
-                    }
-                    const slab = new THREE.Mesh(geometry, wallMat);
-                    slab.position.set(x, box.minY + height / 2, z);
-                    slab.castShadow = slab.receiveShadow = true;
-                    slabs.add(slab);
-                }
-                group.add(slabs);
-            };
-            addSlabs(CAPITAL_ROOF, 'capitalRoof');
-            addSlabs(CAPITAL_DECK_EXTENSION, 'capitalUpperDeckExtension');
-            addSlabs(CAPITAL_THIRD_FLOOR, 'capitalThirdFloor');
-            addSlabs(CAPITAL_THIRD_ROOF, 'capitalThirdRoof');
-            addSlabs(CAPITAL_FOURTH_ROOF, 'capitalFourthRoof');
-            addSlabs(CAPITAL_TOWER_LANDINGS, 'capitalTowerLandings');
+            for (const [name, boxes] of Object.entries(masonry)) {
+                strongholdBricks.add(group, 'capital', name, boxes);
+            }
             capitalGarden = createCapitalGarden();
             group.add(capitalGarden.group);
             const floorMat = new THREE.MeshStandardMaterial({ color: 0x777570, roughness: .95, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
@@ -5668,28 +5592,24 @@ export function initNeonBruiser(): Cleanup {
         }
 
         function spawnStronghold() {
+            if (scene.getObjectByName('stronghold')) return;
             const baseY = getTerrainHeight(520, 930, false);
             strongholdBaseY = baseY; // save to top-level state
             
-            const brickTex = createBrickTexture();
             const floorTex = createStoneFloorTexture();
             
-            const brickMat = new THREE.MeshStandardMaterial({ map: brickTex, roughness: 0.8 });
             const floorMat = new THREE.MeshStandardMaterial({ map: floorTex, roughness: 0.9 });
             const woodMat = new THREE.MeshStandardMaterial({ color: 0x8b5a2b, roughness: 0.9 });
             
             const strongholdGroup = new THREE.Group();
             strongholdGroup.name = "stronghold";
             
-            // Helper to create walls
-            function addWall(w, h, d, x, y, z) {
-                const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), brickMat);
-                mesh.position.set(x, y, z);
-                mesh.castShadow = true;
-                mesh.receiveShadow = true;
-                strongholdGroup.add(mesh);
+            function addWall(name, minX, maxX, bottom, top, minZ, maxZ) {
+                strongholdBricks.add(strongholdGroup, 'stronghold1', name, [
+                    { minX, maxX, minY: baseY + bottom, maxY: baseY + top, minZ, maxZ }
+                ]);
             }
-            
+
             // Helper to create floors
             function addFloor(w, h, d, x, y, z) {
                 const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), floorMat);
@@ -5739,42 +5659,18 @@ export function initNeonBruiser(): Cleanup {
                 strongholdGroup.add(ladderGroup);
             }
             
-            // North Wall (y from baseY to baseY + 12, height 12)
-            addWall(16, 12, 1, 520, baseY + 6, 922.5);
-            // East Wall (y from baseY to baseY + 12, height 12)
-            addWall(1, 12, 16, 527.5, baseY + 6, 930);
-            // West Wall (y from baseY to baseY + 12, height 12)
-            addWall(1, 12, 16, 512.5, baseY + 6, 930);
-            
-            // South Wall (entrance/doorway on Level 1)
-            addWall(6, 4, 1, 515, baseY + 2, 937.5);
-            addWall(6, 4, 1, 525, baseY + 2, 937.5);
-            addWall(4, 1, 1, 520, baseY + 3.5, 937.5);
-            
-            // South Wall upper levels
-            addWall(16, 8, 1, 520, baseY + 8, 937.5);
-            
-            // Level 1 Floor
-            addFloor(16, 0.5, 16, 520, baseY - 0.25, 930);
-            
-            // Level 2 Floor (L1 Ceiling, baseY + 3.5 to baseY + 4.0)
-            // Hole: x from 525 to 527, z from 929 to 931
-            addFloor(13, 0.5, 16, 518.5, baseY + 3.75, 930);
-            addFloor(2, 0.5, 7, 526, baseY + 3.75, 925.5);
-            addFloor(2, 0.5, 7, 526, baseY + 3.75, 934.5);
-            
-            // Level 3 Floor (L2 Ceiling, baseY + 7.5 to baseY + 8.0)
-            // Hole: x from 513 to 515, z from 929 to 931
-            addFloor(13, 0.5, 16, 521.5, baseY + 7.75, 930);
-            addFloor(2, 0.5, 7, 514, baseY + 7.75, 925.5);
-            addFloor(2, 0.5, 7, 514, baseY + 7.75, 934.5);
-            
-            // Roof (L3 Ceiling, baseY + 11.5 to baseY + 12.0)
-            // Hole: x from 519 to 521, z from 923 to 925
-            addFloor(16, 0.5, 13, 520, baseY + 11.75, 931.5);
-            addFloor(7, 0.5, 3, 515.5, baseY + 11.75, 923.5);
-            addFloor(7, 0.5, 3, 524.5, baseY + 11.75, 923.5);
-            
+            addWall('north', 512, 528, 0, 12, 922, 923);
+            addWall('east', 527, 528, 0, 12, 923, 937);
+            addWall('west', 512, 513, 0, 12, 923, 937);
+            addWall('south-west', 512, 518, 0, 4, 937, 938);
+            addWall('south-east', 522, 528, 0, 4, 937, 938);
+            addWall('south-lintel', 518, 522, 3, 4, 937, 938);
+            addWall('south-upper', 512, 528, 4, 12, 937, 938);
+
+            for (const [minX, maxX, minZ, maxZ, top] of STRONGHOLD_STONE_SLABS) {
+                addFloor(maxX - minX, .5, maxZ - minZ, (minX + maxX) / 2, baseY + top - .25, (minZ + maxZ) / 2);
+            }
+
             // L1 Ladder: East Wall (x = 526.6, z = 930)
             addLadder(526.6, 930, baseY, baseY + 4);
             // L2 Ladder: West Wall (x = 513.4, z = 930)
@@ -8039,6 +7935,7 @@ export function initNeonBruiser(): Cleanup {
         function createPlayerMesh() {
             if (playerMeshGroup) {
                 scene.remove(playerMeshGroup);
+                for (const meshes of Object.values(goldArmorMeshes)) meshes.forEach(mesh => mesh.geometry.dispose());
             }
             playerMeshGroup = new THREE.Group();
             playerMeshGroup.visible = false; // Hidden in FP view by default
@@ -8146,6 +8043,25 @@ export function initNeonBruiser(): Cleanup {
             const shoeR = shoeL.clone();
             shoeR.position.set(0, -0.4, 0.03);
             playerRLeg.add(shoeR);
+
+            const armorPiece = (parent: THREE.Object3D, geometry: THREE.BufferGeometry, y: number, z = 0) => {
+                const mesh = new THREE.Mesh(geometry, goldArmorMaterial);
+                mesh.position.set(0, y, z);
+                parent.add(mesh);
+                return mesh;
+            };
+            goldArmorMeshes.helmet = [
+                armorPiece(playerHead, new THREE.SphereGeometry(.32, 12, 8, 0, Math.PI * 2, 0, 1.38), .075),
+                armorPiece(playerHead, new THREE.BoxGeometry(.52, .09, .09), .105, .26)
+            ];
+            goldArmorMeshes.chestplate = [
+                armorPiece(shirtTorso, new THREE.CylinderGeometry(.27, .25, .56, 12), 0),
+                ...[playerLArm, playerRArm].map(arm => armorPiece(arm, new THREE.BoxGeometry(.19, .24, .19), .22))
+            ];
+            goldArmorMeshes.leggings = [playerLLeg, playerRLeg].map(leg =>
+                armorPiece(leg, new THREE.BoxGeometry(.19, .45, .19), .12));
+            goldArmorMeshes.boots = [playerLLeg, playerRLeg].map(leg =>
+                armorPiece(leg, new THREE.BoxGeometry(.19, .25, .27), -.35, .03));
         }
 
         function onWindowResize() {
@@ -8468,7 +8384,7 @@ export function initNeonBruiser(): Cleanup {
                     
                     const aimedObj = getPlacedObjectAimTarget();
                     if (aimedObj && aimedObj.type === 'door') {
-                        if (item && ['wooden_axe', 'wooden_sword', 'wooden_pickaxe', 'stone_axe', 'stone_sword', 'stone_pickaxe', 'wooden_shovel', 'stone_shovel', 'iron_shovel', 'copper_axe', 'copper_sword', 'copper_pickaxe', 'copper_shovel'].includes(item)) {
+                        if (isMeleeTool(item) && !['iron_axe', 'iron_pickaxe', 'iron_sword'].includes(item)) {
                             aimedObj.hits = (aimedObj.hits || 0) + 1;
                             AudioSynth.playHit(aimedObj.pos);
                             updatePlacedObjectCracks(aimedObj);
@@ -8562,7 +8478,7 @@ export function initNeonBruiser(): Cleanup {
                         const placed = tryPlaceBlock();
                         if (placed) return;
                         triggerWeaponSwing(item);
-                    } else if (item && ['wooden_axe', 'wooden_sword', 'wooden_pickaxe', 'stone_sword', 'stone_pickaxe', 'stone_axe', 'iron_sword', 'iron_pickaxe', 'iron_axe', 'wooden_shovel', 'stone_shovel', 'iron_shovel', 'copper_sword', 'copper_pickaxe', 'copper_axe', 'copper_shovel'].includes(item)) {
+                    } else if (isMeleeTool(item)) {
                         const now = Date.now();
                         if (now - lastWeaponSwingTime >= 400) {
                             triggerWeaponSwing(item);
@@ -9083,8 +8999,8 @@ export function initNeonBruiser(): Cleanup {
                 color = 0xe88d72;
                 metalness = 0.8;
                 roughness = 0.2;
-            } else if (itemType.startsWith('iron_')) {
-                color = 0xf0f0f0;
+            } else if (itemType.startsWith('iron_') || itemType.startsWith('gold_')) {
+                color = itemType.startsWith('gold_') ? 0xffcd44 : 0xf0f0f0;
                 metalness = 0.8;
                 roughness = 0.2;
             }
@@ -9233,15 +9149,15 @@ export function initNeonBruiser(): Cleanup {
                 dmg = 11;
                 range = 4.1;
                 knockback = 11.0;
-            } else if (weaponType === 'iron_sword') {
+            } else if (weaponType === 'iron_sword' || weaponType === 'gold_sword') {
                 dmg = 20;
                 range = 4.6;
                 knockback = 16.0;
-            } else if (weaponType === 'iron_axe') {
+            } else if (weaponType === 'iron_axe' || weaponType === 'gold_axe') {
                 dmg = 16;
                 range = 4.4;
                 knockback = 14.0;
-            } else if (weaponType === 'iron_pickaxe') {
+            } else if (weaponType === 'iron_pickaxe' || weaponType === 'gold_pickaxe') {
                 dmg = 14;
                 range = 4.2;
                 knockback = 12.0;
@@ -9257,7 +9173,7 @@ export function initNeonBruiser(): Cleanup {
                 dmg = 10;
                 range = 4.1;
                 knockback = 11.0;
-            } else if (weaponType === 'iron_shovel') {
+            } else if (weaponType === 'iron_shovel' || weaponType === 'gold_shovel') {
                 dmg = 12;
                 range = 4.2;
                 knockback = 12.0;
@@ -10481,7 +10397,7 @@ export function initNeonBruiser(): Cleanup {
                         reduction += 0.04; // Tier 1: 4% per piece (lowest level armor)
                     } else if (item.startsWith('leather_')) {
                         reduction += 0.08; // Tier 2: 8% per piece
-                    } else if (item.startsWith('iron_')) {
+                    } else if (item.startsWith('iron_') || item.startsWith('gold_')) {
                         reduction += 0.12; // Tier 3: 12% per piece (highest level armor)
                     }
                 }
@@ -10841,6 +10757,7 @@ export function initNeonBruiser(): Cleanup {
                 cheatsEnabled: cheatsEnabled,
                 physicsMode: physicsMode,
                 date: new Date().toLocaleString(),
+                removedStrongholdBricks: strongholdBricks.removedIds(),
                 capitalObjectsGenerated,
                 capitalChestLootInitialized,
                 capitalExtraBedsGenerated,
@@ -10929,6 +10846,7 @@ export function initNeonBruiser(): Cleanup {
              }
              
              resetGameScene();
+             restoreStrongholdBricks(save.removedStrongholdBricks);
              if (Array.isArray(save.chunkMimics)) {
                  setMimicBurrows(Array.isArray(save.mimicBurrows) ? save.mimicBurrows : []);
                  restoreChunkMimics(save.chunkMimics);
@@ -11407,12 +11325,24 @@ export function initNeonBruiser(): Cleanup {
             setButtonActive(btnInGameBouncy, physicsMode === 'bouncy');
         }
 
+        function placedObjectSupportY(obj, ceiling, terrainY) {
+            if (isDimensionCave(obj.inCave)) return terrainY;
+            let support = strongholdRemainsFloor(obj.pos.x, obj.pos.z, ceiling, strongholdBaseY, terrainY);
+            for (const tile of strongholdBricks.nearby(obj.pos.x, obj.pos.z, .45)) {
+                if (tile.maxY <= ceiling && tile.maxY > support && capitalPlayerOverlaps(tile, obj.pos.x, obj.pos.z)) {
+                    support = tile.maxY;
+                }
+            }
+            return support;
+        }
+
         function updateFloatingBlocks(delta) {
             if (physicsMode === 'normal') return;
 
             const getBlockHeight = (type) => {
                 if (type === 'crafting_bench') return 1.0;
                 if (type === 'door') return 2.2;
+                if (type === 'brick_block') return BRICK_SIZE.height;
                 if (type === 'stone_slab' || type === 'bed') return 0.45;
                 if (type === 'banner') return BANNER_SIZE.height;
                 if (isFencePiece(type) || type === 'hay_bale') return getBlockDimensions(type).height;
@@ -11427,7 +11357,7 @@ export function initNeonBruiser(): Cleanup {
 
                 if (!obj.falling) {
                     const terrainY = getTerrainHeight(obj.pos.x, obj.pos.z, obj.inCave);
-                    const floorY = isDimensionCave(obj.inCave) ? terrainY : strongholdRemainsFloor(obj.pos.x, obj.pos.z, obj.pos.y + 0.1, strongholdBaseY, terrainY);
+                    const floorY = placedObjectSupportY(obj, obj.pos.y + .1, terrainY);
                     let supported = (obj.pos.y <= floorY + 0.05);
 
                     if (!supported) {
@@ -11460,8 +11390,9 @@ export function initNeonBruiser(): Cleanup {
                     obj.pos.y += obj.vy * delta;
 
                     const terrainY = getTerrainHeight(obj.pos.x, obj.pos.z, obj.inCave);
-                    if (obj.pos.y <= terrainY) {
-                        obj.pos.y = terrainY;
+                    const supportY = placedObjectSupportY(obj, obj.pos.y - obj.vy * delta + .001, terrainY);
+                    if (obj.pos.y <= supportY) {
+                        obj.pos.y = supportY;
                         obj.falling = false;
                         obj.vy = 0;
                     } else {
@@ -11488,6 +11419,8 @@ export function initNeonBruiser(): Cleanup {
                         let offset = 0;
                         if (obj.type === 'log' || obj.type === 'planks' || obj.type === 'stone' || obj.type === 'iron_block' || obj.type === 'gold_block' || obj.type === 'smooth_stone') {
                             offset = 0.45;
+                        } else if (obj.type === 'brick_block') {
+                            offset = BRICK_SIZE.height / 2;
                         } else if (obj.type === 'stone_slab') {
                             offset = 0.225;
                         }
@@ -11718,6 +11651,7 @@ export function initNeonBruiser(): Cleanup {
         }
 
         function resetGameScene() {
+            restoreStrongholdBricks([]);
             capitalObjectsGenerated = false;
             capitalChestLootInitialized = false;
             capitalExtraBedsGenerated = false;
@@ -11941,6 +11875,7 @@ export function initNeonBruiser(): Cleanup {
                     }
                     break;
                 case 'init-map':
+                    restoreStrongholdBricks(msg.removedStrongholdBricks);
                     capitalObjectsGenerated = !!msg.capitalObjectsGenerated;
                     capitalChestLootInitialized = !!msg.capitalChestLootInitialized;
                     capitalExtraBedsGenerated = !!msg.capitalExtraBedsGenerated;
@@ -12165,7 +12100,7 @@ export function initNeonBruiser(): Cleanup {
                     if (spawned) {
                         spawned.inCave = msg.inCave !== undefined ? isDimensionCave(msg.inCave) : isDimensionCave(opponentInCave);
                         spawned.mesh.visible = (isDimensionCave(spawned.inCave) === isDimensionCave(playerInCave));
-                        if (isHost && isFencePiece(spawned.type)) saveWorld(false);
+                        if (isHost && (isFencePiece(spawned.type) || spawned.type === 'brick_block')) saveWorld(false);
                     }
                     break;
                 }
@@ -12245,8 +12180,20 @@ export function initNeonBruiser(): Cleanup {
                         objToSync.mesh.rotation.y = msg.ry;
                     }
                     break;
+                case 'mine-stronghold-brick':
+                    if (isHost) breakStrongholdBrick(msg.id, 'guest');
+                    break;
+                case 'stronghold-brick-broken':
+                    if (!isHost) {
+                        const tile = strongholdBricks.remove(msg.id);
+                        if (tile) {
+                            clearBrickCracks(tile);
+                            if (msg.minedByGuest) dropStrongholdBrick(tile);
+                        }
+                    }
+                    break;
                 case 'break-block':
-                    removePlacedBlockAt(msg.x, msg.y, msg.z);
+                    removePlacedBlockAt(msg.x, msg.y, msg.z, msg.id, msg.inCave);
                     break;
                 case 'mine-stone':
                     const s = worldStones.find(x => Math.abs(x.x - msg.x) < 0.2 && Math.abs(x.z - msg.z) < 0.2);
@@ -12727,6 +12674,7 @@ export function initNeonBruiser(): Cleanup {
             if (!isConnected) return;
             sendNetworkMessage({
                 type: 'init-map',
+                removedStrongholdBricks: strongholdBricks.removedIds(),
                 capitalObjectsGenerated,
                 capitalChestLootInitialized,
                 capitalExtraBedsGenerated,
@@ -13209,6 +13157,11 @@ export function initNeonBruiser(): Cleanup {
             }
 
             if (playerMeshGroup) playerMeshGroup.visible = cameraView !== 'first';
+            if (playerMeshGroup?.visible) {
+                for (const [slot, meshes] of Object.entries(goldArmorMeshes)) {
+                    for (const mesh of meshes) mesh.visible = armorItems[slot] === `gold_${slot}`;
+                }
+            }
             firstPersonHands.visible = cameraView === 'first';
             if (cameraView !== 'first' && !benchCraft && !furnaceInteraction) {
                 const back = new THREE.Vector3(0, 0.65, 3.5).applyAxisAngle(new THREE.Vector3(0, 1, 0), originalCamRotY);
@@ -14515,10 +14468,12 @@ export function initNeonBruiser(): Cleanup {
 
             let groundedThisFrame = nearLadder;
 
+            const masonry = playerInCave ? [] : strongholdBricks.nearby(camera.position.x, camera.position.z, 1);
+
             // Lift onto individual stair treads before resolving their risers as walls.
             if (atCapital && isGrounded && !nearLadder && velocity.y <= 0) {
                 const { x, y, z } = camera.position;
-                const stepY = capitalStairStepY(x, y, z);
+                const stepY = capitalStairStepY(x, y, z, masonry.filter(tile => tile.batch.name === 'capitalTowerStairs'), masonry);
                 if (stepY > y) {
                     camera.position.y = stepY;
                     velocity.y = 0;
@@ -14526,64 +14481,31 @@ export function initNeonBruiser(): Cleanup {
                 }
             }
 
-            // Stronghold horizontal collision resolution
-            if (!playerInCave && (capitalDistance(camera.position.x, camera.position.z) < 40 || (camera.position.x >= 508 && camera.position.x <= 532 && camera.position.z >= 918 && camera.position.z <= 942))) {
-                const playerRadius = 0.4;
-                const px = camera.position.x;
-                const pz = camera.position.z;
-                const py = camera.position.y - 1.6;
-                const strongholdAABBs = [
-                    // North Wall
-                    { minX: 512, maxX: 528, minY: strongholdBaseY, maxY: strongholdBaseY + 12, minZ: 922, maxZ: 923 },
-                    // East Wall
-                    { minX: 527, maxX: 528, minY: strongholdBaseY, maxY: strongholdBaseY + 12, minZ: 922, maxZ: 938 },
-                    // West Wall
-                    { minX: 512, maxX: 513, minY: strongholdBaseY, maxY: strongholdBaseY + 12, minZ: 922, maxZ: 938 },
-                    
-                    // South Wall - Left
-                    { minX: 512, maxX: 518, minY: strongholdBaseY, maxY: strongholdBaseY + 4, minZ: 937, maxZ: 938 },
-                    // South Wall - Right
-                    { minX: 522, maxX: 528, minY: strongholdBaseY, maxY: strongholdBaseY + 4, minZ: 937, maxZ: 938 },
-                    // South Wall - Top (above entrance)
-                    { minX: 518, maxX: 522, minY: strongholdBaseY + 3.0, maxY: strongholdBaseY + 4, minZ: 937, maxZ: 938 },
-                    // South Wall - upper levels
-                    { minX: 512, maxX: 528, minY: strongholdBaseY + 4, maxY: strongholdBaseY + 12, minZ: 937, maxZ: 938 }
-                ];
-                
-                const collisionBoxes = capitalDistance(px, pz) < 40 ? CAPITAL_SOLIDS : strongholdAABBs;
-                collisionBoxes.forEach(box => {
-                    const cx = Math.max(box.minX, Math.min(px, box.maxX));
-                    const cz = Math.max(box.minZ, Math.min(pz, box.maxZ));
-                    const dx = px - cx;
-                    const dz = pz - cz;
-                    const distXZ = Math.sqrt(dx * dx + dz * dz);
-                    const overlapY = (camera.position.y < box.maxY + 1.6 && py + 1.8 > box.minY);
-                    
-                    if (overlapY && distXZ < playerRadius) {
-                        const pen = playerRadius - distXZ;
-                        let pushX = 0;
-                        let pushZ = 0;
-                        if (distXZ > 0.001) {
-                            pushX = (dx / distXZ) * pen;
-                            pushZ = (dz / distXZ) * pen;
-                        } else {
-                            const left = px - box.minX + playerRadius;
-                            const right = box.maxX - px + playerRadius;
-                            const front = pz - box.minZ + playerRadius;
-                            const back = box.maxZ - pz + playerRadius;
-                            const minPen = Math.min(left, right, front, back);
-                            if (minPen === left) pushX = -left;
-                            else if (minPen === right) pushX = right;
-                            else if (minPen === front) pushZ = -front;
-                            else pushZ = back;
-                        }
-                        
-                        camera.position.x += pushX;
-                        camera.position.z += pushZ;
-                        if (Math.abs(pushX) > 0) velocity.x = 0;
-                        if (Math.abs(pushZ) > 0) velocity.z = 0;
+            for (const box of masonry) {
+                const { x, y, z } = camera.position;
+                const feet = y - 1.6;
+                if (feet >= box.maxY - 1e-7 || y + .2 <= box.minY + 1e-7 || !capitalPlayerOverlaps(box, x, z)) continue;
+                const dx = x - THREE.MathUtils.clamp(x, box.minX, box.maxX);
+                const dz = z - THREE.MathUtils.clamp(z, box.minZ, box.maxZ);
+                const distance = Math.hypot(dx, dz);
+                if (distance > 1e-7) {
+                    const push = (.4 - distance) / distance;
+                    camera.position.x += dx * push;
+                    camera.position.z += dz * push;
+                    if (dx) velocity.x = 0;
+                    if (dz) velocity.z = 0;
+                } else {
+                    const left = x - box.minX + .4, right = box.maxX - x + .4;
+                    const north = z - box.minZ + .4, south = box.maxZ - z + .4;
+                    const edge = Math.min(left, right, north, south);
+                    if (edge === left || edge === right) {
+                        camera.position.x += edge === left ? -edge : edge;
+                        velocity.x = 0;
+                    } else {
+                        camera.position.z += edge === north ? -edge : edge;
+                        velocity.z = 0;
                     }
-                });
+                }
             }
 
             let stepUpY = -Infinity;
@@ -14728,7 +14650,7 @@ export function initNeonBruiser(): Cleanup {
 
             if (atCapital && isGrounded && !nearLadder && velocity.y <= 0) {
                 const { x, y, z } = camera.position;
-                const dropY = capitalStairDropY(x, y, z);
+                const dropY = capitalStairDropY(x, y, z, masonry);
                 if (dropY < y) {
                     camera.position.y = dropY;
                     velocity.y = 0;
@@ -14791,48 +14713,31 @@ export function initNeonBruiser(): Cleanup {
                 const pz = camera.position.z;
                 const py = camera.position.y - 1.6;
                 const playerRadius = 0.4;
-                const strongholdFloors = [
-                    // Level 1 Floor
-                    { minX: 512, maxX: 528, minY: strongholdBaseY - 0.5, maxY: strongholdBaseY, minZ: 922, maxZ: 938 },
-                    // Level 2 Floor (L1 Ceiling)
-                    { minX: 512, maxX: 525, minY: strongholdBaseY + 3.5, maxY: strongholdBaseY + 4.0, minZ: 922, maxZ: 938 },
-                    { minX: 525, maxX: 527, minY: strongholdBaseY + 3.5, maxY: strongholdBaseY + 4.0, minZ: 922, maxZ: 929 },
-                    { minX: 525, maxX: 527, minY: strongholdBaseY + 3.5, maxY: strongholdBaseY + 4.0, minZ: 931, maxZ: 938 },
-                    
-                    // Level 3 Floor (L2 Ceiling)
-                    { minX: 515, maxX: 528, minY: strongholdBaseY + 7.5, maxY: strongholdBaseY + 8.0, minZ: 922, maxZ: 938 },
-                    { minX: 513, maxX: 515, minY: strongholdBaseY + 7.5, maxY: strongholdBaseY + 8.0, minZ: 922, maxZ: 929 },
-                    { minX: 513, maxX: 515, minY: strongholdBaseY + 7.5, maxY: strongholdBaseY + 8.0, minZ: 931, maxZ: 938 },
-                    
-                    // Roof (L3 Ceiling)
-                    { minX: 512, maxX: 528, minY: strongholdBaseY + 11.5, maxY: strongholdBaseY + 12.0, minZ: 925, maxZ: 938 },
-                    { minX: 512, maxX: 519, minY: strongholdBaseY + 11.5, maxY: strongholdBaseY + 12.0, minZ: 922, maxZ: 925 },
-                    { minX: 521, maxX: 528, minY: strongholdBaseY + 11.5, maxY: strongholdBaseY + 12.0, minZ: 922, maxZ: 925 }
-                ];
-                
-                strongholdFloors.forEach(box => {
-                    if (px >= box.minX - playerRadius && px <= box.maxX + playerRadius && pz >= box.minZ - playerRadius && pz <= box.maxZ + playerRadius) {
+                for (const [minX, maxX, minZ, maxZ, top] of STRONGHOLD_STONE_SLABS) {
+                    const maxY = strongholdBaseY + top;
+                    const minY = maxY - .5;
+                    if (px >= minX - playerRadius && px <= maxX + playerRadius && pz >= minZ - playerRadius && pz <= maxZ + playerRadius) {
                         // Falling onto floor
                         if (velocity.y <= 0) {
-                            if (py >= box.maxY - 0.3 && py < box.maxY) {
-                                camera.position.y = box.maxY + 1.6;
+                            if (py >= maxY - 0.3 && py < maxY) {
+                                camera.position.y = maxY + 1.6;
                                 velocity.y = 0;
                                 groundedThisFrame = true;
                             }
                         }
                         // Jumping into ceiling
                         else if (velocity.y > 0) {
-                            if (py + 1.8 > box.minY && py + 1.8 < box.minY + 0.3) {
-                                camera.position.y = box.minY - 0.201;
+                            if (py + 1.8 > minY && py + 1.8 < minY + 0.3) {
+                                camera.position.y = minY - 0.201;
                                 velocity.y = 0;
                             }
                         }
                     }
-                });
+                }
             }
 
-            if (!playerInCave && capitalDistance(camera.position.x, camera.position.z) < 40) {
-                for (const box of CAPITAL_SOLIDS) {
+            if (!playerInCave) {
+                for (const box of masonry) {
                     if (!capitalPlayerOverlaps(box, camera.position.x, camera.position.z)) continue;
                     const landingY = box.maxY + 1.6;
                     const ceilingY = box.minY - .2;
@@ -16858,6 +16763,7 @@ export function initNeonBruiser(): Cleanup {
             iron_ingot: 'Iron Ingot',
             gold_nugget: 'Gold Nugget', raw_gold: 'Raw Gold', gold_lump: 'Gold Lump', gold_ingot: 'Gold Ingot', iron_block: 'Iron Block', gold_block: 'Gold Block', banner: 'Banner',
             bricks: 'Bricks',
+            brick_block: 'Brick Block',
             shield: 'Shield',
             elementium_ore: 'Elementium Ore',
             raw_iron: 'Raw Iron',
@@ -16939,8 +16845,29 @@ export function initNeonBruiser(): Cleanup {
                 ctx.fillRect(13, 5, 38, 5);
                 ctx.fillStyle = '#ffffff';
                 ctx.fillRect(18, 9, 28, 49);
-            } else if (['bricks', 'shield', 'elementium_ore'].includes(type)) {
-                ctx.fillStyle = { bricks: '#b9694c', shield: '#63758b', elementium_ore: '#8666bb' }[type];
+            } else if (type === 'elementium_ore') {
+                drawElementiumOre(ctx);
+            } else if (type === 'brick_block') {
+                ctx.fillStyle = '#713324';
+                ctx.fillRect(6, 25, 50, 23);
+                ctx.fillStyle = '#d58465';
+                ctx.beginPath();
+                ctx.moveTo(6, 25);
+                ctx.lineTo(17, 15);
+                ctx.lineTo(59, 15);
+                ctx.lineTo(49, 25);
+                ctx.fill();
+                ctx.fillStyle = '#8b3c29';
+                ctx.beginPath();
+                ctx.moveTo(49, 25);
+                ctx.lineTo(59, 15);
+                ctx.lineTo(59, 37);
+                ctx.lineTo(49, 48);
+                ctx.fill();
+                ctx.fillStyle = '#b45b43';
+                ctx.fillRect(7, 26, 42, 21);
+            } else if (type === 'bricks' || type === 'shield') {
+                ctx.fillStyle = type === 'bricks' ? '#b9694c' : '#63758b';
                 ctx.fillRect(8, 8, 48, 48);
                 ctx.strokeStyle = '#ffffff';
                 ctx.lineWidth = 2;
@@ -16949,7 +16876,7 @@ export function initNeonBruiser(): Cleanup {
                 ctx.font = 'bold 34px monospace';
                 ctx.textAlign = 'center';
                 ctx.textBaseline = 'middle';
-                ctx.fillText({ bricks: 'B', shield: 'S', elementium_ore: 'E' }[type], 32, 34);
+                ctx.fillText(type === 'bricks' ? 'B' : 'S', 32, 34);
             }
             else if (type === 'string' || type === 'fishing_rod') {
                 ctx.font = '40px sans-serif';
@@ -17745,6 +17672,7 @@ export function initNeonBruiser(): Cleanup {
             else if (type.endsWith('_sword')) {
                 let bladeColor = '#5c4033';
                 if (type.startsWith('stone_')) bladeColor = '#888888';
+                else if (type.startsWith('gold_')) bladeColor = '#ffce47';
                 else if (type.startsWith('iron_')) bladeColor = '#f0f0f0';
                 else if (type.startsWith('copper_')) bladeColor = '#e88d72';
                 ctx.strokeStyle = '#8b5a2b';
@@ -17771,6 +17699,7 @@ export function initNeonBruiser(): Cleanup {
             else if (type.endsWith('_pickaxe')) {
                 let headColor = '#5c4033';
                 if (type.startsWith('stone_')) headColor = '#888888';
+                else if (type.startsWith('gold_')) headColor = '#ffce47';
                 else if (type.startsWith('iron_')) headColor = '#f0f0f0';
                 else if (type.startsWith('copper_')) headColor = '#e88d72';
                 ctx.strokeStyle = '#8b5a2b';
@@ -17788,6 +17717,7 @@ export function initNeonBruiser(): Cleanup {
             else if (type.endsWith('_axe')) {
                 let headColor = '#5c4033';
                 if (type.startsWith('stone_')) headColor = '#888888';
+                else if (type.startsWith('gold_')) headColor = '#ffce47';
                 else if (type.startsWith('iron_')) headColor = '#f0f0f0';
                 else if (type.startsWith('copper_')) headColor = '#e88d72';
                 ctx.strokeStyle = '#8b5a2b';
@@ -17808,6 +17738,7 @@ export function initNeonBruiser(): Cleanup {
             else if (type.endsWith('_helmet')) {
                 let color = '#8b5a2b';
                 if (type.startsWith('turtle_')) color = '#2e8b57';
+                else if (type.startsWith('gold_')) color = '#ffce47';
                 else if (type.startsWith('iron_')) color = '#f0f0f0';
                 ctx.fillStyle = color;
                 ctx.beginPath();
@@ -17818,6 +17749,7 @@ export function initNeonBruiser(): Cleanup {
             else if (type.endsWith('_chestplate')) {
                 let color = '#8b5a2b';
                 if (type.startsWith('turtle_')) color = '#2e8b57';
+                else if (type.startsWith('gold_')) color = '#ffce47';
                 else if (type.startsWith('iron_')) color = '#f0f0f0';
                 ctx.fillStyle = color;
                 ctx.fillRect(16, 18, 32, 28);
@@ -17826,6 +17758,7 @@ export function initNeonBruiser(): Cleanup {
             else if (type.endsWith('_leggings')) {
                 let color = '#8b5a2b';
                 if (type.startsWith('turtle_')) color = '#2e8b57';
+                else if (type.startsWith('gold_')) color = '#ffce47';
                 else if (type.startsWith('iron_')) color = '#f0f0f0';
                 ctx.fillStyle = color;
                 ctx.fillRect(16, 20, 32, 24);
@@ -17834,6 +17767,7 @@ export function initNeonBruiser(): Cleanup {
             else if (type.endsWith('_boots')) {
                 let color = '#8b5a2b';
                 if (type.startsWith('turtle_')) color = '#2e8b57';
+                else if (type.startsWith('gold_')) color = '#ffce47';
                 else if (type.startsWith('iron_')) color = '#f0f0f0';
                 ctx.fillStyle = color;
                 ctx.fillRect(14, 28, 12, 20);
@@ -17874,6 +17808,7 @@ export function initNeonBruiser(): Cleanup {
 
                 let headColor = '#5c4033';
                 if (type.startsWith('stone_')) headColor = '#888888';
+                else if (type.startsWith('gold_')) headColor = '#ffce47';
                 else if (type.startsWith('iron_')) headColor = '#f0f0f0';
                 else if (type.startsWith('copper_')) headColor = '#e88d72';
 
@@ -18068,6 +18003,7 @@ export function initNeonBruiser(): Cleanup {
         }
 
         function createDroppedFoodMesh(type) {
+            if (type === 'elementium_ore') return createElementiumOreMesh();
             const group = new THREE.Group();
             
             if (type === 'porkchop' || type === 'cooked_porkchop') {
@@ -18483,6 +18419,10 @@ export function initNeonBruiser(): Cleanup {
                 banner.position.y = -.15;
                 group.add(banner);
             }
+            else if (type === 'brick_block') {
+                group.add(new THREE.Mesh(new THREE.BoxGeometry(.3, .15, .24),
+                    placedBrickMaterial ??= createBrickMaterial()));
+            }
             else if (['iron_block', 'gold_block', 'gold_ingot', 'gold_nugget', 'raw_gold', 'gold_lump'].includes(type)) {
                 const block = type.endsWith('_block');
                 const raw = type === 'raw_gold' || type === 'gold_lump';
@@ -18549,6 +18489,7 @@ export function initNeonBruiser(): Cleanup {
                 let bladeColor = 0x5c4033;
                 let metalness = 0.1, roughness = 0.9;
                 if (type.startsWith('stone_')) bladeColor = 0x888888;
+                else if (type.startsWith('gold_')) { bladeColor = 0xffcd44; metalness = 0.65; roughness = 0.29; }
                 else if (type.startsWith('iron_')) { bladeColor = 0xf0f0f0; metalness = 0.8; roughness = 0.2; }
                 else if (type.startsWith('copper_')) { bladeColor = 0xe88d72; metalness = 0.8; roughness = 0.2; }
                 const bladeMat = new THREE.MeshStandardMaterial({ color: bladeColor, roughness: roughness, metalness: metalness });
@@ -18574,6 +18515,7 @@ export function initNeonBruiser(): Cleanup {
                 let headColor = 0x5c4033;
                 let metalness = 0.1, roughness = 0.9;
                 if (type.startsWith('stone_')) headColor = 0x888888;
+                else if (type.startsWith('gold_')) { headColor = 0xffcd44; metalness = 0.65; roughness = 0.29; }
                 else if (type.startsWith('iron_')) { headColor = 0xf0f0f0; metalness = 0.8; roughness = 0.2; }
                 else if (type.startsWith('copper_')) { headColor = 0xe88d72; metalness = 0.8; roughness = 0.2; }
                 const headMat = new THREE.MeshStandardMaterial({ color: headColor, roughness: roughness, metalness: metalness });
@@ -18593,6 +18535,7 @@ export function initNeonBruiser(): Cleanup {
                 let headColor = 0x5c4033;
                 let metalness = 0.1, roughness = 0.9;
                 if (type.startsWith('stone_')) headColor = 0x888888;
+                else if (type.startsWith('gold_')) { headColor = 0xffcd44; metalness = 0.65; roughness = 0.29; }
                 else if (type.startsWith('iron_')) { headColor = 0xf0f0f0; metalness = 0.8; roughness = 0.2; }
                 else if (type.startsWith('copper_')) { headColor = 0xe88d72; metalness = 0.8; roughness = 0.2; }
                 const headMat = new THREE.MeshStandardMaterial({ color: headColor, roughness: roughness, metalness: metalness });
@@ -18611,6 +18554,7 @@ export function initNeonBruiser(): Cleanup {
                 let color = 0x8b5a2b;
                 let metalness = 0.1, roughness = 0.9;
                 if (type.startsWith('turtle_')) color = 0x2e8b57;
+                else if (type.startsWith('gold_')) { color = 0xffcd44; metalness = 0.65; roughness = 0.29; }
                 else if (type.startsWith('iron_')) { color = 0xf0f0f0; metalness = 0.8; roughness = 0.2; }
                 const mat = new THREE.MeshStandardMaterial({ color: color, metalness: metalness, roughness: roughness });
                 const mesh = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.08, 8), mat);
@@ -18621,6 +18565,7 @@ export function initNeonBruiser(): Cleanup {
                 let color = 0x8b5a2b;
                 let metalness = 0.1, roughness = 0.9;
                 if (type.startsWith('turtle_')) color = 0x2e8b57;
+                else if (type.startsWith('gold_')) { color = 0xffcd44; metalness = 0.65; roughness = 0.29; }
                 else if (type.startsWith('iron_')) { color = 0xf0f0f0; metalness = 0.8; roughness = 0.2; }
                 const mat = new THREE.MeshStandardMaterial({ color: color, metalness: metalness, roughness: roughness });
                 const mesh = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.14, 0.08), mat);
@@ -18631,6 +18576,7 @@ export function initNeonBruiser(): Cleanup {
                 let color = 0x8b5a2b;
                 let metalness = 0.1, roughness = 0.9;
                 if (type.startsWith('turtle_')) color = 0x2e8b57;
+                else if (type.startsWith('gold_')) { color = 0xffcd44; metalness = 0.65; roughness = 0.29; }
                 else if (type.startsWith('iron_')) { color = 0xf0f0f0; metalness = 0.8; roughness = 0.2; }
                 const mat = new THREE.MeshStandardMaterial({ color: color, metalness: metalness, roughness: roughness });
                 const mesh = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.12, 0.08), mat);
@@ -18641,6 +18587,7 @@ export function initNeonBruiser(): Cleanup {
                 let color = 0x8b5a2b;
                 let metalness = 0.1, roughness = 0.9;
                 if (type.startsWith('turtle_')) color = 0x2e8b57;
+                else if (type.startsWith('gold_')) { color = 0xffcd44; metalness = 0.65; roughness = 0.29; }
                 else if (type.startsWith('iron_')) { color = 0xf0f0f0; metalness = 0.8; roughness = 0.2; }
                 const mat = new THREE.MeshStandardMaterial({ color: color, metalness: metalness, roughness: roughness });
                 const b1 = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 0.06), mat); b1.position.set(-0.04, 0, 0); b1.castShadow = true; group.add(b1);
@@ -18651,6 +18598,7 @@ export function initNeonBruiser(): Cleanup {
                 let headColor = 0x5c4033;
                 let metalness = 0.1, roughness = 0.9;
                 if (type.startsWith('stone_')) headColor = 0x888888;
+                else if (type.startsWith('gold_')) { headColor = 0xffcd44; metalness = 0.65; roughness = 0.29; }
                 else if (type.startsWith('iron_')) { headColor = 0xf0f0f0; metalness = 0.8; roughness = 0.2; }
                 else if (type.startsWith('copper_')) { headColor = 0xe88d72; metalness = 0.8; roughness = 0.2; }
                 const headMat = new THREE.MeshStandardMaterial({ color: headColor, roughness: roughness, metalness: metalness });
@@ -18926,6 +18874,8 @@ export function initNeonBruiser(): Cleanup {
 
         const RECIPES = [
             ...METAL_RECIPES,
+            { id: 'brick_block', name: 'Brick Block', requiresBench: true,
+                inputs: [{ type: 'bricks', count: 9 }], outputs: [{ type: 'brick_block', count: 1 }] },
             {
                 id: 'torch',
                 name: 'Torch (x4)',
@@ -19237,6 +19187,17 @@ export function initNeonBruiser(): Cleanup {
             }
         ];
 
+        const goldEquipment = new Set(['iron_sword', 'iron_pickaxe', 'iron_axe', 'iron_shovel',
+            'iron_helmet', 'iron_chestplate', 'iron_leggings', 'iron_boots']);
+        for (const recipe of RECIPES.filter(recipe => goldEquipment.has(recipe.id))) {
+            const id = recipe.id.replace('iron_', 'gold_');
+            RECIPES.push({
+                id, name: recipe.name.replace('Iron', 'Gold'), requiresBench: true,
+                inputs: recipe.inputs.map(input => ({ ...input, type: input.type === 'iron_ingot' ? 'gold_ingot' : input.type })),
+                outputs: [{ type: id, count: 1 }]
+            });
+        }
+
         // Names/icons cover drops and placeables; recipes also define tools and armor.
         // Fishing supplies have gameplay handlers but currently no crafting recipe.
         const ADMIN_ITEM_TYPES = [...new Set([
@@ -19365,7 +19326,7 @@ export function initNeonBruiser(): Cleanup {
             if (!placedObjects.includes(bench) || !bench.mesh) return;
             const props = new THREE.Group();
             const layout = benchCraftLayout(recipe.id);
-            const pieceColors = { iron: 0xd4dce6, gold: 0xffcf22, stick: 0x75441f, plank: 0xc79a60, wool: 0xeaf0ed };
+            const pieceColors = { brick: BRICK_COLOR, iron: 0xd4dce6, gold: 0xffcf22, stick: 0x75441f, plank: 0xc79a60, wool: 0xeaf0ed };
             const pieces = layout.map(piece => {
                 const isStick = piece.material === 'stick';
                 const mesh = new THREE.Mesh(
@@ -19505,6 +19466,9 @@ export function initNeonBruiser(): Cleanup {
                     }
                 }
             });
+            if (!bestBench) return null;
+            const aimed = getPlacedObjectAimTarget();
+            if (aimed?.type === 'brick_block' && camera.position.distanceTo(aimed.pos) < bestDist - .35) return null;
             return bestBench;
         }
 
@@ -19544,6 +19508,43 @@ export function initNeonBruiser(): Cleanup {
             return bestCutter;
         }
 
+        const damagedBricks = new Set<StrongholdBrick>();
+        const brickCrackGeometry = new THREE.BoxGeometry(1, 1, 1);
+        const brickCrackBase = new THREE.MeshBasicMaterial({ visible: false });
+        let placedBrickMaterial: THREE.MeshStandardMaterial | undefined;
+
+        function clearBrickCracks(tile: StrongholdBrick) {
+            if (tile.mesh) {
+                miningCracks.clear(tile.mesh);
+                tile.mesh.removeFromParent();
+                tile.mesh = undefined;
+            }
+            tile.hits = 0;
+            damagedBricks.delete(tile);
+        }
+
+        function restoreStrongholdBricks(ids: unknown) {
+            for (const tile of damagedBricks) clearBrickCracks(tile);
+            strongholdBricks.restore(ids);
+        }
+
+        function dropStrongholdBrick(tile: StrongholdBrick) {
+            // Keep the reward on the miner's side of the wall or floor.
+            const center = tile.bounds.getCenter(new THREE.Vector3());
+            const towardsMiner = camera.position.clone().sub(center).normalize();
+            const pos = center.addScaledVector(towardsMiner, .75);
+            spawnDroppedFood('brick_block', pos);
+        }
+
+        function breakStrongholdBrick(id: string, miner: 'host' | 'guest') {
+            const tile = strongholdBricks.remove(id);
+            if (!tile) return;
+            clearBrickCracks(tile);
+            if (miner === 'host') dropStrongholdBrick(tile);
+            if (isConnected) sendNetworkMessage({ type: 'stronghold-brick-broken', id, minedByGuest: miner === 'guest' });
+            saveWorld(false);
+        }
+
         function getPlacedObjectAimTarget() {
             const myX = camera.position.x;
             const myY = camera.position.y;
@@ -19551,11 +19552,29 @@ export function initNeonBruiser(): Cleanup {
             const lookDir = new THREE.Vector3();
             camera.getWorldDirection(lookDir);
             
+            const ray = new THREE.Ray(camera.position, lookDir);
+            const masonryHit = !isDimensionCave(playerInCave) ? strongholdBricks.aim(ray, 6) : null;
+            const bounds = new THREE.Box3();
+            const hit = new THREE.Vector3();
             let bestObj = null;
             let bestDist = Infinity;
             
             placedObjects.forEach(obj => {
-                if (obj.type === 'fire') return; // Cannot aim at/mine fire blocks
+                if (obj.type === 'fire') return;
+                if (obj.type === 'brick_block' || masonryHit) {
+                    if (obj.inCave !== isDimensionCave(playerInCave)) return;
+                    const { widthX, widthZ, height } = getPlacedSolidDimensions(obj);
+                    bounds.min.set(obj.pos.x - widthX / 2, obj.pos.y, obj.pos.z - widthZ / 2);
+                    bounds.max.set(obj.pos.x + widthX / 2, obj.pos.y + height, obj.pos.z + widthZ / 2);
+                    if (ray.intersectBox(bounds, hit)) {
+                        const distance = camera.position.distanceTo(hit);
+                        if (distance <= 6 && distance < bestDist) {
+                            bestObj = obj;
+                            bestDist = distance;
+                        }
+                    }
+                    return;
+                }
                 if ((isFencePiece(obj.type) || obj.type === 'hay_bale') && obj.inCave !== isDimensionCave(playerInCave)) return;
                 const ox = obj.pos.x;
                 const oy = obj.pos.y + (obj.type === 'banner' ? 1 : 0.45);
@@ -19577,10 +19596,18 @@ export function initNeonBruiser(): Cleanup {
                     }
                 }
             });
-            return bestObj;
+            return masonryHit && masonryHit.distance < bestDist ? masonryHit.tile : bestObj;
         }
 
         function minePlacedObject(obj) {
+            if (obj.batch) {
+                if (isConnected && !isHost) {
+                    clearBrickCracks(obj);
+                    sendNetworkMessage({ type: 'mine-stronghold-brick', id: obj.id });
+                } else breakStrongholdBrick(obj.id, 'host');
+                return;
+            }
+            if (!placedObjects.includes(obj)) return;
             if (obj.type === 'fire') return; // Cannot mine fire blocks
             if (obj.type === 'chest' && obj.chestInventoryItems) {
                 for (let i = 0; i < 27; i++) {
@@ -19621,6 +19648,8 @@ export function initNeonBruiser(): Cleanup {
             if (isConnected) {
                 sendNetworkMessage({
                     type: 'break-block',
+                    id: obj.id,
+                    inCave: obj.inCave,
                     x: obj.pos.x,
                     y: obj.pos.y,
                     z: obj.pos.z
@@ -19630,8 +19659,9 @@ export function initNeonBruiser(): Cleanup {
             saveWorld(false);
         }
 
-        function removePlacedBlockAt(x, y, z) {
+        function removePlacedBlockAt(x, y, z, id = null, inCave = undefined) {
             const index = placedObjects.findIndex(obj => {
+                if (id) return obj.id === id && (inCave === undefined || obj.inCave === inCave);
                 return Math.abs(obj.pos.x - x) < 0.1 &&
                        Math.abs(obj.pos.y - y) < 0.1 &&
                        Math.abs(obj.pos.z - z) < 0.1;
@@ -19656,7 +19686,7 @@ export function initNeonBruiser(): Cleanup {
                 scene.remove(obj.mesh);
                 placedObjects.splice(index, 1);
                 if (isFencePiece(obj.type)) refreshFenceConnections(obj);
-                if (isHost && (isFencePiece(obj.type) || obj.type === 'hay_bale')) saveWorld(false);
+                if (isHost && (isFencePiece(obj.type) || obj.type === 'hay_bale' || obj.type === 'brick_block')) saveWorld(false);
             }
         }
 
@@ -19836,7 +19866,7 @@ export function initNeonBruiser(): Cleanup {
             if (!item) return null;
             
             const fenceItem = isFencePiece(item);
-            const dims = item === 'banner' ? getBlockDimensions(item, bannerPlacementRotation()) : null;
+            const dims = item === 'brick_block' ? BRICK_SIZE : item === 'banner' ? getBlockDimensions(item, bannerPlacementRotation()) : null;
             const widthX = fenceItem ? 1 : dims?.widthX ?? ((item === 'crafting_bench') ? 1.6 : 0.9);
             const widthZ = fenceItem ? 1 : dims?.widthZ ?? ((item === 'crafting_bench') ? 0.7 : 0.9);
             const height = fenceItem ? FENCE_HEIGHT : dims?.height ?? ((item === 'crafting_bench') ? 1.0 : (item === 'door' ? 1.8 : (item === 'stone_slab' ? 0.45 : 0.9)));
@@ -19844,16 +19874,27 @@ export function initNeonBruiser(): Cleanup {
             const steps = 120;
             const stepSize = maxDist / steps;
             const origin = camera.position.clone();
-            
+            const wall = item === 'brick_block' && !isDimensionCave(playerInCave)
+                ? strongholdBricks.aim(new THREE.Ray(origin, lookDir), maxDist) : null;
+
             for (let j = 0; j < steps; j++) {
+                if (wall && j * stepSize >= wall.distance) {
+                    const { tile, point } = wall;
+                    if (Math.abs(point.y - tile.maxY) < 1e-6) return new THREE.Vector3(tile.pos.x, tile.maxY, tile.pos.z);
+                    if (Math.abs(point.y - tile.minY) < 1e-6) return new THREE.Vector3(tile.pos.x, tile.minY - height, tile.pos.z);
+                    if (Math.abs(point.x - tile.minX) < 1e-6) return new THREE.Vector3(tile.minX - widthX / 2, tile.minY, tile.pos.z);
+                    if (Math.abs(point.x - tile.maxX) < 1e-6) return new THREE.Vector3(tile.maxX + widthX / 2, tile.minY, tile.pos.z);
+                    if (Math.abs(point.z - tile.minZ) < 1e-6) return new THREE.Vector3(tile.pos.x, tile.minY, tile.minZ - widthZ / 2);
+                    return new THREE.Vector3(tile.pos.x, tile.minY, tile.maxZ + widthZ / 2);
+                }
                 const pt = origin.clone().addScaledVector(lookDir, j * stepSize);
                 
                 // 1. Check intersection with placed blocks
                 for (let i = 0; i < placedObjects.length; i++) {
                     const obj = placedObjects[i];
                     const fenceObj = isFencePiece(obj.type);
-                    if ((fenceItem || fenceObj || obj.type === 'banner') && obj.inCave !== isDimensionCave(playerInCave)) continue;
-                    const objDims = obj.type === 'banner' || obj.type === 'hay_bale' ? getBlockDimensions(obj.type, obj.initialRotationY) : null;
+                    if ((item === 'brick_block' || obj.type === 'brick_block' || fenceItem || fenceObj || obj.type === 'banner') && obj.inCave !== isDimensionCave(playerInCave)) continue;
+                    const objDims = obj.type === 'banner' || obj.type === 'hay_bale' || obj.type === 'brick_block' ? getBlockDimensions(obj.type, obj.initialRotationY) : null;
                     const objWidthX = fenceObj ? 1 : objDims?.widthX ?? ((obj.type === 'crafting_bench') ? 1.6 : 0.9);
                     const objWidthZ = fenceObj ? 1 : objDims?.widthZ ?? ((obj.type === 'crafting_bench') ? 0.7 : 0.9);
                     const objHeight = fenceObj ? FENCE_HEIGHT : objDims?.height ?? ((obj.type === 'crafting_bench') ? 1.0 : (obj.type === 'door' ? 1.8 : (obj.type === 'stone_slab' ? 0.45 : 0.9)));
@@ -19972,7 +20013,7 @@ export function initNeonBruiser(): Cleanup {
             for (const obj of placedObjects) {
                 if (obj.type === 'ladder' || obj.type === 'fire') continue;
                 if ((obj.type === 'door' || obj.type === 'fence_gate') && obj.isOpen) continue;
-                if ((isFencePiece(obj.type) || obj.type === 'hay_bale') && obj.inCave !== inCave) continue;
+                if ((isFencePiece(obj.type) || obj.type === 'hay_bale' || obj.type === 'brick_block') && obj.inCave !== inCave) continue;
                 if (visit(obj)) return true;
                 for (const rail of obj.railSolids ?? []) {
                     if (visit(rail)) return true;
@@ -20004,13 +20045,7 @@ export function initNeonBruiser(): Cleanup {
                     check(obj, getPlacedSolidDimensions(obj), false);
                 }
             }, inCave);
-            if (!inCave && capitalDistance(camera.position.x, camera.position.z) < 35) {
-                for (const solid of CAPITAL_SOLIDS) {
-                    box.min.set(solid.minX, solid.minY, solid.minZ);
-                    box.max.set(solid.maxX, solid.maxY, solid.maxZ);
-                    if (ray.intersectBox(box, hit)) distance = Math.min(distance, hit.distanceTo(camera.position));
-                }
-            }
+            if (!inCave) distance = Math.min(distance, strongholdBricks.aim(ray, 6)?.distance ?? Infinity);
             const gateRay = new THREE.Raycaster(ray.origin, ray.direction, 0, 6);
             for (const gate of placedObjects) {
                 if (gate.type !== 'fence_gate' || gate.inCave !== inCave || gate.pos.distanceToSquared(camera.position) >= 40) continue;
@@ -20149,6 +20184,8 @@ export function initNeonBruiser(): Cleanup {
             objects.filter(o => o.mesh).forEach(o => o.mesh.updateMatrixWorld(true));
             const hits = ray.intersectObjects(objects.filter(o => o.mesh).map(o => o.mesh), true);
             if (!hits.length) return null;
+            const wall = !isDimensionCave(playerInCave) && strongholdBricks.aim(ray.ray, 6);
+            if (wall && wall.distance < hits[0].distance) return null;
             let node = hits[0].object;
             while (node && !objects.some(o => o.mesh === node)) node = node.parent;
             return objects.find(o => o.mesh === node && o.type === 'torch') || null;
@@ -20213,6 +20250,11 @@ export function initNeonBruiser(): Cleanup {
             } else if (type === 'crafting_bench') {
                 mesh = createCraftingBenchMesh();
                 mesh.position.copy(pos);
+            } else if (type === 'brick_block') {
+                mesh = new THREE.Mesh(new THREE.BoxGeometry(BRICK_SIZE.widthX, BRICK_SIZE.height, BRICK_SIZE.widthZ),
+                    placedBrickMaterial ??= createBrickMaterial());
+                mesh.position.copy(pos);
+                mesh.position.y += BRICK_SIZE.height / 2;
             } else if (type === 'iron_block' || type === 'gold_block') {
                 const mat = new THREE.MeshStandardMaterial({ color: type === 'gold_block' ? 0xffcf22 : 0xd4dce6, metalness: 0.55, roughness: 0.3 });
                 mesh = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.9, 0.9), mat);
@@ -20535,7 +20577,18 @@ export function initNeonBruiser(): Cleanup {
             return null;
         }
 
-        const PLACEABLE_ITEMS = new Set(['log', 'planks', 'crafting_bench', 'stone', 'iron_block', 'gold_block', 'smooth_stone', 'stone_cutter', 'boat', 'stone_stairs', 'stone_slab', 'wooden_stairs', 'door', 'ladder', 'wool', 'banner', 'bed', 'furnace', 'chest', 'coral', 'sand', 'tnt', 'unlit_campfire', 'torch', 'fence', 'fence_gate']);
+        const PLACEABLE_ITEMS = new Set(['log', 'planks', 'crafting_bench', 'stone', 'iron_block', 'gold_block', 'brick_block', 'smooth_stone', 'stone_cutter', 'boat', 'stone_stairs', 'stone_slab', 'wooden_stairs', 'door', 'ladder', 'wool', 'banner', 'bed', 'furnace', 'chest', 'coral', 'sand', 'tnt', 'unlit_campfire', 'torch', 'fence', 'fence_gate']);
+
+        function getBlockPlacement(item: string) {
+            const pos = getGroundIntersectPoint(6);
+            if (!pos || item !== 'brick_block') return pos;
+            const inCave = isDimensionCave(playerInCave);
+            if (!inCave && strongholdBricks.nearby(pos.x, pos.z, 1).some(tile =>
+                tile.minX < pos.x + BRICK_SIZE.widthX / 2 - 1e-7 && tile.maxX > pos.x - BRICK_SIZE.widthX / 2 + 1e-7 &&
+                tile.minZ < pos.z + BRICK_SIZE.widthZ / 2 - 1e-7 && tile.maxZ > pos.z - BRICK_SIZE.widthZ / 2 + 1e-7 &&
+                tile.minY < pos.y + BRICK_SIZE.height - 1e-7 && tile.maxY > pos.y + 1e-7)) return null;
+            return pos;
+        }
 
         function updatePlacementPreview() {
             if (!placementPreview) return;
@@ -20545,12 +20598,12 @@ export function initNeonBruiser(): Cleanup {
                 return;
             }
             const torchPlacement = item === 'torch' ? getTorchPlacement() : null;
-            const placePos = item === 'torch' ? torchPlacement?.pos : getGroundIntersectPoint(6.0);
+            const placePos = item === 'torch' ? torchPlacement?.pos : getBlockPlacement(item);
             if (!placePos) {
                 placementPreview.visible = false;
                 return;
             }
-            const dims = item === 'banner' ? getBlockDimensions(item, bannerPlacementRotation()) : null;
+            const dims = item === 'brick_block' ? BRICK_SIZE : item === 'banner' ? getBlockDimensions(item, bannerPlacementRotation()) : null;
             const widthX = dims?.widthX ?? ((item === 'crafting_bench') ? 1.6 : ((item === 'chest' || item === 'bed') ? 0.8 : ((item === 'unlit_campfire') ? 0.7 : 0.9)));
             const widthZ = dims?.widthZ ?? ((item === 'crafting_bench') ? 0.7 : ((item === 'chest' || item === 'bed') ? 0.8 : ((item === 'unlit_campfire') ? 0.7 : 0.9)));
             const height = dims?.height ?? ((item === 'crafting_bench') ? 1.0 : (item === 'door' ? 1.8 : ((item === 'stone_slab' || item === 'bed') ? 0.45 : ((item === 'unlit_campfire') ? 0.25 : 0.9))));
@@ -20594,9 +20647,8 @@ export function initNeonBruiser(): Cleanup {
             if (!PLACEABLE_ITEMS.has(item)) return false;
             
             const torchPlacement = item === 'torch' ? getTorchPlacement() : null;
-            const placePos = item === 'torch' ? torchPlacement?.pos : getGroundIntersectPoint(6.0);
+            const placePos = item === 'torch' ? torchPlacement?.pos : getBlockPlacement(item);
             if (!placePos) return false;
-            
             hotbarCounts[selectedHotbarIndex]--;
             if (hotbarCounts[selectedHotbarIndex] <= 0) {
                 hotbarItems[selectedHotbarIndex] = null;
@@ -25158,6 +25210,8 @@ export function initNeonBruiser(): Cleanup {
 
             droppedFoods.push({
                 type: type,
+                inCave: isDimensionCave(playerInCave),
+                spawnY: foodMesh.position.y,
                 mesh: foodMesh,
                 pos: foodMesh.position,
                 spawnTime: Date.now(),
@@ -26419,7 +26473,10 @@ export function initNeonBruiser(): Cleanup {
             for (let i = droppedFoods.length - 1; i >= 0; i--) {
                 const df = droppedFoods[i];
                 df.mesh.rotation.y += 1.5 * delta;
-                df.mesh.position.y = getTerrainHeight(df.pos.x, df.pos.z) + 0.4 + Math.sin(now * 0.005) * 0.12;
+                const brick = df.type === 'brick_block';
+                const terrain = getTerrainHeight(df.pos.x, df.pos.z, brick && df.inCave);
+                df.mesh.position.y = (brick ? Math.max(terrain + .4, df.spawnY) : terrain + .4) + Math.sin(now * .005) * .12;
+                if (brick) df.mesh.visible = df.inCave === isDimensionCave(playerInCave);
                 
                 // Despawn after 5 minutes (300000 ms)
                 if (now - df.spawnTime > 300000) {
@@ -26429,7 +26486,7 @@ export function initNeonBruiser(): Cleanup {
                 }
 
                 const dist = playerPos.distanceTo(df.pos);
-                if (myHealth > 0 && dist < 1.8) {
+                if (myHealth > 0 && dist < 1.8 && (!brick || df.mesh.visible)) {
                     const success = addFoodToInventory(df.type, df.durability);
                     if (success) {
                         AudioSynth.playPickup();
@@ -27238,9 +27295,12 @@ export function initNeonBruiser(): Cleanup {
             return bestFurnace;
         }
 
+        function isMeleeTool(type) {
+            return !!type && (type.endsWith('_axe') || type.endsWith('_pickaxe') || type.endsWith('_sword') || type.endsWith('_shovel'));
+        }
+
         function isTool(type) {
-            if (!type) return false;
-            return type.endsWith('_axe') || type.endsWith('_pickaxe') || type.endsWith('_sword') || type.endsWith('_shovel') || type === 'bow' || type === 'flint_and_steel';
+            return isMeleeTool(type) || type === 'bow' || type === 'flint_and_steel';
         }
 
         function getMaxDurability(type) {
@@ -27248,7 +27308,7 @@ export function initNeonBruiser(): Cleanup {
             if (type.startsWith('wooden_')) return 60;
             if (type.startsWith('stone_')) return 130;
             if (type.startsWith('copper_')) return 130;
-            if (type.startsWith('iron_')) return 250;
+            if (type.startsWith('iron_') || type.startsWith('gold_')) return 250;
             if (type === 'bow') return 380;
             if (type === 'flint_and_steel') return 200;
             return 100;
@@ -27522,11 +27582,24 @@ export function initNeonBruiser(): Cleanup {
         }
 
         function updatePlacedObjectCracks(obj) {
+            if (obj.batch && !obj.mesh) {
+                // The wall stays instanced. Only the actively damaged brick needs a mesh for its crack overlay.
+                obj.mesh = new THREE.Mesh(brickCrackGeometry, brickCrackBase);
+                obj.bounds.getCenter(obj.mesh.position);
+                obj.bounds.getSize(obj.mesh.scale);
+                scene.add(obj.mesh);
+                obj.mesh.updateMatrixWorld(true);
+                damagedBricks.add(obj);
+            }
+            if (obj.batch) obj.lastHitTime = Date.now();
             if (obj.type !== 'fire') miningCracks.update(obj.mesh, obj.hits, PLACED_BREAK_HITS);
         }
 
         function updateMiningDamageDecay() {
             const now = Date.now();
+            for (const tile of damagedBricks) {
+                if (now - tile.lastHitTime > 5000) clearBrickCracks(tile);
+            }
             
             placedObjects.forEach(obj => {
                 if (obj.hits > 0 && obj.lastHitTime && now - obj.lastHitTime > 5000) {
@@ -27591,7 +27664,7 @@ export function initNeonBruiser(): Cleanup {
                     }
                     didAction = true;
                 } else if (aimedStone) {
-                    if (item === 'wooden_pickaxe' || item === 'stone_pickaxe' || item === 'copper_pickaxe' || item === 'iron_pickaxe') {
+                    if (item === 'wooden_pickaxe' || item === 'stone_pickaxe' || item === 'copper_pickaxe' || item === 'iron_pickaxe' || item === 'gold_pickaxe') {
                         if ((aimedStone.type === 'iron_ore' || aimedStone.type === 'coal_ore') && item === 'wooden_pickaxe') {
                             const nowMsg = Date.now();
                             if (!aimedStone.lastWarningTime || nowMsg - aimedStone.lastWarningTime > 2000) {
@@ -27612,7 +27685,7 @@ export function initNeonBruiser(): Cleanup {
                         didAction = true;
                     }
                 } else if (aimedTree) {
-                    if (item === 'wooden_axe' || item === 'stone_axe' || item === 'copper_axe' || item === 'iron_axe') {
+                    if (item === 'wooden_axe' || item === 'stone_axe' || item === 'copper_axe' || item === 'iron_axe' || item === 'gold_axe') {
                         if (aimedTree.isChopped) {
                             harvestLog(aimedTree);
                         } else {
@@ -27634,7 +27707,7 @@ export function initNeonBruiser(): Cleanup {
                     camera.getWorldDirection(lookDir);
                     
                     if (distToRocky < 90 && lookDir.y < -0.4) {
-                        if (item === 'wooden_pickaxe' || item === 'stone_pickaxe' || item === 'copper_pickaxe' || item === 'iron_pickaxe') {
+                        if (item === 'wooden_pickaxe' || item === 'stone_pickaxe' || item === 'copper_pickaxe' || item === 'iron_pickaxe' || item === 'gold_pickaxe') {
                             const increment = item === 'copper_pickaxe' ? 2 : 1;
                             groundHits = (groundHits || 0) + increment;
                             lastGroundHitTime = now;
@@ -27675,7 +27748,7 @@ export function initNeonBruiser(): Cleanup {
 
                         if (currentDepth < 2) {
                             // Sand layer: requires shovel
-                            if (item && (item === 'wooden_shovel' || item === 'stone_shovel' || item === 'copper_shovel' || item === 'iron_shovel')) {
+                            if (item && (item === 'wooden_shovel' || item === 'stone_shovel' || item === 'copper_shovel' || item === 'iron_shovel' || item === 'gold_shovel')) {
                                 const increment = item === 'copper_shovel' ? 2 : 1;
                                 groundShovelHits = (groundShovelHits || 0) + increment;
                                 lastGroundShovelHitTime = now;
@@ -27692,7 +27765,7 @@ export function initNeonBruiser(): Cleanup {
                                     }
                                 }
                                 didAction = true;
-                            } else if (item && (item === 'wooden_pickaxe' || item === 'stone_pickaxe' || item === 'copper_pickaxe' || item === 'iron_pickaxe')) {
+                            } else if (item && (item === 'wooden_pickaxe' || item === 'stone_pickaxe' || item === 'copper_pickaxe' || item === 'iron_pickaxe' || item === 'gold_pickaxe')) {
                                 if (now - (lastGroundHitTime || 0) > 300) {
                                     lastGroundHitTime = now;
                                     AudioSynth.playHit(camera.position.clone().add(new THREE.Vector3(0, -1.5, 0)));
@@ -27702,7 +27775,7 @@ export function initNeonBruiser(): Cleanup {
                             }
                         } else {
                             // Stone layer: requires pickaxe
-                            if (item && (item === 'wooden_pickaxe' || item === 'stone_pickaxe' || item === 'copper_pickaxe' || item === 'iron_pickaxe')) {
+                            if (item && (item === 'wooden_pickaxe' || item === 'stone_pickaxe' || item === 'copper_pickaxe' || item === 'iron_pickaxe' || item === 'gold_pickaxe')) {
                                 const increment = item === 'copper_pickaxe' ? 2 : 1;
                                 groundHits = (groundHits || 0) + increment;
                                 lastGroundHitTime = now;
@@ -27737,7 +27810,7 @@ export function initNeonBruiser(): Cleanup {
                                     }
                                 }
                                 didAction = true;
-                            } else if (item && (item === 'wooden_shovel' || item === 'stone_shovel' || item === 'copper_shovel' || item === 'iron_shovel')) {
+                            } else if (item && (item === 'wooden_shovel' || item === 'stone_shovel' || item === 'copper_shovel' || item === 'iron_shovel' || item === 'gold_shovel')) {
                                 if (now - (lastGroundShovelHitTime || 0) > 300) {
                                     lastGroundShovelHitTime = now;
                                     AudioSynth.playHit(camera.position.clone().add(new THREE.Vector3(0, -1.5, 0)));
@@ -27750,8 +27823,10 @@ export function initNeonBruiser(): Cleanup {
                 }
                 
                 if (didAction) {
+                    // The continuous mining paths already apply their action. Gold tools also
+                    // use the existing swing for durability, as they do on a single click.
+                    if (item?.startsWith('gold_') && isMeleeTool(item)) triggerWeaponSwing(item);
                     lastWeaponSwingTime = now;
-                    triggerWeaponSwing(item || 'fists');
                 } else if (!item) {
                     lastWeaponSwingTime = now;
                     triggerPunch();
@@ -28624,6 +28699,9 @@ export function initNeonBruiser(): Cleanup {
             onChestSlotClick, onChestInventoryClick, getChestAimTarget,
             sendMapToPeer, updateFloatingBlocks, getItemIconDataURL,
             get strongholdBaseY() { return strongholdBaseY; },
+            strongholdBricks, getPlacedObjectAimTarget, spawnDroppedFood, updateDroppedFoods,
+            onWindowMouseDown, onWindowMouseUp, updateContinuousMining, onArmorSlotClick,
+            get armorItems() { return armorItems; },
             updatePlayerPhysics,
             updateFirstPersonAnimations,
             get recoveryTime() { return recoveryTime; },
@@ -28686,6 +28764,13 @@ export function initNeonBruiser(): Cleanup {
     return () => {
         cleanupTouchControls();
         miningCracks.dispose();
+        strongholdBricks.dispose();
+        brickCrackGeometry.dispose();
+        brickCrackBase.dispose();
+        for (const meshes of Object.values(goldArmorMeshes)) meshes.forEach(mesh => mesh.geometry.dispose());
+        goldArmorMaterial.dispose();
+        placedBrickMaterial?.map?.dispose();
+        placedBrickMaterial?.dispose();
         cancelBenchCraft();
         isInstanceDestroyed = true;
         if (animationFrameId !== null) {

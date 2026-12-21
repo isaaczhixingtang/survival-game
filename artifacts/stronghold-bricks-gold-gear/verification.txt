@@ -1,0 +1,144 @@
+$ npm test -- --maxWorkers=2
+
+> neon-bruiser@1.0.0 test
+> vitest run --maxWorkers=2
+
+
+ RUN  v4.1.10 /Users/isaac/Documents/GitHub/survival-game/.worktrees/bro-stronghold-bricks-gold-gear
+
+
+ Test Files  15 passed (15)
+      Tests  265 passed (265)
+   Start at  20:54:11
+   Duration  105.58s (transform 2.53s, setup 0ms, import 3.52s, tests 103.89s, environment 17.48s)
+
+
+$ npm run build
+
+> neon-bruiser@1.0.0 build
+> next build
+
+ ⚠ Warning: Next.js inferred your workspace root, but it may not be correct.
+ We detected multiple lockfiles and selected the directory of /Users/isaac/Documents/GitHub/survival-game/package-lock.json as the root directory.
+ To silence this warning, set `outputFileTracingRoot` in your Next.js config, or consider removing one of the lockfiles if it's not needed.
+   See https://nextjs.org/docs/app/api-reference/config/next-config-js/output#caveats for more information.
+ Detected additional lockfiles: 
+   * /Users/isaac/Documents/GitHub/survival-game/.worktrees/bro-stronghold-bricks-gold-gear/package-lock.json
+
+   ▲ Next.js 15.5.19
+
+   Creating an optimized production build ...
+ ✓ Compiled successfully in 4.9s
+   Linting and checking validity of types ...
+   Collecting page data ...
+   Generating static pages (0/4) ...
+   Generating static pages (1/4) 
+   Generating static pages (2/4) 
+   Generating static pages (3/4) 
+ ✓ Generating static pages (4/4)
+   Finalizing page optimization ...
+   Collecting build traces ...
+
+Route (app)                                 Size  First Load JS
+┌ ○ /                                    1.28 kB         104 kB
+└ ○ /_not-found                            994 B         104 kB
++ First Load JS shared by all             103 kB
+  ├ chunks/255-255a946863469172.js       46.2 kB
+  ├ chunks/4bd1b696-c023c6e3521b1417.js  54.2 kB
+  └ other shared chunks (total)          2.09 kB
+
+
+○  (Static)  prerendered as static content
+
+
+$ npx tsc --noEmit
+Type-check passed.
+
+Browser checks
+Playwright exercised the local game in Chromium with seeded supplies and staged camera positions. Multiplayer checks used simulated host and guest packets.
+{
+  "stronghold": {
+    "miningHits": 3,
+    "neighboringBrickPreserved": true,
+    "pickup": 1
+  },
+  "capital": {
+    "miningHits": 3,
+    "neighboringBrickPreserved": true,
+    "pickup": 1,
+    "openingAfterPageReload": true
+  },
+  "collision": {
+    "wallFace": 3950.5,
+    "intact": 3950.9,
+    "open": 3947.569269806184,
+    "additionalBlocks": 3
+  },
+  "crafting": {
+    "input": 9,
+    "output": 1,
+    "placed": [
+      -3492,
+      3,
+      3913.5
+    ],
+    "recovered": true
+  },
+  "armor": {
+    "equipped": {
+      "helmet": "gold_helmet",
+      "chestplate": "gold_chestplate",
+      "leggings": "gold_leggings",
+      "gauntlets": null,
+      "boots": "gold_boots"
+    },
+    "damage": 13
+  },
+  "gold": {
+    "crafted": [
+      "gold_sword",
+      "gold_pickaxe",
+      "gold_axe",
+      "gold_shovel",
+      "gold_helmet",
+      "gold_chestplate",
+      "gold_leggings",
+      "gold_boots"
+    ],
+    "pickaxeDurability": [
+      250,
+      249
+    ],
+    "recipeMatch": "covered by regression tests"
+  },
+  "ore": {
+    "inventory": true,
+    "dropped": true,
+    "capitalEssenceStillPresent": true
+  },
+  "pageErrors": [],
+  "stronghold1Collision": {
+    "wallFace": 938,
+    "intact": 938.4,
+    "open": 935.0692698061825,
+    "blocks": 4
+  },
+  "goldAfterReload": {
+    "armor": {
+      "helmet": "gold_helmet",
+      "chestplate": "gold_chestplate",
+      "leggings": "gold_leggings",
+      "gauntlets": null,
+      "boots": "gold_boots"
+    },
+    "pickaxeDurability": 249
+  },
+  "multiplayerPacketSimulation": {
+    "messages": 1,
+    "hostReward": 0,
+    "guestReward": 1
+  }
+}
+
+Gameplay recording
+The H.264 recording decoded successfully. 262 frames at 12 fps, 1200 × 750, 21.83 seconds.
