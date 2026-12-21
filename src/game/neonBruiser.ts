@@ -19,6 +19,17 @@ import { rollRockyGold, METAL_RECIPES, goldSmeltRecipe } from './goldProgression
 import { benchCraftLayout } from './benchCraftLayout';
 import { advanceWalkSwing, walkSwingOffset } from './walkSwing';
 
+// Three.js expands the point-light loop for every lit fragment, including fragments
+// past a light's cutoff. Keep those fragments out of the attenuation and shading work.
+ThreeLib.ShaderChunk.lights_fragment_begin = ThreeLib.ShaderChunk.lights_fragment_begin.replace(
+    /(pointLight = pointLights\[ i \];)(\s+getPointLightInfo[\s\S]*?)(\n\t}\n\t#pragma unroll_loop_end)/,
+    (_, assignment, shading, end) => `${assignment}
+        if ( pointLight.distance <= 0.0 ||
+            dot( pointLight.position - geometryPosition, pointLight.position - geometryPosition ) <
+                pointLight.distance * pointLight.distance ) {${shading}
+        }${end}`
+);
+
 type Cleanup = () => void;
 
 export function initNeonBruiser(): Cleanup {
@@ -1848,6 +1859,8 @@ export function initNeonBruiser(): Cleanup {
         };
         const placedObjects = [];
         const capitalEntranceBanners = [];
+        const capitalTorchLights = [];
+        let capitalLightsVisible;
         let capitalGarden;
         let respawnPoint = null; // { x, y, z, inCave }
         let capitalObjectsGenerated = false;
@@ -5494,6 +5507,8 @@ export function initNeonBruiser(): Cleanup {
                 g.position.set(ladder.x, ladder.bottom, ladder.z); group.add(g);
             }
             capitalEntranceBanners.length = 0;
+            capitalTorchLights.length = 0;
+            capitalLightsVisible = undefined;
             for (const [index, anchor] of CAPITAL_ENTRANCE_BANNERS.entries()) {
                 const banner = createBannerMesh(false, { capitalPattern: true, wind: true });
                 banner.name = `capitalEntranceBanner_${index + 1}`;
@@ -5510,6 +5525,7 @@ export function initNeonBruiser(): Cleanup {
                     torch.name = `capitalWallTorch_${x}_${z}`;
                     torch.position.set(CAPITAL.x + x, CAPITAL.baseY + 2.2, CAPITAL.z + z);
                     group.add(torch);
+                    capitalTorchLights.push(torch.getObjectByProperty('isPointLight', true));
                 }
             }
             const thirdTorches = new THREE.Group();
@@ -5518,6 +5534,7 @@ export function initNeonBruiser(): Cleanup {
                 const torch = createPlacedTorchMesh(normal, true);
                 torch.position.set(x, y, z);
                 thirdTorches.add(torch);
+                capitalTorchLights.push(torch.getObjectByProperty('isPointLight', true));
             }
             group.add(thirdTorches);
             scene.add(group);
@@ -5527,6 +5544,21 @@ export function initNeonBruiser(): Cleanup {
             ocean.position.set(CAPITAL.x, WATER_Y, CAPITAL.z);
             ocean.name = 'capitalOcean'; scene.add(ocean);
             for (const tree of CAPITAL_TREES) spawnSinglePineTree(tree.x, tree.z);
+        }
+
+        function updateCapitalTorchLights() {
+            // Bound the entire view, including its far corners, so turning in place
+            // does not keep changing Three.js shader variants.
+            const halfHeight = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) / camera.zoom;
+            const farCorner = camera.far * Math.hypot(1, halfHeight, halfHeight * camera.aspect);
+            // Covers every torch's position and its 12-unit light radius.
+            const lightBounds = 45;
+            const visible = !isDimensionCave(playerInCave) &&
+                Math.hypot(camera.position.x - CAPITAL.x, camera.position.y - CAPITAL.baseY,
+                    camera.position.z - CAPITAL.z) <= farCorner + lightBounds;
+            if (visible === capitalLightsVisible) return;
+            capitalLightsVisible = visible;
+            for (const light of capitalTorchLights) light.visible = visible;
         }
 
         function ensureStrongholdChest() {
@@ -6393,6 +6425,8 @@ export function initNeonBruiser(): Cleanup {
             const stemMat = new THREE.MeshBasicMaterial({ color: 0x1d4d1a });
             const cherryStemGeo = new THREE.BoxGeometry(0.04, 0.3, 0.04);
             const cherryPetalGeo = new THREE.SphereGeometry(0.1, 4, 4);
+            const stems = [];
+            const petals = [];
             for (let i = 0; i < 80; i++) {
                 const angle = Math.random() * Math.PI * 2;
                 const radius = Math.random() * 130;
@@ -6401,17 +6435,12 @@ export function initNeonBruiser(): Cleanup {
                 const fy = getTerrainHeight(fx, fz);
                 if (fy <= WATER_Y) { i--; continue; } // Don't spawn in water
                 
-                const stem = new THREE.Mesh(cherryStemGeo, stemMat);
-                stem.position.set(fx, fy + 0.15, fz);
-                
-                const petal = new THREE.Mesh(cherryPetalGeo, cherryFlowerMat);
-                petal.position.set(fx, fy + 0.3, fz);
-                
-                scene.add(stem);
-                scene.add(petal);
-                
+                stems.push([fx, fy + 0.15, fz]);
+                petals.push([fx, fy + 0.3, fz]);
                 cherryFlowers.push(new THREE.Vector3(fx, fy + 0.3, fz));
             }
+            addDecorationInstances(cherryStemGeo, stemMat, stems);
+            addDecorationInstances(cherryPetalGeo, cherryFlowerMat, petals);
 
             // 10. Spawn Village 2 Houses (centered around x = -350, z = 250)
             const v2WallMat = new THREE.MeshStandardMaterial({ color: 0x8b4513, roughness: 0.85 }); // Mud clay
@@ -7380,9 +7409,6 @@ export function initNeonBruiser(): Cleanup {
             const capital = scene.getObjectByName('capitalStronghold');
             if (capital) {
                 capital.visible = !isDimensionCave(playerInCave);
-                // Keep distant point lights out of the renderer's lighting pass.
-                const torches = capital.getObjectByName('capitalThirdTorches');
-                torches.visible = capitalDistance(camera.position.x, camera.position.z) < 60;
             }
             const capitalOcean = scene.getObjectByName('capitalOcean');
             if (capitalOcean) capitalOcean.visible = !isDimensionCave(playerInCave);
@@ -7392,6 +7418,32 @@ export function initNeonBruiser(): Cleanup {
                     obj.mesh.visible = (isDimensionCave(obj.inCave) === isDimensionCave(playerInCave));
                 }
             });
+        }
+
+        // Keep each batch small enough for frustum culling to skip off-screen decorations.
+        function addDecorationInstances(geometry, material, placements) {
+            const tiles = new Map();
+            for (const placement of placements) {
+                const [x, , z] = placement;
+                const key = `${Math.floor(x / 64)},${Math.floor(z / 64)}`;
+                if (!tiles.has(key)) tiles.set(key, []);
+                tiles.get(key).push(placement);
+            }
+            const transform = new THREE.Object3D();
+            for (const tile of tiles.values()) {
+                const instances = new THREE.InstancedMesh(geometry, material, tile.length);
+                tile.forEach(([x, y, z, yaw = 0, scale = 1], index) => {
+                    transform.position.set(x, y, z);
+                    transform.rotation.y = yaw;
+                    transform.scale.setScalar(scale);
+                    transform.updateMatrix();
+                    instances.setMatrixAt(index, transform.matrix);
+                });
+                instances.instanceMatrix.needsUpdate = true;
+                instances.computeBoundingSphere();
+                instances.matrixAutoUpdate = false;
+                scene.add(instances);
+            }
         }
 
         // Procedural Grass Generation
@@ -7442,6 +7494,7 @@ export function initNeonBruiser(): Cleanup {
                 { x: -350, z: 285 }
             ];
 
+            const placements = [];
             // Spawn 350 clumps (Main Island / general spawn island area)
             for (let i = 0; i < 350; i++) {
                 let x = -185 + Math.random() * 370;
@@ -7468,12 +7521,7 @@ export function initNeonBruiser(): Cleanup {
 
                 const y = getTerrainHeight(x, z);
                 if (y > -0.5) {
-                    const mesh = new THREE.Mesh(grassGeom, grassMat);
-                    mesh.position.set(x, y, z);
-                    mesh.rotation.y = Math.random() * Math.PI;
-                    const s = 0.7 + Math.random() * 0.6;
-                    mesh.scale.set(s, s, s);
-                    scene.add(mesh);
+                    placements.push([x, y, z, Math.random() * Math.PI, 0.7 + Math.random() * 0.6]);
                 }
             }
 
@@ -7497,12 +7545,7 @@ export function initNeonBruiser(): Cleanup {
 
                 const y = getTerrainHeight(x, z);
                 if (y > -0.5) {
-                    const mesh = new THREE.Mesh(grassGeom, grassMat);
-                    mesh.position.set(x, y, z);
-                    mesh.rotation.y = Math.random() * Math.PI;
-                    const s = 0.7 + Math.random() * 0.6;
-                    mesh.scale.set(s, s, s);
-                    scene.add(mesh);
+                    placements.push([x, y, z, Math.random() * Math.PI, 0.7 + Math.random() * 0.6]);
                 }
             }
 
@@ -7526,12 +7569,7 @@ export function initNeonBruiser(): Cleanup {
 
                 const y = getTerrainHeight(x, z);
                 if (y > -0.5) {
-                    const mesh = new THREE.Mesh(grassGeom, grassMat);
-                    mesh.position.set(x, y, z);
-                    mesh.rotation.y = Math.random() * Math.PI;
-                    const s = 0.7 + Math.random() * 0.6;
-                    mesh.scale.set(s, s, s);
-                    scene.add(mesh);
+                    placements.push([x, y, z, Math.random() * Math.PI, 0.7 + Math.random() * 0.6]);
                 }
             }
 
@@ -7544,14 +7582,10 @@ export function initNeonBruiser(): Cleanup {
 
                 const y = getTerrainHeight(x, z);
                 if (y > -0.5) { // make sure it's not under water
-                    const mesh = new THREE.Mesh(grassGeom, grassMat);
-                    mesh.position.set(x, y, z);
-                    mesh.rotation.y = Math.random() * Math.PI;
-                    const s = 0.7 + Math.random() * 0.6;
-                    mesh.scale.set(s, s, s);
-                    scene.add(mesh);
+                    placements.push([x, y, z, Math.random() * Math.PI, 0.7 + Math.random() * 0.6]);
                 }
             }
+            addDecorationInstances(grassGeom, grassMat, placements);
         }
 
         // Create random synchronized trash cans
@@ -13073,6 +13107,7 @@ export function initNeonBruiser(): Cleanup {
             if (furnaceInteraction) { firstPersonHands.visible = true; if (playerMeshGroup) playerMeshGroup.visible = false; renderFurnaceInteraction(); }
             if (benchCraft) { firstPersonHands.visible = true; if (playerMeshGroup) playerMeshGroup.visible = false; renderBenchCraft(); }
             if (touchCrouching && cameraView === 'first') camera.position.y -= 0.55;
+            updateCapitalTorchLights();
             renderer.render(scene, camera);
 
             // Restore camera position & rotation immediately after rendering to keep physics clean

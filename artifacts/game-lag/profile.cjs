@@ -6,6 +6,8 @@ const assert = require('node:assert/strict');
 const url = process.argv[2] || 'http://127.0.0.1:3186';
 const out = process.argv[3] || '/tmp/survival-lag-profile';
 const repetitions = Number(process.env.REPETITIONS || 3);
+const viewport = { width: Number(process.env.VIEWPORT_WIDTH || 1280), height: Number(process.env.VIEWPORT_HEIGHT || 800) };
+const deviceScaleFactor = Number(process.env.DEVICE_SCALE_FACTOR || 1);
 const executablePath = process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 
 function percentile(values, fraction) {
@@ -19,9 +21,14 @@ async function main() {
     const results = [];
     try {
         for (let run = 0; run < repetitions; run++) {
-            const page = await browser.newPage({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 });
+            const page = await browser.newPage({ viewport, deviceScaleFactor });
             const errors = [];
             page.on('pageerror', error => errors.push(error.message));
+            page.on('console', message => {
+                if (message.type() === 'error' && /THREE\.WebGLProgram|GL_INVALID/.test(message.text())) {
+                    errors.push(message.text());
+                }
+            });
             await page.addInitScript(() => {
                 let seed = 137;
                 Math.random = () => {
@@ -151,6 +158,7 @@ async function main() {
                     median: percentile(data.frames, 0.5),
                     p95: percentile(data.frames, 0.95),
                     max: percentile(data.frames, 1),
+                    missed60Hz: data.frames.filter(ms => ms > 25).length,
                     long: data.frames.filter(ms => ms > 50).length,
                     renderCpuMedian: percentile(data.work.map(row => row[1]), 0.5),
                     renderCpuP95: percentile(data.work.map(row => row[1]), 0.95),
