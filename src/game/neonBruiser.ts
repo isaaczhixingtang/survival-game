@@ -28,6 +28,7 @@ import { ladderClimbInput, shouldReleaseLadder } from './ladderClimbing';
 import { rollRockyGold, METAL_RECIPES, goldSmeltRecipe } from './goldProgression';
 import { benchCraftLayout } from './benchCraftLayout';
 import { advanceWalkSwing, walkSwingOffset } from './walkSwing';
+import { createMiningCracks } from './miningCracks';
 
 // Skip work for fragments outside a point light's range. On scenes with many
 // unshadowed lights, use a regular loop to avoid emitting a copy per light.
@@ -58,6 +59,11 @@ type Cleanup = () => void;
 
 export function initNeonBruiser(): Cleanup {
     const THREE = ThreeLib;
+    const miningCracks = createMiningCracks();
+    const PLACED_BREAK_HITS = 3;
+    const STONE_BREAK_HITS = 10;
+    const CORAL_BREAK_HITS = 4;
+    const TREE_BREAK_HITS = 3;
 
 
     function safeGetItem(key: string, defaultValue: string = ''): string {
@@ -3620,6 +3626,7 @@ export function initNeonBruiser(): Cleanup {
         
         function resetWorldCorals() {
             worldCorals.forEach(coral => {
+                miningCracks.clear(coral.mesh);
                 coral.hits = 0;
                 coral.lastHitTime = 0;
                 coral.mesh.visible = true;
@@ -5795,6 +5802,7 @@ export function initNeonBruiser(): Cleanup {
         
         function resetWorldStones() {
             worldStones.forEach(stone => {
+                miningCracks.clear(stone.mesh);
                 stone.hits = 0;
                 stone.lastHitTime = 0;
                 stone.mesh.visible = true;
@@ -8464,7 +8472,7 @@ export function initNeonBruiser(): Cleanup {
                             aimedObj.hits = (aimedObj.hits || 0) + 1;
                             AudioSynth.playHit(aimedObj.pos);
                             updatePlacedObjectCracks(aimedObj);
-                            if (aimedObj.hits >= 3) {
+                            if (aimedObj.hits >= PLACED_BREAK_HITS) {
                                 minePlacedObject(aimedObj);
                             }
                         } else {
@@ -8563,7 +8571,7 @@ export function initNeonBruiser(): Cleanup {
                                 aimedObj.hits = (aimedObj.hits || 0) + 1;
                                 AudioSynth.playHit(aimedObj.pos);
                                 updatePlacedObjectCracks(aimedObj);
-                                if (aimedObj.hits >= 3) {
+                                if (aimedObj.hits >= PLACED_BREAK_HITS) {
                                     minePlacedObject(aimedObj);
                                 }
                             } else if (item.endsWith('_axe')) {
@@ -8575,7 +8583,8 @@ export function initNeonBruiser(): Cleanup {
                                         aimedTree.chopClicks = (aimedTree.chopClicks || 0) + 1;
                                         AudioSynth.playHit(aimedTree.group.position);
                                         aimedTree.lastHitTime = Date.now();
-                                        if (aimedTree.chopClicks >= 3) {
+                                        miningCracks.update(aimedTree.trunk, aimedTree.chopClicks, TREE_BREAK_HITS, 'trunk', camera.position);
+                                        if (aimedTree.chopClicks >= TREE_BREAK_HITS) {
                                             chopTreeDown(aimedTree);
                                         }
                                     }
@@ -9666,6 +9675,7 @@ export function initNeonBruiser(): Cleanup {
         }
         
         function mineNaturalStone(stone, sendNetwork = true) {
+            miningCracks.clear(stone.mesh);
             const coordKey = `${stone.x.toFixed(1)},${stone.z.toFixed(1)}`;
             minedStoneCoords.add(coordKey);
             
@@ -9703,6 +9713,7 @@ export function initNeonBruiser(): Cleanup {
         }
         
         function mineNaturalCoral(coral, sendNetwork = true) {
+            miningCracks.clear(coral.mesh);
             const coordKey = `${coral.x.toFixed(1)},${coral.z.toFixed(1)}`;
             minedCoralCoords.add(coordKey);
             
@@ -9729,6 +9740,7 @@ export function initNeonBruiser(): Cleanup {
         }
 
         function chopTreeDown(tree, sendNetwork = true) {
+            miningCracks.clear(tree.trunk);
             const coordKey = `${tree.x.toFixed(1)},${tree.z.toFixed(1)}`;
             choppedTreeCoords.add(coordKey);
             
@@ -9855,6 +9867,7 @@ export function initNeonBruiser(): Cleanup {
 
         function resetWorldTrees() {
             worldTrees.forEach(tree => {
+                miningCracks.clear(tree.trunk);
                 tree.isChopped = false;
                 tree.logsLeft = 4;
                 tree.isFelling = false;
@@ -11551,6 +11564,7 @@ export function initNeonBruiser(): Cleanup {
             };
             selectedHotbarIndex = 0;
             clearPlacedObjects();
+            miningCracks.clearAll();
             worldCorals = [];
             worldStones = [];
             minedCoralCoords = new Set();
@@ -12022,6 +12036,7 @@ export function initNeonBruiser(): Cleanup {
                                 const tz = parseFloat(parts[1]);
                                 const t = worldTrees.find(x => Math.abs(x.x - tx) < 0.2 && Math.abs(x.z - tz) < 0.2);
                                 if (t) {
+                                    miningCracks.clear(t.trunk);
                                     t.isChopped = true;
                                     t.logsLeft = 0;
                                     t.group.visible = false;
@@ -13086,7 +13101,7 @@ export function initNeonBruiser(): Cleanup {
                 updateFurnaces(delta);
                 updateCampfires(delta);
                 updatePlacedTorches();
-                updateBlockCracksDecay(delta);
+                updateMiningDamageDecay();
                 updateFishing(delta);
                 updateFloatingBlocks(delta);
             }
@@ -19595,6 +19610,7 @@ export function initNeonBruiser(): Cleanup {
                 activeBoat = null;
                 addChatMessage("Your boat was broken!", "system");
             }
+            miningCracks.clear(obj.mesh);
             scene.remove(obj.mesh);
             const index = placedObjects.indexOf(obj);
             if (index !== -1) {
@@ -19636,6 +19652,7 @@ export function initNeonBruiser(): Cleanup {
                     activeBoat = null;
                     addChatMessage("Your boat was broken!", "system");
                 }
+                miningCracks.clear(obj.mesh);
                 scene.remove(obj.mesh);
                 placedObjects.splice(index, 1);
                 if (isFencePiece(obj.type)) refreshFenceConnections(obj);
@@ -20598,6 +20615,7 @@ export function initNeonBruiser(): Cleanup {
             remoteChestId = null;
             pendingChestId = null;
             placedObjects.forEach(obj => {
+                miningCracks.clear(obj.mesh);
                 scene.remove(obj.mesh);
             });
             placedObjects.length = 0;
@@ -27503,122 +27521,24 @@ export function initNeonBruiser(): Cleanup {
             return val === true || val === 'true';
         }
 
-        function createCracksOverlay(w, h, d, hits) {
-            const points = [];
-            const numLines = hits * 5;
-            
-            const ew = w + 0.02;
-            const eh = h + 0.02;
-            const ed = d + 0.02;
-            
-            for (let i = 0; i < numLines; i++) {
-                const face = Math.floor(Math.random() * 6);
-                let x1 = 0, y1 = 0, z1 = 0, x2 = 0, y2 = 0, z2 = 0;
-                
-                if (face === 0) {
-                    x1 = (Math.random() - 0.5) * w;
-                    z1 = (Math.random() - 0.5) * d;
-                    x2 = x1 + (Math.random() - 0.5) * 0.25;
-                    z2 = z1 + (Math.random() - 0.5) * 0.25;
-                    y1 = y2 = eh / 2;
-                } else if (face === 1) {
-                    x1 = (Math.random() - 0.5) * w;
-                    z1 = (Math.random() - 0.5) * d;
-                    x2 = x1 + (Math.random() - 0.5) * 0.25;
-                    z2 = z1 + (Math.random() - 0.5) * 0.25;
-                    y1 = y2 = -eh / 2;
-                } else if (face === 2) {
-                    x1 = (Math.random() - 0.5) * w;
-                    y1 = (Math.random() - 0.5) * h;
-                    x2 = x1 + (Math.random() - 0.5) * 0.25;
-                    y2 = y1 + (Math.random() - 0.5) * 0.25;
-                    z1 = z2 = ed / 2;
-                } else if (face === 3) {
-                    x1 = (Math.random() - 0.5) * w;
-                    y1 = (Math.random() - 0.5) * h;
-                    x2 = x1 + (Math.random() - 0.5) * 0.25;
-                    y2 = y1 + (Math.random() - 0.5) * 0.25;
-                    z1 = z2 = -ed / 2;
-                } else if (face === 4) {
-                    y1 = (Math.random() - 0.5) * h;
-                    z1 = (Math.random() - 0.5) * d;
-                    x2 = ew / 2;
-                    y2 = y1 + (Math.random() - 0.5) * 0.25;
-                    z2 = z1 + (Math.random() - 0.5) * 0.25;
-                    x1 = ew / 2;
-                } else {
-                    y1 = (Math.random() - 0.5) * h;
-                    z1 = (Math.random() - 0.5) * d;
-                    x2 = -ew / 2;
-                    y2 = y1 + (Math.random() - 0.5) * 0.25;
-                    z2 = z1 + (Math.random() - 0.5) * 0.25;
-                    x1 = -ew / 2;
-                }
-                
-                points.push(new THREE.Vector3(x1, y1, z1));
-                points.push(new THREE.Vector3(x2, y2, z2));
-            }
-            
-            const geometry = new THREE.BufferGeometry().setFromPoints(points);
-            const material = new THREE.LineBasicMaterial({
-                color: 0xff3300,
-                linewidth: 2,
-                toneMapped: false
-            });
-            return new THREE.LineSegments(geometry, material);
-        }
-
         function updatePlacedObjectCracks(obj) {
-            if (!obj || !obj.mesh) return;
-            
-            const existingCracks = obj.mesh.getObjectByName('cracksOverlay');
-            if (existingCracks) {
-                obj.mesh.remove(existingCracks);
-            }
-            
-            const hits = obj.hits || 0;
-            if (hits <= 0) return;
-            
-            let w = 0.9, h = 0.9, d = 0.9;
-            
-            if (obj.type === 'crafting_bench') {
-                w = 1.6; h = 1.0; d = 0.7;
-            } else if (obj.type === 'door') {
-                w = 1.2; h = 2.2; d = 0.1;
-            } else if (obj.type === 'stone_slab') {
-                w = 0.9; h = 0.45; d = 0.9;
-            } else if (obj.type === 'bed') {
-                w = 0.9; h = 0.45; d = 1.6;
-            } else if (obj.type === 'chest') {
-                w = 0.8; h = 0.8; d = 0.8;
-            } else if (obj.type === 'furnace') {
-                w = 0.9; h = 0.9; d = 0.9;
-            } else if (obj.type === 'ladder') {
-                w = 0.8; h = 0.9; d = 0.1;
-            } else if (obj.type === 'wool') {
-                w = 0.9; h = 0.9; d = 0.9;
-            }
-            
-            const cracks = createCracksOverlay(w, h, d, hits);
-            cracks.name = 'cracksOverlay';
-            cracks.position.y = h / 2;
-            
-            obj.mesh.add(cracks);
+            if (obj.type !== 'fire') miningCracks.update(obj.mesh, obj.hits, PLACED_BREAK_HITS);
         }
 
-        function updateBlockCracksDecay(delta) {
+        function updateMiningDamageDecay() {
             const now = Date.now();
             
             placedObjects.forEach(obj => {
                 if (obj.hits > 0 && obj.lastHitTime && now - obj.lastHitTime > 5000) {
                     obj.hits = 0;
-                    updatePlacedObjectCracks(obj);
+                    miningCracks.clear(obj.mesh);
                 }
             });
             
             worldStones.forEach(stone => {
                 if (stone.hits > 0 && stone.lastHitTime && now - stone.lastHitTime > 5000) {
                     stone.hits = 0;
+                    miningCracks.clear(stone.mesh);
                 }
             });
             
@@ -27632,6 +27552,7 @@ export function initNeonBruiser(): Cleanup {
             worldTrees.forEach(tree => {
                 if (tree.chopClicks > 0 && tree.lastHitTime && now - tree.lastHitTime > 5000) {
                     tree.chopClicks = 0;
+                    miningCracks.clear(tree.trunk);
                 }
             });
         }
@@ -27656,7 +27577,7 @@ export function initNeonBruiser(): Cleanup {
                     aimedObj.lastHitTime = now;
                     AudioSynth.playHit(aimedObj.pos);
                     updatePlacedObjectCracks(aimedObj);
-                    if (aimedObj.hits >= 3) {
+                    if (aimedObj.hits >= PLACED_BREAK_HITS) {
                         minePlacedObject(aimedObj);
                     }
                     didAction = true;
@@ -27664,7 +27585,8 @@ export function initNeonBruiser(): Cleanup {
                     aimedCoral.hits = (aimedCoral.hits || 0) + 1;
                     aimedCoral.lastHitTime = now;
                     AudioSynth.playHit(aimedCoral.mesh.position);
-                    if (aimedCoral.hits >= 4) {
+                    miningCracks.update(aimedCoral.mesh, aimedCoral.hits, CORAL_BREAK_HITS);
+                    if (aimedCoral.hits >= CORAL_BREAK_HITS) {
                         mineNaturalCoral(aimedCoral);
                     }
                     didAction = true;
@@ -27682,7 +27604,8 @@ export function initNeonBruiser(): Cleanup {
                             aimedStone.hits = (aimedStone.hits || 0) + increment;
                             aimedStone.lastHitTime = now;
                             AudioSynth.playHit(aimedStone.group.position);
-                            if (aimedStone.hits >= 10) {
+                            miningCracks.update(aimedStone.mesh, aimedStone.hits, STONE_BREAK_HITS, 'stone');
+                            if (aimedStone.hits >= STONE_BREAK_HITS) {
                                 mineNaturalStone(aimedStone);
                             }
                         }
@@ -27697,7 +27620,8 @@ export function initNeonBruiser(): Cleanup {
                             aimedTree.chopClicks = (aimedTree.chopClicks || 0) + increment;
                             aimedTree.lastHitTime = now;
                             AudioSynth.playHit(aimedTree.group.position);
-                            if (aimedTree.chopClicks >= 3) {
+                            miningCracks.update(aimedTree.trunk, aimedTree.chopClicks, TREE_BREAK_HITS, 'trunk', camera.position);
+                            if (aimedTree.chopClicks >= TREE_BREAK_HITS) {
                                 chopTreeDown(aimedTree);
                             }
                         }
@@ -27837,7 +27761,7 @@ export function initNeonBruiser(): Cleanup {
                         punchObj.lastHitTime = now;
                         AudioSynth.playHit(punchObj.pos);
                         updatePlacedObjectCracks(punchObj);
-                        if (punchObj.hits >= 3) {
+                        if (punchObj.hits >= PLACED_BREAK_HITS) {
                             minePlacedObject(punchObj);
                         }
                     }
@@ -28761,6 +28685,7 @@ export function initNeonBruiser(): Cleanup {
 
     return () => {
         cleanupTouchControls();
+        miningCracks.dispose();
         cancelBenchCraft();
         isInstanceDestroyed = true;
         if (animationFrameId !== null) {
