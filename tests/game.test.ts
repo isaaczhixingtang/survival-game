@@ -283,15 +283,43 @@ describe('Survivalism Game Tests', () => {
     expect(overlay.style.display).toBe('flex');
   });
 
-  it('requires nine bricks and matches all eight gold recipes to their iron counterparts', () => {
+  it('retires loose Bricks and converts old inventory and chest stacks only once', () => {
+    api.startNewWorld();
+    const save = api.getSavedWorlds()[0];
+    save.hotbarItems[4] = 'bricks';
+    save.hotbarCounts[4] = 1;
+    save.inventoryItems[0] = 'bricks';
+    save.inventoryCounts[0] = 18;
+    save.inventoryItems[1] = 'brick_block';
+    save.inventoryCounts[1] = 7;
+    const chestId = 'stronghold_third_floor_chest';
+    const savedChest = save.placedObjects.find((obj: { id: string }) => obj.id === chestId);
+    savedChest.chestInventoryItems[0] = 'bricks';
+    savedChest.chestInventoryCounts[0] = 10;
+    save.obtainedItems.push('bricks');
+    api.saveWorldsList([save]);
+
+    for (let i = 0; i < 2; i++) {
+      api.loadWorld(save.id);
+      const chest = api.placedObjects.find((obj: { id: string }) => obj.id === chestId);
+      expect(api.hotbarItems[4]).toBe('brick_block');
+      expect(api.hotbarCounts[4]).toBe(10);
+      expect(api.countItem('brick_block')).toBe(10);
+      expect(api.inventoryItems).not.toContain('bricks');
+      expect(chest.chestInventoryItems[0]).toBe('brick_block');
+      expect(chest.chestInventoryCounts[0]).toBe(2);
+    }
+    expect(api.getSavedWorlds()[0].obtainedItems).not.toContain('bricks');
+    expect(api.adminItemTypes).toContain('brick_block');
+    expect(api.adminItemTypes).not.toContain('bricks');
+    expect(api.recipes.some((recipe: { id: string }) => recipe.id === 'brick_block')).toBe(false);
+  });
+
+  it('matches all eight gold recipes to their iron counterparts', () => {
     api.startNewWorld();
     type Stack = { type: string; count: number };
     const find = (id: string) => (api.recipes as { id: string; requiresBench?: boolean; inputs: Stack[]; outputs: Stack[] }[])
       .find(recipe => recipe.id === id)!;
-    expect(find('brick_block')).toMatchObject({
-      requiresBench: true, inputs: [{ type: 'bricks', count: 9 }], outputs: [{ type: 'brick_block', count: 1 }]
-    });
-    expect(benchCraftLayout('brick_block').filter(piece => piece.material === 'brick')).toHaveLength(9);
     for (const part of ['sword', 'pickaxe', 'axe', 'shovel', 'helmet', 'chestplate', 'leggings', 'boots']) {
       const gold = find(`gold_${part}`);
       const iron = find(`iron_${part}`);
@@ -1092,15 +1120,15 @@ describe('Survivalism Game Tests', () => {
     it('places one accessible chest with initialized loot and durability', () => {
       vi.spyOn(strongholdLoot, 'rollStrongholdLoot').mockReturnValue([
         { type: 'iron_sword', count: 1 }, { type: 'stone_axe', count: 1 },
-        { type: 'bricks', count: 10 }, { type: 'shield', count: 1 },
+        { type: 'brick_block', count: 1 }, { type: 'shield', count: 1 },
         { type: 'iron_ingot', count: 7 }, { type: 'elementium_ore', count: 1 }
       ]);
       api.startNewWorld();
       const chest = getChest();
       expect(chest.pos.toArray()).toEqual([524, api.strongholdBaseY + (floor - 1) * 4, 934]);
       expect(chest.inCave).toBe(false);
-      expect(chest.chestInventoryItems.slice(0, 6)).toEqual(['iron_sword', 'stone_axe', 'bricks', 'shield', 'iron_ingot', 'elementium_ore']);
-      expect(chest.chestInventoryCounts.slice(0, 6)).toEqual([1, 1, 10, 1, 7, 1]);
+      expect(chest.chestInventoryItems.slice(0, 6)).toEqual(['iron_sword', 'stone_axe', 'brick_block', 'shield', 'iron_ingot', 'elementium_ore']);
+      expect(chest.chestInventoryCounts.slice(0, 6)).toEqual([1, 1, 1, 1, 7, 1]);
       expect(chest.chestInventoryDurability[0]).toBeGreaterThan(0);
       expect(chest.chestInventoryDurability[1]).toBeGreaterThan(0);
       api.camera.position.set(524, chest.pos.y + 1.6, 936.5);
@@ -1128,7 +1156,7 @@ describe('Survivalism Game Tests', () => {
     it('transfers loot both ways and preserves partially looted and empty contents on reload', () => {
       vi.spyOn(strongholdLoot, 'rollStrongholdLoot').mockReturnValue([
         { type: 'iron_sword', count: 1 }, { type: 'stone_axe', count: 1 },
-        { type: 'bricks', count: 10 }, { type: 'shield', count: 1 },
+        { type: 'brick_block', count: 1 }, { type: 'shield', count: 1 },
         { type: 'iron_ingot', count: 7 }, { type: 'elementium_ore', count: 1 }
       ]);
       api.startNewWorld();
@@ -1136,16 +1164,16 @@ describe('Survivalism Game Tests', () => {
       api.openChestUI(getChest());
       api.onChestSlotClick(2);
       api.onChestInventoryClick('inventory', 0);
-      expect(api.inventoryItems[0]).toBe('bricks');
-      expect(api.inventoryCounts[0]).toBe(10);
+      expect(api.inventoryItems[0]).toBe('brick_block');
+      expect(api.inventoryCounts[0]).toBe(1);
       api.closeChestUI();
       api.loadWorld(id);
       expect(getChest().chestInventoryItems[2]).toBe(null);
-      expect(api.inventoryItems[0]).toBe('bricks');
+      expect(api.inventoryItems[0]).toBe('brick_block');
       api.openChestUI(getChest());
       api.onChestInventoryClick('inventory', 0);
       api.onChestSlotClick(2);
-      expect(getChest().chestInventoryCounts[2]).toBe(10);
+      expect(getChest().chestInventoryCounts[2]).toBe(1);
       for (let i = 0; i < 6; i++) {
         api.onChestSlotClick(i);
         api.onChestInventoryClick('inventory', i);
@@ -1153,7 +1181,7 @@ describe('Survivalism Game Tests', () => {
       api.closeChestUI();
       api.loadWorld(id);
       expect(getChest().chestInventoryItems.every((x: any) => x === null)).toBe(true);
-      expect(api.inventoryItems.slice(0, 6)).toEqual(['iron_sword', 'stone_axe', 'bricks', 'shield', 'iron_ingot', 'elementium_ore']);
+      expect(api.inventoryItems.slice(0, 6)).toEqual(['iron_sword', 'stone_axe', 'brick_block', 'shield', 'iron_ingot', 'elementium_ore']);
       // Breaking/removing the chest must not regenerate it.
       api.placedObjects.splice(api.placedObjects.indexOf(getChest()), 1);
       api.saveWorld(false);
@@ -1207,7 +1235,7 @@ describe('Survivalism Game Tests', () => {
     it('sends stable chest IDs and contents in the map and synchronizes slot changes', () => {
       vi.spyOn(strongholdLoot, 'rollStrongholdLoot').mockReturnValue([
         { type: 'iron_sword', count: 1 }, { type: 'stone_axe', count: 1 },
-        { type: 'bricks', count: 10 }, { type: 'shield', count: 1 },
+        { type: 'brick_block', count: 1 }, { type: 'shield', count: 1 },
         { type: 'iron_ingot', count: 7 }, { type: 'elementium_ore', count: 1 }
       ]);
       api.startNewWorld();
@@ -2199,7 +2227,7 @@ describe('Survivalism Game Tests', () => {
       const types = api.adminItemTypes;
       expect(new Set(types).size).toBe(types.length);
       for (const recipe of api.recipes) for (const item of [...recipe.inputs, ...recipe.outputs]) expect(types).toContain(item.type);
-      for (const type of ['raw_gold', 'gold_lump', 'gold_nugget', 'iron_block', 'gold_block', 'bricks', 'shield', 'elementium_ore', 'fishing_rod', 'string', 'coral', 'sand', 'yellow_mushroom', 'black_mushroom', 'red_mushroom', 'green_mushroom', 'turtle_shell', 'cooked_fish']) expect(types).toContain(type);
+      for (const type of ['raw_gold', 'gold_lump', 'gold_nugget', 'iron_block', 'gold_block', 'brick_block', 'shield', 'elementium_ore', 'fishing_rod', 'string', 'coral', 'sand', 'yellow_mushroom', 'black_mushroom', 'red_mushroom', 'green_mushroom', 'turtle_shell', 'cooked_fish']) expect(types).toContain(type);
       expect(document.querySelectorAll('.admin-item-card')).toHaveLength(types.length);
       expect([...document.querySelectorAll('.admin-item-card img')].every(img => img.getAttribute('src'))).toBe(true);
       api.autoSaveAndExit(true);
@@ -2709,7 +2737,7 @@ describe('Survivalism Game Tests', () => {
     it('rolls both capital chests independently and preserves depletion across repeated reloads', () => {
       const roll = vi.spyOn(strongholdLoot, 'rollStrongholdLoot')
         .mockReturnValueOnce([{ type: 'iron_sword', count: 1 }])
-        .mockReturnValueOnce([{ type: 'bricks', count: 12 }]);
+        .mockReturnValueOnce([{ type: 'brick_block', count: 1 }]);
       api.startNewWorld();
       const save = api.getSavedWorlds()[0];
       const west = () => api.placedObjects.find((o: any) => o.id === 'capital_chest_west');
@@ -2717,8 +2745,8 @@ describe('Survivalism Game Tests', () => {
       expect(save.capitalChestLootInitialized).toBe(true);
       expect(west().chestInventoryItems[0]).toBe('iron_sword');
       expect(west().chestInventoryDurability[0]).toBeGreaterThan(0);
-      expect(east().chestInventoryItems[0]).toBe('bricks');
-      expect(east().chestInventoryCounts[0]).toBe(12);
+      expect(east().chestInventoryItems[0]).toBe('brick_block');
+      expect(east().chestInventoryCounts[0]).toBe(1);
       expect(east().chestInventoryDurability[0]).toBeNull();
       api.openChestUI(west());
       api.onChestSlotClick(0);
@@ -2726,7 +2754,7 @@ describe('Survivalism Game Tests', () => {
       for (let i = 0; i < 2; i++) {
         api.loadWorld(save.id);
         expect(west().chestInventoryItems.every((item: unknown) => item === null)).toBe(true);
-        expect(east().chestInventoryCounts[0]).toBe(12);
+        expect(east().chestInventoryCounts[0]).toBe(1);
         expect(api.countItem('iron_sword')).toBe(1);
       }
       expect(roll).toHaveBeenCalledTimes(4);
@@ -2750,13 +2778,13 @@ describe('Survivalism Game Tests', () => {
         east.chestInventoryCounts[8] = 1;
         east.chestInventoryDurability[8] = 17;
       }
-      const roll = vi.spyOn(strongholdLoot, 'rollStrongholdLoot').mockReturnValue([{ type: 'bricks', count: 11 }]);
+      const roll = vi.spyOn(strongholdLoot, 'rollStrongholdLoot').mockReturnValue([{ type: 'brick_block', count: 1 }]);
       api.saveWorldsList([save]);
       for (let i = 0; i < 2; i++) {
         api.loadWorld(save.id);
         const migrated = api.getSavedWorlds()[0];
         expect(migrated.capitalChestLootInitialized).toBe(true);
-        expect(migrated.placedObjects.find((o: any) => o.id === west.id).chestInventoryCounts[0]).toBe(11);
+        expect(migrated.placedObjects.find((o: any) => o.id === west.id).chestInventoryCounts[0]).toBe(1);
         expect(migrated.placedObjects.find((o: any) => o.id === east.id)).toEqual(eastState === 'removed' ? undefined : east);
       }
       expect(roll).toHaveBeenCalledTimes(1);

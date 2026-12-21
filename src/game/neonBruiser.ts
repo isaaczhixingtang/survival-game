@@ -30,7 +30,7 @@ import { benchCraftLayout } from './benchCraftLayout';
 import { advanceWalkSwing, walkSwingOffset } from './walkSwing';
 import { createMiningCracks } from './miningCracks';
 import { createElementiumOreMesh, drawElementiumOre } from './elementiumOre';
-import { BRICK_COLOR, BRICK_SIZE, createBrickMaterial, createStrongholdBricks, type StrongholdBrick } from './strongholdBricks';
+import { BRICK_SIZE, createBrickMaterial, createStrongholdBricks, type StrongholdBrick } from './strongholdBricks';
 
 // Skip work for fragments outside a point light's range. On scenes with many
 // unshadowed lights, use a regular loop to avoid emitting a copy per light.
@@ -10818,6 +10818,20 @@ export function initNeonBruiser(): Cleanup {
              }
          }
  
+        function migrateLooseBricks(items, counts, durabilities) {
+            let changed = false;
+            for (let i = 0; i < items.length; i++) {
+                if (items[i] !== 'bricks') continue;
+                // Use the former nine-to-one recipe and round up to preserve small stacks.
+                const count = Math.ceil((counts[i] || 0) / 9);
+                items[i] = count > 0 ? 'brick_block' : null;
+                counts[i] = Math.max(0, count);
+                durabilities[i] = null;
+                changed = true;
+            }
+            return changed;
+        }
+
          function loadWorld(saveId) {
             resetAdmin();
              const saves = getSavedWorlds();
@@ -10891,6 +10905,8 @@ export function initNeonBruiser(): Cleanup {
              hotbarItems = save.hotbarItems ? [...save.hotbarItems] : new Array(9).fill(null);
              hotbarCounts = save.hotbarCounts ? [...save.hotbarCounts] : new Array(9).fill(0);
              hotbarDurability = save.hotbarDurability ? [...save.hotbarDurability] : new Array(9).fill(null);
+             let migratedBricks = migrateLooseBricks(inventoryItems, inventoryCounts, inventoryDurability);
+             if (migrateLooseBricks(hotbarItems, hotbarCounts, hotbarDurability)) migratedBricks = true;
              initDurabilityArrays();
              selectedHotbarIndex = save.selectedHotbarIndex || 0;
              if (save.armorItems) {
@@ -10941,7 +10957,10 @@ export function initNeonBruiser(): Cleanup {
              clearPlacedObjects();
              obtainedItems.clear();
              if (save.obtainedItems) {
-                 save.obtainedItems.forEach(item => obtainedItems.add(item));
+                 save.obtainedItems.forEach(item => {
+                     if (item === 'bricks') migratedBricks = true;
+                     obtainedItems.add(item === 'bricks' ? 'brick_block' : item);
+                 });
              } else {
                  obtainedItems.add('wooden_axe');
                  obtainedItems.add('crafting_bench');
@@ -10963,9 +10982,12 @@ export function initNeonBruiser(): Cleanup {
                              spawned.furnaceState = obj.furnaceState;
                          }
                           if (obj.chestInventoryItems) {
-                              spawned.chestInventoryItems = obj.chestInventoryItems;
-                              spawned.chestInventoryCounts = obj.chestInventoryCounts;
-                              spawned.chestInventoryDurability = obj.chestInventoryDurability || new Array(27).fill(null);
+                              spawned.chestInventoryItems = [...obj.chestInventoryItems];
+                              spawned.chestInventoryCounts = [...(obj.chestInventoryCounts || new Array(27).fill(0))];
+                              spawned.chestInventoryDurability = [...(obj.chestInventoryDurability || new Array(27).fill(null))];
+                              if (migrateLooseBricks(spawned.chestInventoryItems, spawned.chestInventoryCounts, spawned.chestInventoryDurability)) {
+                                  migratedBricks = true;
+                              }
                               for (let i = 0; i < 27; i++) {
                                   if (spawned.chestInventoryItems[i] && isTool(spawned.chestInventoryItems[i]) && (spawned.chestInventoryDurability[i] === null || spawned.chestInventoryDurability[i] === undefined)) {
                                       spawned.chestInventoryDurability[i] = getMaxDurability(spawned.chestInventoryItems[i]);
@@ -11007,7 +11029,7 @@ export function initNeonBruiser(): Cleanup {
              document.getElementById('hud').style.display = 'flex';
              
              gameActive = true;
-             if (migratedStrongholdChest || migratedCapital) saveWorld(false);
+             if (migratedStrongholdChest || migratedCapital || migratedBricks) saveWorld(false);
              document.activeElement.blur();
              window.focus();
              
@@ -11929,8 +11951,9 @@ export function initNeonBruiser(): Cleanup {
                                 }
                                 if (obj.chestInventoryItems) {
                                     spawned.chestInventoryItems = obj.chestInventoryItems;
-                                    spawned.chestInventoryCounts = obj.chestInventoryCounts;
+                                    spawned.chestInventoryCounts = obj.chestInventoryCounts || new Array(27).fill(0);
                                     spawned.chestInventoryDurability = obj.chestInventoryDurability || new Array(27).fill(null);
+                                    migrateLooseBricks(spawned.chestInventoryItems, spawned.chestInventoryCounts, spawned.chestInventoryDurability);
                                     for (let i = 0; i < 27; i++) {
                                         if (spawned.chestInventoryItems[i] && isTool(spawned.chestInventoryItems[i]) && (spawned.chestInventoryDurability[i] === null || spawned.chestInventoryDurability[i] === undefined)) {
                                             spawned.chestInventoryDurability[i] = getMaxDurability(spawned.chestInventoryItems[i]);
@@ -12145,6 +12168,7 @@ export function initNeonBruiser(): Cleanup {
                             grantedChest.chestInventoryItems = [...msg.items];
                             grantedChest.chestInventoryCounts = [...msg.counts];
                             grantedChest.chestInventoryDurability = [...msg.durabilities];
+                            migrateLooseBricks(grantedChest.chestInventoryItems, grantedChest.chestInventoryCounts, grantedChest.chestInventoryDurability);
                             openChestUI(grantedChest, true);
                             if (activeChest !== grantedChest) sendNetworkMessage({ type: 'chest-close', id: msg.id });
                         } else sendNetworkMessage({ type: 'chest-close', id: msg.id });
@@ -12168,6 +12192,7 @@ export function initNeonBruiser(): Cleanup {
                         syncedChest.chestInventoryItems = [...msg.items];
                         syncedChest.chestInventoryCounts = [...msg.counts];
                         syncedChest.chestInventoryDurability = [...msg.durabilities];
+                        migrateLooseBricks(syncedChest.chestInventoryItems, syncedChest.chestInventoryCounts, syncedChest.chestInventoryDurability);
                         if (activeChest === syncedChest) updateChestUI();
                         if (isHost) saveWorld(false);
                     }
@@ -16762,7 +16787,6 @@ export function initNeonBruiser(): Cleanup {
             bed: 'Bed',
             iron_ingot: 'Iron Ingot',
             gold_nugget: 'Gold Nugget', raw_gold: 'Raw Gold', gold_lump: 'Gold Lump', gold_ingot: 'Gold Ingot', iron_block: 'Iron Block', gold_block: 'Gold Block', banner: 'Banner',
-            bricks: 'Bricks',
             brick_block: 'Brick Block',
             shield: 'Shield',
             elementium_ore: 'Elementium Ore',
@@ -16866,8 +16890,8 @@ export function initNeonBruiser(): Cleanup {
                 ctx.fill();
                 ctx.fillStyle = '#b45b43';
                 ctx.fillRect(7, 26, 42, 21);
-            } else if (type === 'bricks' || type === 'shield') {
-                ctx.fillStyle = type === 'bricks' ? '#b9694c' : '#63758b';
+            } else if (type === 'shield') {
+                ctx.fillStyle = '#63758b';
                 ctx.fillRect(8, 8, 48, 48);
                 ctx.strokeStyle = '#ffffff';
                 ctx.lineWidth = 2;
@@ -16876,7 +16900,7 @@ export function initNeonBruiser(): Cleanup {
                 ctx.font = 'bold 34px monospace';
                 ctx.textAlign = 'center';
                 ctx.textBaseline = 'middle';
-                ctx.fillText(type === 'bricks' ? 'B' : 'S', 32, 34);
+                ctx.fillText('S', 32, 34);
             }
             else if (type === 'string' || type === 'fishing_rod') {
                 ctx.font = '40px sans-serif';
@@ -18874,8 +18898,6 @@ export function initNeonBruiser(): Cleanup {
 
         const RECIPES = [
             ...METAL_RECIPES,
-            { id: 'brick_block', name: 'Brick Block', requiresBench: true,
-                inputs: [{ type: 'bricks', count: 9 }], outputs: [{ type: 'brick_block', count: 1 }] },
             {
                 id: 'torch',
                 name: 'Torch (x4)',
@@ -19326,7 +19348,7 @@ export function initNeonBruiser(): Cleanup {
             if (!placedObjects.includes(bench) || !bench.mesh) return;
             const props = new THREE.Group();
             const layout = benchCraftLayout(recipe.id);
-            const pieceColors = { brick: BRICK_COLOR, iron: 0xd4dce6, gold: 0xffcf22, stick: 0x75441f, plank: 0xc79a60, wool: 0xeaf0ed };
+            const pieceColors = { iron: 0xd4dce6, gold: 0xffcf22, stick: 0x75441f, plank: 0xc79a60, wool: 0xeaf0ed };
             const pieces = layout.map(piece => {
                 const isStick = piece.material === 'stick';
                 const mesh = new THREE.Mesh(
