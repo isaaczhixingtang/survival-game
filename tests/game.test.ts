@@ -5,6 +5,7 @@ import { gameShellHtml } from '@/game/gameShell';
 import * as strongholdLoot from '@/game/strongholdChest';
 import { brickTiles } from '@/game/strongholdBricks';
 import { benchCraftLayout } from '@/game/benchCraftLayout';
+import { CAPITAL_ELEMENTIUM_ESSENCE } from '@/game/capitalStronghold';
 import { CAPITAL_ROOF, CAPITAL_ROOF_Y, CAPITAL_HORSE_PEN, CAPITAL_LEGACY_HORSE_PEN, CAPITAL_PREVIOUS_COURTYARD_PEN, CAPITAL_PEN_BOUNDS, CAPITAL_PEN_OBJECTS, CAPITAL_METALS } from '@/game/capitalStronghold';
 import { CAPITAL_THIRD_FLOOR, CAPITAL_THIRD_FLOOR_Y, CAPITAL_THIRD_HATCH, CAPITAL_THIRD_LADDER, CAPITAL_THIRD_PILLARS, CAPITAL_THIRD_ROOF, CAPITAL_THIRD_ROOF_Y, CAPITAL_THIRD_TORCHES, CAPITAL_THIRD_WALLS, CAPITAL_MAIN_LADDER, CAPITAL_FOURTH_ROOF, CAPITAL_FOURTH_ROOF_Y, CAPITAL_FOURTH_PILLARS, CAPITAL_FOURTH_TORCHES, CAPITAL_FOURTH_WALLS, CAPITAL_TOWER_STAIRS, CAPITAL_TOWER_TORCHES } from '@/game/capitalStronghold';
 
@@ -193,6 +194,133 @@ describe('Survivalism Game Tests', () => {
     vi.restoreAllMocks();
     animationCallbacks = [];
     document.body.innerHTML = '';
+  });
+
+  describe('Buckets', () => {
+    const lake = new THREE.Vector3(-45, -.5, 60);
+    const essence = CAPITAL_ELEMENTIUM_ESSENCE[0];
+    const garden = new THREE.Vector3((essence.minX + essence.maxX) / 2, essence.maxY,
+      (essence.minZ + essence.maxZ) / 2);
+
+    function aimAt(point: THREE.Vector3, height = 2) {
+      api.camera.position.copy(point).add(new THREE.Vector3(0, height, 0));
+      api.camera.lookAt(point);
+    }
+
+    function click() {
+      window.dispatchEvent(new MouseEvent('mousedown', { button: 0 }));
+      window.dispatchEvent(new MouseEvent('mouseup', { button: 0 }));
+    }
+
+    function equip(count: number) {
+      api.hotbarItems[0] = 'empty_bucket';
+      api.hotbarCounts[0] = count;
+      api.isLocked = true;
+      api.onKeyDown({ code: 'Digit1' });
+    }
+
+    it('shows the recipe, requires three Iron Ingots, and crafts exactly one Empty Bucket', () => {
+      api.startNewWorld();
+      api.addFoodToInventory('iron_ingot');
+      api.addFoodToInventory('iron_ingot');
+      api.toggleInventoryOverlay();
+      const button = document.querySelector<HTMLButtonElement>('[onclick="craftItem(\'empty_bucket\')"]')!;
+      expect(button.parentElement?.textContent).toContain('3x Iron Ingot (Have 2)');
+      api.craftItem('empty_bucket');
+      expect(api.countItem('iron_ingot')).toBe(2);
+      expect(api.countItem('empty_bucket')).toBe(0);
+      api.addFoodToInventory('iron_ingot');
+      api.craftItem('empty_bucket');
+      expect(api.countItem('iron_ingot')).toBe(0);
+      expect(api.countItem('empty_bucket')).toBe(1);
+      expect(document.querySelector('#inventory-hotbar-row [title="Empty Bucket"] img')).toBeTruthy();
+    });
+
+    it('fills from reusable lake and garden surfaces and restores all three states on reload', () => {
+      api.startNewWorld();
+      equip(4);
+      aimAt(lake);
+      click();
+      click();
+      expect(api.countItem('water_bucket')).toBe(2);
+      expect(api.hotbarCounts[0]).toBe(2);
+      aimAt(garden);
+      click();
+      expect(api.countItem('elementium_essence_bucket')).toBe(1);
+      expect(api.hotbarCounts[0]).toBe(1);
+      const save = api.getSavedWorlds()[0];
+      api.loadWorld(save.id);
+      expect(api.countItem('water_bucket')).toBe(2);
+      expect(api.countItem('elementium_essence_bucket')).toBe(1);
+      expect(api.countItem('empty_bucket')).toBe(1);
+      for (const title of ['Empty Bucket', 'Water Bucket', 'Elementium Essence Bucket']) {
+        expect(document.querySelector(`#minecraft-hotbar [title="${title}"] img`)).toBeTruthy();
+      }
+    });
+
+    it('preserves inventory on misses, out-of-range or obstructed targets, and filled bucket clicks', () => {
+      api.startNewWorld();
+      equip(1);
+      aimAt(lake, 7);
+      click();
+      expect(api.hotbarItems[0]).toBe('empty_bucket');
+      api.camera.lookAt(lake.clone().add(new THREE.Vector3(0, 20, 0)));
+      click();
+      expect(api.hotbarItems[0]).toBe('empty_bucket');
+      aimAt(lake);
+      const block = api.spawnPlacedObject('iron_block', lake.clone().add(new THREE.Vector3(0, .35, 0)), false);
+      click();
+      expect(api.hotbarItems[0]).toBe('empty_bucket');
+      api.minePlacedObject(block);
+      aimAt(garden, -1);
+      click();
+      expect(api.hotbarItems[0]).toBe('empty_bucket');
+      aimAt(lake.clone().add(new THREE.Vector3(2, 0, 0)));
+      click();
+      expect(api.hotbarItems[0]).toBe('water_bucket');
+      aimAt(garden);
+      click();
+      expect(api.hotbarItems[0]).toBe('water_bucket');
+      expect(api.countItem('elementium_essence_bucket')).toBe(0);
+    });
+
+    it('fills in place or stacks with matching contents when full and rejects a fill with no destination', () => {
+      api.startNewWorld();
+      api.hotbarItems.fill('stone');
+      api.hotbarCounts.fill(64);
+      api.inventoryItems.fill('stone');
+      api.inventoryCounts.fill(64);
+      equip(2);
+      aimAt(lake);
+      click();
+      expect(api.hotbarCounts[0]).toBe(2);
+      expect(api.countItem('water_bucket')).toBe(0);
+      api.inventoryItems[0] = 'water_bucket';
+      api.inventoryCounts[0] = 63;
+      click();
+      expect(api.inventoryCounts[0]).toBe(64);
+      expect(api.hotbarCounts[0]).toBe(1);
+      click();
+      expect(api.hotbarItems[0]).toBe('water_bucket');
+      expect(api.countItem('water_bucket')).toBe(65);
+    });
+
+    it('keeps ingots when the crafting output cannot fit and can use the space freed by the recipe', () => {
+      api.startNewWorld();
+      api.hotbarItems.fill('stone');
+      api.hotbarCounts.fill(64);
+      api.inventoryItems.fill('stone');
+      api.inventoryCounts.fill(64);
+      api.inventoryItems[0] = 'iron_ingot';
+      api.inventoryCounts[0] = 4;
+      api.craftItem('empty_bucket');
+      expect(api.countItem('iron_ingot')).toBe(4);
+      expect(api.countItem('empty_bucket')).toBe(0);
+      api.inventoryCounts[0] = 3;
+      api.craftItem('empty_bucket');
+      expect(api.countItem('iron_ingot')).toBe(0);
+      expect(api.inventoryItems[0]).toBe('empty_bucket');
+    });
   });
 
   function expectBrickInstances(name: string, boxes: Parameters<typeof brickTiles>[0][]) {

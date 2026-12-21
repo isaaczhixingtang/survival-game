@@ -1,0 +1,18 @@
+
+> neon-bruiser@1.0.0 test
+> vitest run tests/game.test.ts -t Buckets --reporter=verbose --hideSkippedTests
+
+
+ RUN  v4.1.10 /Users/isaac/Documents/GitHub/survival-game/.worktrees/bro-craft-and-fill-buckets
+
+ ✓ tests/game.test.ts > Survivalism Game Tests > Buckets > shows the recipe, requires three Iron Ingots, and crafts exactly one Empty Bucket 1101ms
+ ✓ tests/game.test.ts > Survivalism Game Tests > Buckets > fills from reusable lake and garden surfaces and restores all three states on reload 608ms
+ ✓ tests/game.test.ts > Survivalism Game Tests > Buckets > preserves inventory on misses, out-of-range or obstructed targets, and filled bucket clicks 430ms
+ ✓ tests/game.test.ts > Survivalism Game Tests > Buckets > fills in place or stacks with matching contents when full and rejects a fill with no destination 430ms
+ ✓ tests/game.test.ts > Survivalism Game Tests > Buckets > keeps ingots when the crafting output cannot fit and can use the space freed by the recipe 495ms
+
+ Test Files  1 passed (1)
+      Tests  5 passed | 168 skipped (173)
+   Start at  21:22:01
+   Duration  14.28s (transform 9.39s, setup 0ms, import 9.65s, tests 3.07s, environment 1.36s)
+

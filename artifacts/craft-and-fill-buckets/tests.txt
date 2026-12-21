@@ -1,0 +1,14 @@
+
+> neon-bruiser@1.0.0 test
+> vitest run --reporter=dot
+
+
+ RUN  v4.1.10 /Users/isaac/Documents/GitHub/survival-game/.worktrees/bro-craft-and-fill-buckets
+
+···············································································································································································································································································
+
+ Test Files  15 passed (15)
+      Tests  271 passed (271)
+   Start at  21:22:01
+   Duration  184.27s (transform 10.20s, setup 0ms, import 11.20s, tests 182.50s, environment 47.87s)
+

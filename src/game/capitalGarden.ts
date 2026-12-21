@@ -40,7 +40,7 @@ function createEssence() {
     surface.position.set(CAPITAL.x, 0, CAPITAL.z);
     group.add(surface);
     for (const row of rows) row.dispose();
-    return { group, time: material.uniforms.time };
+    return { group, surface, time: material.uniforms.time };
 }
 
 function createTurf() {
@@ -179,5 +179,5 @@ export function createCapitalGarden() {
         }
     }
     update(0);
-    return { group, update };
+    return { group, essenceSurface: essence.surface, update };
 }

@@ -17,6 +17,7 @@ import { FENCE_HEIGHT, FENCE_POST, FENCE_RAIL_DEPTH, GATE_DEPTH, HAY_WIDTH, FENC
 import { BANNER_SIZE, createBannerMesh, updateBannerWind } from './banner';
 import { STRONGHOLD_STONE_SLABS, strongholdRemainsFloor } from './strongholdFloor';
 import { createCapitalGarden } from './capitalGarden';
+import { BUCKET_NAMES, drawBucketIcon, getBucketFill, isBucket } from './buckets';
 import { STRONGHOLD_SECOND_FLOOR_CHEST_ID, STRONGHOLD_CHEST_ID, rollStrongholdLoot } from './strongholdChest';
 import * as ThreeLib from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -1770,6 +1771,7 @@ export function initNeonBruiser(): Cleanup {
         const LAKE_CENTER_Z = 60;
         const LAKE_RADIUS = 22;
         const WATER_Y = -0.5;
+        const bucketSources = new Map();
         const CRATER_RADIUS = 30;
 
         const FLOATING_ISLANDS = [
@@ -3065,6 +3067,7 @@ export function initNeonBruiser(): Cleanup {
             oceanMesh.rotateX(-Math.PI / 2);
             oceanMesh.position.set(200, -0.5, 200);
             oceanMesh.name = 'staticOcean';
+            bucketSources.set(oceanMesh, 'water_bucket');
             scene.add(oceanMesh);
 
             spawnEnvironment();
@@ -4042,6 +4045,7 @@ export function initNeonBruiser(): Cleanup {
         function spawnFloatingIslands() {
             const existingGroup = scene.getObjectByName("floatingIslands");
             if (existingGroup) {
+                existingGroup.traverse(object => bucketSources.delete(object));
                 scene.remove(existingGroup);
             }
             for (let i = worldTrees.length - 1; i >= 0; i--) {
@@ -4205,6 +4209,7 @@ export function initNeonBruiser(): Cleanup {
                     if (waterfallHeight > 0) {
                         const wfGeo = new THREE.CylinderGeometry(2.5, 2.8, waterfallHeight, 12, 1, true);
                         const wfMesh = new THREE.Mesh(wfGeo, sharedWaterfallMat);
+                        bucketSources.set(wfMesh, 'water_bucket');
                         wfMesh.position.set(localX, -waterfallHeight / 2, localZ);
                         islandGroup.add(wfMesh);
                         
@@ -5464,6 +5469,7 @@ export function initNeonBruiser(): Cleanup {
                 strongholdBricks.add(group, 'capital', name, boxes);
             }
             capitalGarden = createCapitalGarden();
+            bucketSources.set(capitalGarden.essenceSurface, 'elementium_essence_bucket');
             group.add(capitalGarden.group);
             const floorMat = new THREE.MeshStandardMaterial({ color: 0x777570, roughness: .95, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
             const floor = new THREE.Mesh(new THREE.BoxGeometry(37, .3, 41), floorMat);
@@ -5533,6 +5539,7 @@ export function initNeonBruiser(): Cleanup {
             const ocean = new THREE.Mesh(new THREE.PlaneGeometry(2400, 2400), new THREE.MeshStandardMaterial({ color: 0x0f3060, roughness: .15, metalness: .85, transparent: true, opacity: .7, side: THREE.DoubleSide }));
             ocean.rotation.x = -Math.PI / 2;
             ocean.position.set(CAPITAL.x, WATER_Y, CAPITAL.z);
+            bucketSources.set(ocean, 'water_bucket');
             ocean.name = 'capitalOcean'; scene.add(ocean);
             for (const tree of CAPITAL_TREES) spawnSinglePineTree(tree.x, tree.z);
         }
@@ -6234,6 +6241,8 @@ export function initNeonBruiser(): Cleanup {
                 side: THREE.DoubleSide
             });
             const waterMesh = new THREE.Mesh(waterGeo, waterMat);
+            bucketSources.set(waterMesh, 'water_bucket');
+            waterMesh.name = 'lakeWater';
             waterMesh.rotation.x = -Math.PI / 2;
             waterMesh.position.set(LAKE_CENTER_X, WATER_Y, LAKE_CENTER_Z);
             scene.add(waterMesh);
@@ -8363,6 +8372,12 @@ export function initNeonBruiser(): Cleanup {
             if (benchCraft) return;
             if (isEating || recoveryTime !== null || mountainTumble) return;
             if (gameActive && myHealth > 0 && (isLocked || touchMode) && !mapOpen && !chatOpen && !inventoryOpen && !furnaceUIOpen && !chestUIOpen) {
+                const item = hotbarItems[selectedHotbarIndex];
+                if (e.button === 0 && !inTurret && isBucket(item)) {
+                    e.preventDefault();
+                    if (item === 'empty_bucket') scoopBucket();
+                    return;
+                }
                 if (e.button === 2 || e.touchAction) {
                     const gate = getFenceGateAimTarget();
                     if (gate) {
@@ -8380,8 +8395,6 @@ export function initNeonBruiser(): Cleanup {
                 }
 
                 if (e.button === 0) { // Left click
-                    const item = hotbarItems[selectedHotbarIndex];
-                    
                     const aimedObj = getPlacedObjectAimTarget();
                     if (aimedObj && aimedObj.type === 'door') {
                         if (isMeleeTool(item) && !['iron_axe', 'iron_pickaxe', 'iron_sword'].includes(item)) {
@@ -16751,6 +16764,7 @@ export function initNeonBruiser(): Cleanup {
         };
         
         const ITEM_NAMES = {
+            ...BUCKET_NAMES,
             yellow_mushroom: 'Yellow Mushroom',
             black_mushroom: 'Black Mushroom',
             red_mushroom: 'Red Mushroom',
@@ -16832,7 +16846,9 @@ export function initNeonBruiser(): Cleanup {
             ctx.clearRect(0, 0, 64, 64);
             ctx.imageSmoothingEnabled = true;
 
-            if (isFencePiece(type)) {
+            if (isBucket(type)) {
+                drawBucketIcon(ctx, type);
+            } else if (isFencePiece(type)) {
                 ctx.fillStyle = '#82502f';
                 ctx.fillRect(7, 21, 50, 7);
                 ctx.fillRect(7, 38, 50, 7);
@@ -18740,6 +18756,10 @@ export function initNeonBruiser(): Cleanup {
         function updateHotbarUI() {
             const container = document.getElementById('minecraft-hotbar');
             if (!container) return;
+            const selectedItem = hotbarItems[selectedHotbarIndex];
+            const bucketName = isBucket(selectedItem) ? BUCKET_NAMES[selectedItem] : '';
+            const bucketLabel = document.getElementById('selected-bucket-name');
+            if (bucketLabel && bucketLabel.textContent !== bucketName) bucketLabel.textContent = bucketName;
             
             let html = '';
             for (let i = 0; i < 9; i++) {
@@ -18896,8 +18916,43 @@ export function initNeonBruiser(): Cleanup {
             return success;
         }
 
+        function hasRoomForBucket(type) {
+            const canStore = (items, counts) => items.some((item, index) =>
+                item === null || (item === type && counts[index] < 64));
+            return canStore(hotbarItems, hotbarCounts) || canStore(inventoryItems, inventoryCounts);
+        }
+
+        function scoopBucket() {
+            if (isDimensionCave(playerInCave) || hotbarCounts[selectedHotbarIndex] <= 0) return;
+            const filled = getBucketFill(scene, camera, playerMeshGroup, bucketSources);
+            if (!filled) return;
+
+            if (hotbarCounts[selectedHotbarIndex] === 1) {
+                hotbarItems[selectedHotbarIndex] = filled;
+                hotbarDurability[selectedHotbarIndex] = null;
+            } else {
+                if (!hasRoomForBucket(filled)) {
+                    addChatMessage('Make room in your inventory to fill a bucket.', 'system');
+                    return;
+                }
+                hotbarCounts[selectedHotbarIndex]--;
+                addItemToInventory(filled, 1);
+            }
+            updateInventoryUI();
+            updateHotbarUI();
+            updateWeaponUI();
+            AudioSynth.playPickup();
+            saveWorld(false);
+        }
+
         const RECIPES = [
             ...METAL_RECIPES,
+            {
+                id: 'empty_bucket',
+                name: BUCKET_NAMES.empty_bucket,
+                inputs: [{ type: 'iron_ingot', count: 3 }],
+                outputs: [{ type: 'empty_bucket', count: 1 }]
+            },
             {
                 id: 'torch',
                 name: 'Torch (x4)',
@@ -19324,6 +19379,15 @@ export function initNeonBruiser(): Cleanup {
 
         function finishCraft(recipe) {
             if (!recipe.inputs.every(input => countItem(input.type) >= input.count)) return;
+            if (recipe.id === 'empty_bucket' && !hasRoomForBucket('empty_bucket')) {
+                // consumeItem uses the inventory first. Its first ingot stack must free a slot.
+                const slot = inventoryItems.indexOf('iron_ingot');
+                const firstStack = slot >= 0 ? inventoryCounts[slot] : hotbarCounts[hotbarItems.indexOf('iron_ingot')];
+                if (firstStack > recipe.inputs[0].count) {
+                    addChatMessage('Make room in your inventory to craft an Empty Bucket.', 'system');
+                    return;
+                }
+            }
             recipe.inputs.forEach(input => {
                 consumeItem(input.type, input.count);
             });

@@ -758,6 +758,20 @@
             font-family: monospace;
             padding: 0 4px;
         }
+        #selected-bucket-name {
+            position: absolute;
+            bottom: 100%;
+            margin-bottom: 8px;
+            padding: 4px 10px;
+            border-radius: 6px;
+            background: rgba(20, 20, 30, 0.85);
+            color: #fff;
+            font-size: 0.82rem;
+            white-space: nowrap;
+        }
+        #selected-bucket-name:empty {
+            display: none;
+        }
         #minecraft-health {
             color: #ff3333;
             letter-spacing: -2px;
