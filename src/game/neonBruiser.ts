@@ -19,6 +19,7 @@ import { strongholdRemainsFloor } from './strongholdFloor';
 import { createCapitalGarden } from './capitalGarden';
 import { STRONGHOLD_SECOND_FLOOR_CHEST_ID, STRONGHOLD_CHEST_ID, rollStrongholdLoot } from './strongholdChest';
 import * as ThreeLib from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { fallOutcome, recoveryPose } from './fallRecovery';
 import { createMountainTumble, shouldStartMountainTumble, stepMountainTumble, TUMBLE_RADIUS } from './mountainTumble';
 import { advanceCactusAttack, advanceCactusPoison } from './cactusSnake';
@@ -28,15 +29,29 @@ import { rollRockyGold, METAL_RECIPES, goldSmeltRecipe } from './goldProgression
 import { benchCraftLayout } from './benchCraftLayout';
 import { advanceWalkSwing, walkSwingOffset } from './walkSwing';
 
-// Three.js expands the point-light loop for every lit fragment, including fragments
-// past a light's cutoff. Keep those fragments out of the attenuation and shading work.
+// Skip work for fragments outside a point light's range. On scenes with many
+// unshadowed lights, use a regular loop to avoid emitting a copy per light.
 ThreeLib.ShaderChunk.lights_fragment_begin = ThreeLib.ShaderChunk.lights_fragment_begin.replace(
-    /(pointLight = pointLights\[ i \];)(\s+getPointLightInfo[\s\S]*?)(\n\t}\n\t#pragma unroll_loop_end)/,
-    (_, assignment, shading, end) => `${assignment}
-        if ( pointLight.distance <= 0.0 ||
-            dot( pointLight.position - geometryPosition, pointLight.position - geometryPosition ) <
-                pointLight.distance * pointLight.distance ) {${shading}
-        }${end}`
+    /(#pragma unroll_loop_start\s+for \( int i = 0; i < NUM_POINT_LIGHTS; i \+\+ \) \{\s*)(pointLight = pointLights\[ i \];)(\s+getPointLightInfo[\s\S]*?)(\n\t}\n\t#pragma unroll_loop_end)/,
+    (_, loop, assignment, shading, end) => {
+        const range = `
+        if ( any( notEqual( pointLight.color, vec3(0.0) ) ) &&
+            ( pointLight.distance <= 0.0 ||
+              dot( pointLight.position - geometryPosition, pointLight.position - geometryPosition ) <
+                pointLight.distance * pointLight.distance ) )`;
+        return `#if ( NUM_POINT_LIGHTS > 32 ) && ( NUM_POINT_LIGHT_SHADOWS == 0 )
+    for ( int index = 0; index < NUM_POINT_LIGHTS; index ++ ) {
+        pointLight = pointLights[ index ];
+        ${range} {
+            getPointLightInfo( pointLight, geometryPosition, directLight );
+            RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );
+        }
+    }
+    #else
+    ${loop}${assignment}${range} {${shading}
+        }${end}
+    #endif`;
+    }
 );
 
 type Cleanup = () => void;
@@ -1901,6 +1916,10 @@ export function initNeonBruiser(): Cleanup {
         let animals = [];
         let droppedFoods = [];
         let worldTrees = [];
+        const treeRenderTileSize = 128;
+        const treeRenderTiles = new Map();
+        const viewFrustum = new THREE.Frustum();
+        const viewClipMatrix = new THREE.Matrix4();
         let worldStones = [];
         let worldCorals = [];
         let isMouseDown = false;
@@ -2853,6 +2872,8 @@ export function initNeonBruiser(): Cleanup {
             const container = document.getElementById('canvas-container');
             
             scene = new THREE.Scene();
+            // The scene stays at the origin. Avoid marking all world matrices dirty each frame.
+            scene.matrixAutoUpdate = false;
             
             // Placement Preview Box
             const previewGeo = new THREE.BoxGeometry(1, 1, 1);
@@ -3772,7 +3793,7 @@ export function initNeonBruiser(): Cleanup {
                 shroomGroup.add(spot);
             });
 
-            scene.add(shroomGroup);
+            addTreeToRenderTile(shroomGroup);
 
             const leaves = [cap];
             worldTrees.push({
@@ -3832,7 +3853,7 @@ export function initNeonBruiser(): Cleanup {
                 leaves.push(leaf);
             }
 
-            scene.add(treeGroup);
+            addTreeToRenderTile(treeGroup);
 
             worldTrees.push({
                 group: treeGroup,
@@ -5525,17 +5546,15 @@ export function initNeonBruiser(): Cleanup {
             const wood = new THREE.MeshStandardMaterial({ color: 0x9b693c, roughness: .9 });
             for (const ladder of CAPITAL_LADDERS) {
                 const height = ladder.top - ladder.bottom;
-                const g = new THREE.Group();
-                for (const x of [-.3, .3]) {
-                    const rail = new THREE.Mesh(new THREE.BoxGeometry(.08, height, .08), wood);
-                    rail.position.set(x, height / 2, 0); g.add(rail);
-                }
+                const parts = [-.3, .3].map(x => new THREE.BoxGeometry(.08, height, .08).translate(x, height / 2, 0));
                 for (let y = .2; y < height; y += .25) {
-                    const rung = new THREE.Mesh(new THREE.BoxGeometry(.65, .06, .08), wood);
-                    rung.position.y = y; g.add(rung);
+                    parts.push(new THREE.BoxGeometry(.65, .06, .08).translate(0, y, 0));
                 }
-                g.rotation.y = ladder.rotation;
-                g.position.set(ladder.x, ladder.bottom, ladder.z); group.add(g);
+                const mesh = new THREE.Mesh(mergeGeometries(parts), wood);
+                parts.forEach(part => part.dispose());
+                mesh.rotation.y = ladder.rotation;
+                mesh.position.set(ladder.x, ladder.bottom, ladder.z);
+                group.add(mesh);
             }
             capitalEntranceBanners.length = 0;
             capitalTorchLights.length = 0;
@@ -5575,6 +5594,10 @@ export function initNeonBruiser(): Cleanup {
                 group.add(torches);
             }
             scene.add(group);
+            for (const light of capitalTorchLights) {
+                light.userData.lightingBounds = new THREE.Sphere(light.getWorldPosition(new THREE.Vector3()), light.distance);
+                light.userData.litIntensity = light.intensity;
+            }
             // The original ocean plane stops at 1400; give this distant island real water.
             const ocean = new THREE.Mesh(new THREE.PlaneGeometry(2400, 2400), new THREE.MeshStandardMaterial({ color: 0x0f3060, roughness: .15, metalness: .85, transparent: true, opacity: .7, side: THREE.DoubleSide }));
             ocean.rotation.x = -Math.PI / 2;
@@ -5593,9 +5616,16 @@ export function initNeonBruiser(): Cleanup {
             const visible = !isDimensionCave(playerInCave) &&
                 Math.hypot(camera.position.x - CAPITAL.x, camera.position.y - CAPITAL.baseY,
                     camera.position.z - CAPITAL.z) <= farCorner + lightBounds;
-            if (visible === capitalLightsVisible) return;
-            capitalLightsVisible = visible;
-            for (const light of capitalTorchLights) light.visible = visible;
+            if (visible !== capitalLightsVisible) {
+                capitalLightsVisible = visible;
+                for (const light of capitalTorchLights) light.visible = visible;
+            }
+            if (!visible) return;
+            // Zero lights that cannot reach the view without changing the shader's light count.
+            for (const light of capitalTorchLights) {
+                const { lightingBounds, litIntensity } = light.userData;
+                light.intensity = viewFrustum.intersectsSphere(lightingBounds) ? litIntensity : 0;
+            }
         }
 
         function fillStrongholdChest(chest) {
@@ -6094,7 +6124,7 @@ export function initNeonBruiser(): Cleanup {
                 f3.userData.originalColor = 0x0f3b1e;
                 treeGroup.add(f3);
 
-                scene.add(treeGroup);
+                addTreeToRenderTile(treeGroup);
 
                 const leaves = [f1, f2, f3];
 
@@ -6233,20 +6263,17 @@ export function initNeonBruiser(): Cleanup {
             const plainsStemGeo = new THREE.BoxGeometry(0.05, 0.4, 0.05);
             const plainsStemMat = new THREE.MeshBasicMaterial({ color: 0x1a4512 });
             const plainsPetalGeo = new THREE.SphereGeometry(0.12, 4, 4);
+            const plainsStems = [];
+            const plainsPetals = flowerMats.map(() => []);
             for (let i = 0; i < 120; i++) {
                 const fx = 20 + Math.random() * 120;
                 const fz = -70 + Math.random() * 140;
                 const fy = getTerrainHeight(fx, fz);
-                
-                const stem = new THREE.Mesh(plainsStemGeo, plainsStemMat);
-                stem.position.set(fx, fy + 0.2, fz);
-                
-                const petal = new THREE.Mesh(plainsPetalGeo, flowerMats[i % 3]);
-                petal.position.set(fx, fy + 0.4, fz);
-                
-                scene.add(stem);
-                scene.add(petal);
+                plainsStems.push([fx, fy + 0.2, fz]);
+                plainsPetals[i % flowerMats.length].push([fx, fy + 0.4, fz]);
             }
+            addDecorationInstances(plainsStemGeo, plainsStemMat, plainsStems);
+            flowerMats.forEach((material, i) => addDecorationInstances(plainsPetalGeo, material, plainsPetals[i]));
 
             // 4. Spawning random trees everywhere (at least 55+ trees)
             for (let i = 0; i < 150; i++) {
@@ -6418,7 +6445,7 @@ export function initNeonBruiser(): Cleanup {
                 f3.userData.originalColor = 0xffa6c9;
                 treeGroup.add(f3);
                 
-                scene.add(treeGroup);
+                addTreeToRenderTile(treeGroup);
 
                 const leaves = [f1, f2, f3];
 
@@ -6576,7 +6603,7 @@ export function initNeonBruiser(): Cleanup {
                 canopyMain.userData.originalColor = 0x8a9632;
                 treeGroup.add(canopyMain);
                 
-                scene.add(treeGroup);
+                addTreeToRenderTile(treeGroup);
 
                 const leaves = [branch1, branch2, canopy1, canopy2, canopyMain];
 
@@ -9351,6 +9378,33 @@ export function initNeonBruiser(): Cleanup {
         const sharedLeafBrownColor = new THREE.Color(0x5c4033);
         const tempTreeOrigColor = new THREE.Color();
 
+        function addTreeToRenderTile(group) {
+            const { x, y, z } = group.position;
+            const key = `${Math.floor(x / treeRenderTileSize)},${Math.floor(z / treeRenderTileSize)}`;
+            let tile = treeRenderTiles.get(key);
+            if (!tile) {
+                tile = { group: new THREE.Group(), bounds: new THREE.Box3(), hasLight: false };
+                tile.group.matrixAutoUpdate = false;
+                treeRenderTiles.set(key, tile);
+                scene.add(tile.group);
+            }
+            // Bound the whole tree, including the crown as it tips over.
+            tile.bounds.expandByPoint(new THREE.Vector3(x - 24, y - 24, z - 24));
+            tile.bounds.expandByPoint(new THREE.Vector3(x + 24, y + 24, z + 24));
+            tile.group.add(group);
+        }
+
+        function updateTreeRenderTiles() {
+            sunLight.updateWorldMatrix(true, false);
+            sunLight.target.updateWorldMatrix(true, false);
+            sunLight.shadow.updateMatrices(sunLight);
+            const shadowFrustum = sunLight.shadow.getFrustum();
+            for (const tile of treeRenderTiles.values()) {
+                tile.group.visible = tile.hasLight || viewFrustum.intersectsBox(tile.bounds) || shadowFrustum.intersectsBox(tile.bounds);
+                tile.hasLight = false;
+            }
+        }
+
         function updateWorldTrees(delta) {
             const now = Date.now();
             const elapsedSeconds = now * 0.001;
@@ -9381,6 +9435,9 @@ export function initNeonBruiser(): Cleanup {
                 
                 // 2b. Burning animation
                 if (tree.isBurning) {
+                    // Keep fire lights registered as the camera turns to avoid new shader variants.
+                    const tile = treeRenderTiles.get(`${Math.floor(tree.x / treeRenderTileSize)},${Math.floor(tree.z / treeRenderTileSize)}`);
+                    if (tile?.group === tree.group.parent) tile.hasLight = true;
                     if (tree.burnProgress === undefined) tree.burnProgress = 0;
                     tree.burnProgress += delta * 0.08; // takes 12.5 seconds to burn down
                     
@@ -13153,7 +13210,10 @@ export function initNeonBruiser(): Cleanup {
             if (furnaceInteraction) { firstPersonHands.visible = true; if (playerMeshGroup) playerMeshGroup.visible = false; renderFurnaceInteraction(); }
             if (benchCraft) { firstPersonHands.visible = true; if (playerMeshGroup) playerMeshGroup.visible = false; renderBenchCraft(); }
             if (touchCrouching && cameraView === 'first') camera.position.y -= 0.55;
+            camera.updateWorldMatrix(true, false);
+            viewFrustum.setFromProjectionMatrix(viewClipMatrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
             updateCapitalTorchLights();
+            updateTreeRenderTiles();
             renderer.render(scene, camera);
 
             // Restore camera position & rotation immediately after rendering to keep physics clean

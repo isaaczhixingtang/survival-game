@@ -1,0 +1,1107 @@
+{
+  "baselineRevision": "bd633a7",
+  "candidateBranch": "bro-improve-frame-pacing",
+  "environment": {
+    "machine": "MacBook Air, Apple M2, 8 GB RAM",
+    "os": "macOS 26.5 (25F71)",
+    "chrome": "159.0.8154.112",
+    "playwright": "1.66.1",
+    "browser": "headless",
+    "webgl": "ANGLE (Apple, ANGLE Metal Renderer: Apple M2, Unspecified Version)",
+    "game": "Production Next.js 15.5.19, fresh solo survival, first person, clear daytime, default shadows"
+  },
+  "configurations": [
+    {
+      "viewport": [
+        1440,
+        900
+      ],
+      "devicePixelRatio": 2,
+      "renderPixelRatio": 1.25,
+      "before": {
+        "pooled": {
+          "solo": {
+            "frames": 1299,
+            "durationMs": 21649,
+            "medianMs": 16.7,
+            "p95Ms": 16.7,
+            "p99Ms": 16.8,
+            "maxMs": 16.8,
+            "over25Ms": 0,
+            "over50Ms": 0,
+            "over25Percent": 0,
+            "renderCpuMedianMs": 8.6,
+            "renderCpuP95Ms": 10.7,
+            "medianDrawCalls": 1444
+          },
+          "crossings": {
+            "frames": 1299,
+            "durationMs": 21649.2,
+            "medianMs": 16.7,
+            "p95Ms": 16.8,
+            "p99Ms": 16.8,
+            "maxMs": 16.8,
+            "over25Ms": 0,
+            "over50Ms": 0,
+            "over25Percent": 0,
+            "renderCpuMedianMs": 6.2,
+            "renderCpuP95Ms": 7.4,
+            "medianDrawCalls": 21
+          },
+          "capital": {
+            "frames": 868,
+            "durationMs": 21649.2,
+            "medianMs": 16.8,
+            "p95Ms": 33.4,
+            "p99Ms": 50,
+            "maxMs": 50.1,
+            "over25Ms": 416,
+            "over50Ms": 3,
+            "over25Percent": 47.93,
+            "renderCpuMedianMs": 18.4,
+            "renderCpuP95Ms": 27.4,
+            "medianDrawCalls": 1161
+          },
+          "capital-upper": {
+            "frames": 3312,
+            "durationMs": 79230.1,
+            "medianMs": 16.7,
+            "p95Ms": 33.4,
+            "p99Ms": 33.4,
+            "maxMs": 66.7,
+            "over25Ms": 1429,
+            "over50Ms": 2,
+            "over25Percent": 43.15,
+            "renderCpuMedianMs": 9.4,
+            "renderCpuP95Ms": 21,
+            "medianDrawCalls": 112
+          }
+        },
+        "runs": [
+          {
+            "run": 0,
+            "scenario": "solo",
+            "frames": 433,
+            "median": 16.7,
+            "p95": 16.7,
+            "p99": 16.8,
+            "max": 16.8,
+            "missed60Hz": 0,
+            "long": 0,
+            "renderCpuMedian": 8.8,
+            "renderCpuP95": 9.9,
+            "callsMedian": 1444,
+            "trianglesMedian": 136424,
+            "chunks": [
+              {
+                "chunk": "0,0",
+                "elapsed": 0
+              }
+            ],
+            "landings": [],
+            "waypoint": 0,
+            "start": [
+              60,
+              1.6304989863035508,
+              20
+            ],
+            "end": [
+              60,
+              1.6453740979268414,
+              -12.742104765124019
+            ],
+            "health": 100
+          },
+          {
+            "run": 0,
+            "scenario": "crossings",
+            "frames": 433,
+            "median": 16.7,
+            "p95": 16.8,
+            "p99": 16.8,
+            "max": 16.8,
+            "missed60Hz": 0,
+            "long": 0,
+            "renderCpuMedian": 6.7,
+            "renderCpuP95": 7.5,
+            "callsMedian": 21,
+            "trianglesMedian": 100912,
+            "chunks": [
+              {
+                "chunk": "1,2",
+                "elapsed": 0
+              },
+              {
+                "chunk": "2,2",
+                "elapsed": 2249.8999999999996
+              },
+              {
+                "chunk": "2,1",
+                "elapsed": 3449.7999999999993
+              }
+            ],
+            "landings": [],
+            "waypoint": 0,
+            "start": [
+              593,
+              2.9050048513292577,
+              610
+            ],
+            "end": [
+              611.7033307461095,
+              -3.3176189605916626,
+              591.2966692538905
+            ],
+            "health": 100
+          },
+          {
+            "run": 0,
+            "scenario": "capital",
+            "frames": 304,
+            "median": 16.7,
+            "p95": 33.4,
+            "p99": 33.4,
+            "max": 33.4,
+            "missed60Hz": 129,
+            "long": 0,
+            "renderCpuMedian": 11.9,
+            "renderCpuP95": 26.8,
+            "callsMedian": 1011,
+            "trianglesMedian": 91122,
+            "chunks": [
+              {
+                "chunk": "-9,10",
+                "elapsed": 0
+              }
+            ],
+            "landings": [],
+            "waypoint": 0,
+            "start": [
+              -3480,
+              4.6,
+              3960
+            ],
+            "end": [
+              -3470.449867093139,
+              4.6,
+              3928.5780707671934
+            ],
+            "health": 960
+          },
+          {
+            "run": 0,
+            "scenario": "capital-upper",
+            "frames": 1111,
+            "median": 16.7,
+            "p95": 33.4,
+            "p99": 33.4,
+            "max": 50,
+            "missed60Hz": 470,
+            "long": 0,
+            "renderCpuMedian": 9.3,
+            "renderCpuP95": 21.4,
+            "callsMedian": 111,
+            "trianglesMedian": 72030,
+            "chunks": [
+              {
+                "chunk": "-9,10",
+                "elapsed": 0
+              }
+            ],
+            "landings": [
+              {
+                "floor": 8.5,
+                "feet": 8.5,
+                "elapsed": 4966.500000000004
+              },
+              {
+                "floor": 14,
+                "feet": 14,
+                "elapsed": 9249.7
+              },
+              {
+                "floor": 17.5,
+                "feet": 17.5,
+                "elapsed": 13549.500000000004
+              }
+            ],
+            "waypoint": 21,
+            "start": [
+              -3492.7,
+              4.6,
+              3945.6
+            ],
+            "end": [
+              -3467.4954873991933,
+              19.1,
+              3914.0014725902383
+            ],
+            "health": 1000
+          },
+          {
+            "run": 1,
+            "scenario": "solo",
+            "frames": 433,
+            "median": 16.7,
+            "p95": 16.7,
+            "p99": 16.8,
+            "max": 16.8,
+            "missed60Hz": 0,
+            "long": 0,
+            "renderCpuMedian": 7.9,
+            "renderCpuP95": 11.8,
+            "callsMedian": 1444,
+            "trianglesMedian": 136384,
+            "chunks": [
+              {
+                "chunk": "0,0",
+                "elapsed": 0
+              }
+            ],
+            "landings": [],
+            "waypoint": 0,
+            "start": [
+              60,
+              1.6304989863035508,
+              20
+            ],
+            "end": [
+              60,
+              1.6452550446938843,
+              -12.812844605364583
+            ],
+            "health": 100
+          },
+          {
+            "run": 1,
+            "scenario": "crossings",
+            "frames": 433,
+            "median": 16.7,
+            "p95": 16.7,
+            "p99": 16.8,
+            "max": 16.8,
+            "missed60Hz": 0,
+            "long": 0,
+            "renderCpuMedian": 6.1,
+            "renderCpuP95": 7.8,
+            "callsMedian": 21,
+            "trianglesMedian": 100912,
+            "chunks": [
+              {
+                "chunk": "1,2",
+                "elapsed": 0
+              },
+              {
+                "chunk": "2,2",
+                "elapsed": 2266.6000000000004
+              },
+              {
+                "chunk": "2,1",
+                "elapsed": 3449.8999999999996
+              }
+            ],
+            "landings": [],
+            "waypoint": 0,
+            "start": [
+              593,
+              2.9050048513292577,
+              610
+            ],
+            "end": [
+              611.7192928832206,
+              -3.3203000361836805,
+              591.2807071167794
+            ],
+            "health": 100
+          },
+          {
+            "run": 1,
+            "scenario": "capital",
+            "frames": 266,
+            "median": 33.3,
+            "p95": 49.9,
+            "p99": 50.1,
+            "max": 50.1,
+            "missed60Hz": 152,
+            "long": 3,
+            "renderCpuMedian": 19.5,
+            "renderCpuP95": 28.1,
+            "callsMedian": 1219,
+            "trianglesMedian": 92962,
+            "chunks": [
+              {
+                "chunk": "-9,10",
+                "elapsed": 0
+              }
+            ],
+            "landings": [],
+            "waypoint": 0,
+            "start": [
+              -3480,
+              4.6,
+              3960
+            ],
+            "end": [
+              -3470.4408781651678,
+              4.6,
+              3928.639897614474
+            ],
+            "health": 960
+          },
+          {
+            "run": 1,
+            "scenario": "capital-upper",
+            "frames": 1085,
+            "median": 16.7,
+            "p95": 33.4,
+            "p99": 33.5,
+            "max": 66.7,
+            "missed60Hz": 489,
+            "long": 2,
+            "renderCpuMedian": 9.7,
+            "renderCpuP95": 20.9,
+            "callsMedian": 114,
+            "trianglesMedian": 72606,
+            "chunks": [
+              {
+                "chunk": "-9,10",
+                "elapsed": 0
+              }
+            ],
+            "landings": [
+              {
+                "floor": 8.5,
+                "feet": 8.5,
+                "elapsed": 5016.4000000000015
+              },
+              {
+                "floor": 14,
+                "feet": 14,
+                "elapsed": 9282.900000000001
+              },
+              {
+                "floor": 17.5,
+                "feet": 17.5,
+                "elapsed": 13582.699999999997
+              }
+            ],
+            "waypoint": 21,
+            "start": [
+              -3492.7,
+              4.6,
+              3945.6
+            ],
+            "end": [
+              -3467.48634267545,
+              19.1,
+              3914.0009292955083
+            ],
+            "health": 1000
+          },
+          {
+            "run": 2,
+            "scenario": "solo",
+            "frames": 433,
+            "median": 16.7,
+            "p95": 16.7,
+            "p99": 16.8,
+            "max": 16.8,
+            "missed60Hz": 0,
+            "long": 0,
+            "renderCpuMedian": 8.3,
+            "renderCpuP95": 10,
+            "callsMedian": 1444,
+            "trianglesMedian": 136384,
+            "chunks": [
+              {
+                "chunk": "0,0",
+                "elapsed": 0
+              }
+            ],
+            "landings": [],
+            "waypoint": 0,
+            "start": [
+              60,
+              1.6304989863035508,
+              20
+            ],
+            "end": [
+              60,
+              1.6451084630454846,
+              -12.899483245976342
+            ],
+            "health": 100
+          },
+          {
+            "run": 2,
+            "scenario": "crossings",
+            "frames": 433,
+            "median": 16.7,
+            "p95": 16.8,
+            "p99": 16.8,
+            "max": 16.8,
+            "missed60Hz": 0,
+            "long": 0,
+            "renderCpuMedian": 5.8,
+            "renderCpuP95": 7.2,
+            "callsMedian": 21,
+            "trianglesMedian": 100912,
+            "chunks": [
+              {
+                "chunk": "1,2",
+                "elapsed": 0
+              },
+              {
+                "chunk": "2,2",
+                "elapsed": 2249.8999999999996
+              },
+              {
+                "chunk": "2,1",
+                "elapsed": 3433.1000000000004
+              }
+            ],
+            "landings": [],
+            "waypoint": 0,
+            "start": [
+              593,
+              2.9050048513292577,
+              610
+            ],
+            "end": [
+              611.7944744726287,
+              -3.3656381616774573,
+              591.2055255273713
+            ],
+            "health": 100
+          },
+          {
+            "run": 2,
+            "scenario": "capital",
+            "frames": 298,
+            "median": 16.7,
+            "p95": 33.4,
+            "p99": 33.4,
+            "max": 33.4,
+            "missed60Hz": 135,
+            "long": 0,
+            "renderCpuMedian": 12,
+            "renderCpuP95": 27.5,
+            "callsMedian": 1006,
+            "trianglesMedian": 90066,
+            "chunks": [
+              {
+                "chunk": "-9,10",
+                "elapsed": 0
+              }
+            ],
+            "landings": [],
+            "waypoint": 0,
+            "start": [
+              -3480,
+              4.6,
+              3960
+            ],
+            "end": [
+              -3470.4473589428153,
+              4.6,
+              3928.4541021491877
+            ],
+            "health": 960
+          },
+          {
+            "run": 2,
+            "scenario": "capital-upper",
+            "frames": 1116,
+            "median": 16.7,
+            "p95": 33.4,
+            "p99": 33.4,
+            "max": 33.4,
+            "missed60Hz": 470,
+            "long": 0,
+            "renderCpuMedian": 9.4,
+            "renderCpuP95": 21,
+            "callsMedian": 110,
+            "trianglesMedian": 72238,
+            "chunks": [
+              {
+                "chunk": "-9,10",
+                "elapsed": 0
+              }
+            ],
+            "landings": [
+              {
+                "floor": 8.5,
+                "feet": 8.5,
+                "elapsed": 4999.800000000003
+              },
+              {
+                "floor": 14,
+                "feet": 14,
+                "elapsed": 9299.599999999999
+              },
+              {
+                "floor": 17.5,
+                "feet": 17.5,
+                "elapsed": 13582.699999999997
+              }
+            ],
+            "waypoint": 21,
+            "start": [
+              -3492.7,
+              4.6,
+              3945.6
+            ],
+            "end": [
+              -3467.426695107419,
+              19.1,
+              3914.000697370214
+            ],
+            "health": 1000
+          }
+        ]
+      },
+      "after": {
+        "pooled": {
+          "solo": {
+            "frames": 1299,
+            "durationMs": 21649.2,
+            "medianMs": 16.7,
+            "p95Ms": 16.7,
+            "p99Ms": 16.8,
+            "maxMs": 16.8,
+            "over25Ms": 0,
+            "over50Ms": 0,
+            "over25Percent": 0,
+            "renderCpuMedianMs": 8.9,
+            "renderCpuP95Ms": 10.9,
+            "medianDrawCalls": 1433
+          },
+          "crossings": {
+            "frames": 1299,
+            "durationMs": 21649.2,
+            "medianMs": 16.7,
+            "p95Ms": 16.8,
+            "p99Ms": 16.8,
+            "maxMs": 16.8,
+            "over25Ms": 0,
+            "over50Ms": 0,
+            "over25Percent": 0,
+            "renderCpuMedianMs": 5.6,
+            "renderCpuP95Ms": 6.9,
+            "medianDrawCalls": 21
+          },
+          "capital": {
+            "frames": 1132,
+            "durationMs": 21649,
+            "medianMs": 16.7,
+            "p95Ms": 33.4,
+            "p99Ms": 33.4,
+            "maxMs": 50,
+            "over25Ms": 165,
+            "over50Ms": 0,
+            "over25Percent": 14.58,
+            "renderCpuMedianMs": 10.9,
+            "renderCpuP95Ms": 25.9,
+            "medianDrawCalls": 1066
+          },
+          "capital-upper": {
+            "frames": 4140,
+            "durationMs": 79246.9,
+            "medianMs": 16.7,
+            "p95Ms": 33.4,
+            "p99Ms": 33.4,
+            "maxMs": 33.5,
+            "over25Ms": 615,
+            "over50Ms": 0,
+            "over25Percent": 14.86,
+            "renderCpuMedianMs": 8.2,
+            "renderCpuP95Ms": 11.2,
+            "medianDrawCalls": 100
+          }
+        },
+        "runs": [
+          {
+            "run": 0,
+            "scenario": "solo",
+            "frames": 433,
+            "median": 16.7,
+            "p95": 16.7,
+            "p99": 16.8,
+            "max": 16.8,
+            "missed60Hz": 0,
+            "long": 0,
+            "renderCpuMedian": 8.9,
+            "renderCpuP95": 10.3,
+            "callsMedian": 1433,
+            "trianglesMedian": 131700,
+            "chunks": [
+              {
+                "chunk": "0,0",
+                "elapsed": 0
+              }
+            ],
+            "landings": [],
+            "waypoint": 0,
+            "start": [
+              60,
+              1.6304989863035508,
+              20
+            ],
+            "end": [
+              60,
+              1.6452673217519997,
+              -12.805565283757856
+            ],
+            "health": 100
+          },
+          {
+            "run": 0,
+            "scenario": "crossings",
+            "frames": 433,
+            "median": 16.7,
+            "p95": 16.8,
+            "p99": 16.8,
+            "max": 16.8,
+            "missed60Hz": 0,
+            "long": 0,
+            "renderCpuMedian": 5.6,
+            "renderCpuP95": 7.2,
+            "callsMedian": 21,
+            "trianglesMedian": 100912,
+            "chunks": [
+              {
+                "chunk": "1,2",
+                "elapsed": 0
+              },
+              {
+                "chunk": "2,2",
+                "elapsed": 2249.9000000000015
+              },
+              {
+                "chunk": "2,1",
+                "elapsed": 3433.2000000000007
+              }
+            ],
+            "landings": [],
+            "waypoint": 0,
+            "start": [
+              593,
+              2.9050048513292577,
+              610
+            ],
+            "end": [
+              611.8079707771205,
+              -3.2777810220574777,
+              591.1920292228795
+            ],
+            "health": 100
+          },
+          {
+            "run": 0,
+            "scenario": "capital",
+            "frames": 422,
+            "median": 16.7,
+            "p95": 16.8,
+            "p99": 33.4,
+            "max": 33.4,
+            "missed60Hz": 11,
+            "long": 0,
+            "renderCpuMedian": 10.2,
+            "renderCpuP95": 18.7,
+            "callsMedian": 1064,
+            "trianglesMedian": 92326,
+            "chunks": [
+              {
+                "chunk": "-9,10",
+                "elapsed": 0
+              }
+            ],
+            "landings": [],
+            "waypoint": 0,
+            "start": [
+              -3480,
+              4.6,
+              3960
+            ],
+            "end": [
+              -3470.414395722751,
+              4.6,
+              3928.7508196803783
+            ],
+            "health": 960
+          },
+          {
+            "run": 0,
+            "scenario": "capital-upper",
+            "frames": 1561,
+            "median": 16.7,
+            "p95": 16.8,
+            "p99": 33.3,
+            "max": 33.4,
+            "missed60Hz": 21,
+            "long": 0,
+            "renderCpuMedian": 8,
+            "renderCpuP95": 9.5,
+            "callsMedian": 108,
+            "trianglesMedian": 72402,
+            "chunks": [
+              {
+                "chunk": "-9,10",
+                "elapsed": 0
+              }
+            ],
+            "landings": [
+              {
+                "floor": 8.5,
+                "feet": 8.5,
+                "elapsed": 4949.799999999996
+              },
+              {
+                "floor": 14,
+                "feet": 14,
+                "elapsed": 9233
+              },
+              {
+                "floor": 17.5,
+                "feet": 17.5,
+                "elapsed": 13516.199999999997
+              }
+            ],
+            "waypoint": 21,
+            "start": [
+              -3492.7,
+              4.6,
+              3945.6
+            ],
+            "end": [
+              -3467.4876504263593,
+              19.1,
+              3914.001056282125
+            ],
+            "health": 1000
+          },
+          {
+            "run": 1,
+            "scenario": "solo",
+            "frames": 433,
+            "median": 16.7,
+            "p95": 16.8,
+            "p99": 16.8,
+            "max": 16.8,
+            "missed60Hz": 0,
+            "long": 0,
+            "renderCpuMedian": 8.1,
+            "renderCpuP95": 9.4,
+            "callsMedian": 1432,
+            "trianglesMedian": 131700,
+            "chunks": [
+              {
+                "chunk": "0,0",
+                "elapsed": 0
+              }
+            ],
+            "landings": [],
+            "waypoint": 0,
+            "start": [
+              60,
+              1.6304989863035508,
+              20
+            ],
+            "end": [
+              60,
+              1.6451199683734385,
+              -12.892700971089875
+            ],
+            "health": 100
+          },
+          {
+            "run": 1,
+            "scenario": "crossings",
+            "frames": 433,
+            "median": 16.7,
+            "p95": 16.7,
+            "p99": 16.8,
+            "max": 16.8,
+            "missed60Hz": 0,
+            "long": 0,
+            "renderCpuMedian": 5.5,
+            "renderCpuP95": 6.1,
+            "callsMedian": 21,
+            "trianglesMedian": 100912,
+            "chunks": [
+              {
+                "chunk": "1,2",
+                "elapsed": 0
+              },
+              {
+                "chunk": "2,2",
+                "elapsed": 2249.8999999999996
+              },
+              {
+                "chunk": "2,1",
+                "elapsed": 3433.1000000000004
+              }
+            ],
+            "landings": [],
+            "waypoint": 0,
+            "start": [
+              593,
+              2.9050048513292577,
+              610
+            ],
+            "end": [
+              611.7801773493625,
+              -3.360429017493984,
+              591.2198226506375
+            ],
+            "health": 100
+          },
+          {
+            "run": 1,
+            "scenario": "capital",
+            "frames": 407,
+            "median": 16.7,
+            "p95": 33.3,
+            "p99": 33.4,
+            "max": 33.4,
+            "missed60Hz": 26,
+            "long": 0,
+            "renderCpuMedian": 11.4,
+            "renderCpuP95": 16.5,
+            "callsMedian": 1104,
+            "trianglesMedian": 93870,
+            "chunks": [
+              {
+                "chunk": "-9,10",
+                "elapsed": 0
+              }
+            ],
+            "landings": [],
+            "waypoint": 0,
+            "start": [
+              -3480,
+              4.6,
+              3960
+            ],
+            "end": [
+              -3470.5695496646326,
+              4.6,
+              3928.6700712386073
+            ],
+            "health": 960
+          },
+          {
+            "run": 1,
+            "scenario": "capital-upper",
+            "frames": 1328,
+            "median": 16.7,
+            "p95": 33.4,
+            "p99": 33.4,
+            "max": 33.5,
+            "missed60Hz": 259,
+            "long": 0,
+            "renderCpuMedian": 8.2,
+            "renderCpuP95": 13.2,
+            "callsMedian": 96,
+            "trianglesMedian": 71718,
+            "chunks": [
+              {
+                "chunk": "-9,10",
+                "elapsed": 0
+              }
+            ],
+            "landings": [
+              {
+                "floor": 8.5,
+                "feet": 8.5,
+                "elapsed": 4966.4000000000015
+              },
+              {
+                "floor": 14,
+                "feet": 14,
+                "elapsed": 9266.199999999997
+              },
+              {
+                "floor": 17.5,
+                "feet": 17.5,
+                "elapsed": 13599.400000000001
+              }
+            ],
+            "waypoint": 21,
+            "start": [
+              -3492.7,
+              4.6,
+              3945.6
+            ],
+            "end": [
+              -3467.515923966687,
+              19.1,
+              3914.001736258598
+            ],
+            "health": 1000
+          },
+          {
+            "run": 2,
+            "scenario": "solo",
+            "frames": 433,
+            "median": 16.7,
+            "p95": 16.7,
+            "p99": 16.8,
+            "max": 16.8,
+            "missed60Hz": 0,
+            "long": 0,
+            "renderCpuMedian": 9.9,
+            "renderCpuP95": 11.8,
+            "callsMedian": 1433,
+            "trianglesMedian": 131700,
+            "chunks": [
+              {
+                "chunk": "0,0",
+                "elapsed": 0
+              }
+            ],
+            "landings": [],
+            "waypoint": 0,
+            "start": [
+              60,
+              1.6304989863035508,
+              20
+            ],
+            "end": [
+              60,
+              1.6452440477155912,
+              -12.819361925254476
+            ],
+            "health": 100
+          },
+          {
+            "run": 2,
+            "scenario": "crossings",
+            "frames": 433,
+            "median": 16.7,
+            "p95": 16.7,
+            "p99": 16.8,
+            "max": 16.8,
+            "missed60Hz": 0,
+            "long": 0,
+            "renderCpuMedian": 5.8,
+            "renderCpuP95": 6.8,
+            "callsMedian": 21,
+            "trianglesMedian": 100912,
+            "chunks": [
+              {
+                "chunk": "1,2",
+                "elapsed": 0
+              },
+              {
+                "chunk": "2,2",
+                "elapsed": 2249.8999999999996
+              },
+              {
+                "chunk": "2,1",
+                "elapsed": 3433.2999999999993
+              }
+            ],
+            "landings": [],
+            "waypoint": 0,
+            "start": [
+              593,
+              2.9050048513292577,
+              610
+            ],
+            "end": [
+              611.7645174651286,
+              -3.3382716640056405,
+              591.2354825348714
+            ],
+            "health": 100
+          },
+          {
+            "run": 2,
+            "scenario": "capital",
+            "frames": 303,
+            "median": 16.7,
+            "p95": 33.4,
+            "p99": 33.5,
+            "max": 50,
+            "missed60Hz": 128,
+            "long": 0,
+            "renderCpuMedian": 10.3,
+            "renderCpuP95": 28.1,
+            "callsMedian": 876,
+            "trianglesMedian": 87686,
+            "chunks": [
+              {
+                "chunk": "-9,10",
+                "elapsed": 0
+              }
+            ],
+            "landings": [],
+            "waypoint": 0,
+            "start": [
+              -3480,
+              4.6,
+              3960
+            ],
+            "end": [
+              -3470.4914044898815,
+              4.6,
+              3928.442699593654
+            ],
+            "health": 960
+          },
+          {
+            "run": 2,
+            "scenario": "capital-upper",
+            "frames": 1251,
+            "median": 16.7,
+            "p95": 33.4,
+            "p99": 33.4,
+            "max": 33.5,
+            "missed60Hz": 335,
+            "long": 0,
+            "renderCpuMedian": 8.4,
+            "renderCpuP95": 15.9,
+            "callsMedian": 96,
+            "trianglesMedian": 71778,
+            "chunks": [
+              {
+                "chunk": "-9,10",
+                "elapsed": 0
+              }
+            ],
+            "landings": [
+              {
+                "floor": 8.5,
+                "feet": 8.5,
+                "elapsed": 4983.199999999997
+              },
+              {
+                "floor": 14,
+                "feet": 14,
+                "elapsed": 9266.299999999996
+              },
+              {
+                "floor": 17.5,
+                "feet": 17.5,
+                "elapsed": 13582.799999999996
+              }
+            ],
+            "waypoint": 21,
+            "start": [
+              -3492.7,
+              4.6,
+              3945.6
+            ],
+            "end": [
+              -3467.464762712276,
+              19.1,
+              3914.0012439658667
+            ],
+            "health": 1000
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,56 @@
+[
+  {
+    "view": "plains",
+    "pixels": 1024000,
+    "differentPixels": 10,
+    "overTwo": 9,
+    "overEight": 9,
+    "maximum": 26,
+    "meanChannelError": 0.00011197916666666667
+  },
+  {
+    "view": "capital-gate",
+    "pixels": 1024000,
+    "differentPixels": 17,
+    "overTwo": 9,
+    "overEight": 9,
+    "maximum": 26,
+    "meanChannelError": 0.0001142578125
+  },
+  {
+    "view": "capital-pen",
+    "pixels": 1024000,
+    "differentPixels": 11,
+    "overTwo": 9,
+    "overEight": 9,
+    "maximum": 43,
+    "meanChannelError": 0.00012337239583333333
+  },
+  {
+    "view": "capital-beds",
+    "pixels": 1024000,
+    "differentPixels": 14,
+    "overTwo": 9,
+    "overEight": 9,
+    "maximum": 42,
+    "meanChannelError": 0.00013118489583333333
+  },
+  {
+    "view": "capital-third",
+    "pixels": 1024000,
+    "differentPixels": 12,
+    "overTwo": 9,
+    "overEight": 9,
+    "maximum": 43,
+    "meanChannelError": 0.0001416015625
+  },
+  {
+    "view": "capital-fourth",
+    "pixels": 1024000,
+    "differentPixels": 10,
+    "overTwo": 9,
+    "overEight": 9,
+    "maximum": 41,
+    "meanChannelError": 0.00013118489583333333
+  }
+]

@@ -1,0 +1,14 @@
+
+> neon-bruiser@1.0.0 test
+> vitest run
+
+
+ RUN  v4.1.10 /Users/isaac/Documents/GitHub/survival-game/.worktrees/bro-improve-frame-pacing
+
+
+ Test Files  15 passed (15)
+      Tests  261 passed (261)
+   Start at  20:08:57
+   Duration  83.44s (transform 7.73s, setup 0ms, import 10.58s, tests 80.66s, environment 34.47s)
+
+npm test exit code 0

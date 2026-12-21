@@ -2480,6 +2480,16 @@ describe('Survivalism Game Tests', () => {
       api.camera.position.set(x, baseY + 1.6, z + 30);
       frame(0);
       expect(torches.every(light => light.visible)).toBe(true);
+      expect(torches.some(light => light.intensity === 2)).toBe(true);
+
+      api.camera.position.z = z + 50;
+      api.camera.rotation.y = Math.PI;
+      frame(0);
+      expect(torches.every(light => light.visible && light.intensity === 0)).toBe(true);
+
+      api.camera.rotation.y = 0;
+      frame(0);
+      expect(torches.some(light => light.intensity === 2)).toBe(true);
 
       api.camera.position.set(60, 2, 20);
       frame(0);
@@ -2676,8 +2686,9 @@ describe('Survivalism Game Tests', () => {
       api.saveWorld(false); const save = api.getSavedWorlds()[0];
       expect(save.choppedTreeCoords).toContain(`${tree.x.toFixed(1)},${tree.z.toFixed(1)}`);
       api.loadWorld(save.id);
-      const renderedTree = api.scene.children.find((o: any) => Math.abs(o.position.x - tree.x) < .01 && Math.abs(o.position.z - tree.z) < .01);
-      expect(renderedTree.visible).toBe(false);
+      const renderedTree = (api.scene as THREE.Scene).getObjectsByProperty('isGroup', true)
+        .find(o => Math.abs(o.position.x - tree.x) < .01 && Math.abs(o.position.z - tree.z) < .01);
+      expect(renderedTree?.visible).toBe(false);
     });
     it('keeps the main, rear and tower entrances passable and preserves both east-side ladders', () => {
       api.startNewWorld();
