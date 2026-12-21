@@ -224,10 +224,18 @@ const towerDecks = [CAPITAL_ROOF_Y, CAPITAL_THIRD_FLOOR_Y, CAPITAL_FOURTH_FLOOR_
 export const CAPITAL_TOWER_TORCHES = towerCenters.flatMap(({ x, z }) =>
     [CAPITAL.baseY, CAPITAL_ROOF_Y, CAPITAL_THIRD_FLOOR_Y].map(floor =>
         ({ x, y: floor + 2.2, z: z + 3.48, normal: { x: 0, y: 0, z: -1 } })));
+const towerDeckCaps = [CAPITAL_THIRD_FLOOR, CAPITAL_THIRD_ROOF, CAPITAL_FOURTH_ROOF];
 export const CAPITAL_TOWER_WALLS = [...towerCells.values()].flatMap(cell =>
-    towerDecks.map((floor, index) => cellBox(cell, floor + (isTowerDoor(cell) ? 2.5 : 0),
-        towerDecks[index + 1] ?? CAPITAL_FOURTH_ROOF_Y))
-        .concat(cellBox(cell, CAPITAL_FOURTH_ROOF_Y, CAPITAL_TOWER_TOP_Y)));
+    towerDecks.map((floor, index) => {
+        const top = towerDecks[index + 1] ?? CAPITAL_FOURTH_ROOF_Y;
+        const wall = cellBox(cell, floor + (isTowerDoor(cell) ? 2.5 : 0), top);
+        // Where a deck caps the full wall cell, the deck owns that brick course.
+        const cap = towerDeckCaps[index].find(box => box.maxY === top &&
+            box.minX <= wall.minX && box.maxX >= wall.maxX &&
+            box.minZ <= wall.minZ && box.maxZ >= wall.maxZ);
+        if (cap) wall.maxY = cap.minY;
+        return wall;
+    }).concat(cellBox(cell, CAPITAL_FOURTH_ROOF_Y, CAPITAL_TOWER_TOP_Y)));
 
 // One turn per story keeps the landings on the courtyard side and gives the
 // player a full story of headroom above each tread. Both towers mirror the turn.
@@ -277,23 +285,23 @@ export function capitalPlayerOverlaps(box: CapitalBox, x: number, z: number) {
     return dx * dx + dz * dz < .4 ** 2;
 }
 
-export function capitalStairStepY(x: number, eyeY: number, z: number) {
+export function capitalStairStepY(x: number, eyeY: number, z: number, treads = CAPITAL_TOWER_STAIRS, solids = CAPITAL_SOLIDS) {
     let next = eyeY;
-    for (const tread of CAPITAL_TOWER_STAIRS) {
+    for (const tread of treads) {
         const top = tread.maxY + 1.6;
         if (top > next && top - eyeY <= .4 && capitalPlayerOverlaps(tread, x, z)) next = top;
     }
     // Only step if there is room to raise the player's head.
-    if (next > eyeY && CAPITAL_SOLIDS.some(box => box.minY >= eyeY + .2 &&
+    if (next > eyeY && solids.some(box => box.minY >= eyeY + .2 &&
         box.minY < next + .2 && capitalPlayerOverlaps(box, x, z))) return eyeY;
     return next;
 }
 
-export function capitalStairDropY(x: number, eyeY: number, z: number) {
+export function capitalStairDropY(x: number, eyeY: number, z: number, solids = CAPITAL_SOLIDS) {
     // Look for support only at the staircases. A larger drop stays a fall.
     if (!towerCenters.some(tower => Math.abs(x - tower.x) < 4.5 && Math.abs(z - tower.z) < 3)) return eyeY;
     let support = -Infinity;
-    for (const box of CAPITAL_SOLIDS) {
+    for (const box of solids) {
         const top = box.maxY + 1.6;
         if (top <= eyeY && eyeY - top <= .4 && top > support && capitalPlayerOverlaps(box, x, z)) support = top;
     }

@@ -1,10 +1,26 @@
 /** Visual layouts only. Recipe costs remain in RECIPES. Rows run from back to front. */
-export type BenchPiece = { row: number; column: number; material: 'plank' | 'stick' | 'iron' | 'gold' | 'wool' };
+export type BenchPiece = { row: number; column: number; material: 'plank' | 'stick' | 'iron' | 'gold' | 'wool' | 'brick' };
 
 export function benchCraftLayout(recipeId: string): BenchPiece[] {
   const plank = (row: number, column: number): BenchPiece => ({ row, column, material: 'plank' });
   const stick = (row: number, column: number): BenchPiece => ({ row, column, material: 'stick' });
+  const gold = (row: number, column: number): BenchPiece => ({ row, column, material: 'gold' });
+  const goldGrid = (...rows: string[]) => rows.flatMap((row, y) =>
+    [...row].flatMap((piece, x) => piece === 'G' ? [gold(y, x)] : piece === 'S' ? [stick(y, x)] : [])
+  );
   switch (recipeId) {
+    case 'brick_block': return Array.from({ length: 9 }, (_, i) => ({
+      row: Math.floor(i / 3), column: i % 3, material: 'brick'
+    }));
+    case 'gold_sword': return goldGrid('.G.', 'SG.', '.S.');
+    case 'gold_pickaxe': return goldGrid('GGG', '.S.', '.S.');
+    case 'gold_axe': return goldGrid('GG.', 'GS.', '.S.');
+    case 'gold_shovel': return goldGrid('.G.', '.S.', '.S.');
+    case 'gold_helmet': return goldGrid('GGG', 'G.G');
+    case 'gold_chestplate': return goldGrid('G.G', 'GGG', 'GGG');
+    case 'gold_leggings': return goldGrid('GGG', 'G.G', 'G.G');
+    case 'gold_boots': return goldGrid('G.G', 'G.G');
+
     case 'iron_block':
     case 'gold_block':
     case 'gold_ingot': return Array.from({ length: 9 }, (_, i) => ({ row: Math.floor(i / 3), column: i % 3, material: recipeId === 'iron_block' ? 'iron' : 'gold' }));

@@ -3,6 +3,15 @@ import { CAPITAL, CAPITAL_WALLS, CAPITAL_UPPER_WALLS, CAPITAL_UPPER_WALL_Y, CAPI
 import { CAPITAL_SOLIDS, CAPITAL_THIRD_FLOOR, CAPITAL_THIRD_FLOOR_Y, CAPITAL_THIRD_HATCH, CAPITAL_THIRD_OPENING, CAPITAL_THIRD_PILLARS, CAPITAL_THIRD_ROOF, CAPITAL_THIRD_ROOF_Y, CAPITAL_THIRD_TORCHES, CAPITAL_THIRD_WALLS, CAPITAL_FOURTH_ROOF, CAPITAL_FOURTH_ROOF_Y, CAPITAL_FOURTH_PILLARS, CAPITAL_FOURTH_TORCHES, CAPITAL_FOURTH_WALLS, CAPITAL_TOWER_WALLS, CAPITAL_TOWER_TOP_Y } from '../src/game/capitalStronghold';
 
 describe('capital island blueprint', () => {
+    it('assigns each volume of masonry to one source box', () => {
+        const overlapping = CAPITAL_SOLIDS.some((a, index) => CAPITAL_SOLIDS.slice(index + 1).some(b =>
+            a.minX < b.maxX - 1e-7 && a.maxX > b.minX + 1e-7 &&
+            a.minY < b.maxY - 1e-7 && a.maxY > b.minY + 1e-7 &&
+            a.minZ < b.maxZ - 1e-7 && a.maxZ > b.minZ + 1e-7
+        ));
+        expect(overlapping).toBe(false);
+    });
+
     it('is exactly 5000 blocks from Stronghold 1 and leaves all existing islands untouched', () => {
         expect(Math.hypot(CAPITAL.x - 520, CAPITAL.z - 930)).toBe(5000);
         for (const [x, z] of [[0, 0], [350, -350], [-150, -350], [250, 350], [-350, 250], [420, 50], [0, -480], [350, 650], [520, 650], [520, 930]]) {
