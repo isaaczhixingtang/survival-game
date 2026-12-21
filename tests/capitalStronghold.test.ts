@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CAPITAL, CAPITAL_WALLS, CAPITAL_UPPER_WALLS, CAPITAL_UPPER_WALL_Y, CAPITAL_DECK_EXTENSION, CAPITAL_QUANTOM_GRASS, CAPITAL_ELEMENTIUM_ESSENCE, CAPITAL_ROOF, CAPITAL_ROOF_HATCH, CAPITAL_ROOF_Y, CAPITAL_TREES, CAPITAL_OBJECTS, CAPITAL_LADDERS, CAPITAL_ENTRANCE_BANNERS, CAPITAL_METALS, CAPITAL_HORSE_PEN, CAPITAL_PEN_BOUNDS, CAPITAL_PEN_OBJECTS, capitalTerrainHeight } from '../src/game/capitalStronghold';
-import { CAPITAL_SOLIDS, CAPITAL_THIRD_FLOOR, CAPITAL_THIRD_FLOOR_Y, CAPITAL_THIRD_HATCH, CAPITAL_THIRD_OPENING, CAPITAL_THIRD_PILLARS, CAPITAL_THIRD_ROOF, CAPITAL_THIRD_TORCHES, CAPITAL_THIRD_WALLS } from '../src/game/capitalStronghold';
+import { CAPITAL_SOLIDS, CAPITAL_THIRD_FLOOR, CAPITAL_THIRD_FLOOR_Y, CAPITAL_THIRD_HATCH, CAPITAL_THIRD_OPENING, CAPITAL_THIRD_PILLARS, CAPITAL_THIRD_ROOF, CAPITAL_THIRD_ROOF_Y, CAPITAL_THIRD_TORCHES, CAPITAL_THIRD_WALLS, CAPITAL_FOURTH_ROOF, CAPITAL_FOURTH_ROOF_Y, CAPITAL_FOURTH_PILLARS, CAPITAL_FOURTH_TORCHES, CAPITAL_FOURTH_WALLS, CAPITAL_TOWER_WALLS, CAPITAL_TOWER_TOP_Y } from '../src/game/capitalStronghold';
 
 describe('capital island blueprint', () => {
     it('is exactly 5000 blocks from Stronghold 1 and leaves all existing islands untouched', () => {
@@ -33,9 +33,9 @@ describe('capital island blueprint', () => {
             expect(covered(x, z)).toBe(false);
         }
     });
-    it('leaves both towers open with their wall and ladder tops flush with the roof', () => {
+    it('leaves both stair shafts open and builds exactly four full courses above the fourth roof', () => {
         const lowerLadders = CAPITAL_LADDERS.filter(l => l.bottom === CAPITAL.baseY);
-        expect(lowerLadders).toHaveLength(3);
+        expect(lowerLadders).toHaveLength(1);
         expect(lowerLadders.every(l => l.top === CAPITAL_ROOF_Y)).toBe(true);
         for (const side of [-1, 1]) {
             const towerX = CAPITAL.x + side * 18;
@@ -44,6 +44,10 @@ describe('capital island blueprint', () => {
                 Math.abs((w.minX + w.maxX) / 2 - towerX) <= 4 &&
                 Math.abs((w.minZ + w.maxZ) / 2 - towerZ) <= 4);
             expect(walls.length).toBeGreaterThan(12);
+            const ring = CAPITAL_TOWER_WALLS.filter(w => w.minY === CAPITAL_FOURTH_ROOF_Y &&
+                Math.abs(w.minX + .5 - towerX) <= 4 && Math.abs(w.minZ + .5 - towerZ) <= 4);
+            expect(ring.length).toBeGreaterThan(walls.length);
+            expect(ring.every(w => w.maxY - w.minY === 4 && w.maxY === CAPITAL_TOWER_TOP_Y)).toBe(true);
             for (const b of CAPITAL_ROOF) {
                 const dx = Math.max(b.minX - towerX, 0, towerX - b.maxX);
                 const dz = Math.max(b.minZ - towerZ, 0, towerZ - b.maxZ);
@@ -52,22 +56,26 @@ describe('capital island blueprint', () => {
         }
     });
 
-    it('leaves a centered 15-by-15 opening through the full height above the garden', () => {
+    it('leaves a centered 18-by-18 opening through the full height above the garden', () => {
         const opening = CAPITAL_THIRD_OPENING;
-        expect([opening.maxX - opening.minX, opening.maxZ - opening.minZ]).toEqual([15, 15]);
+        expect([opening.maxX - opening.minX, opening.maxZ - opening.minZ]).toEqual([18, 18]);
         expect([(opening.minX + opening.maxX) / 2, (opening.minZ + opening.maxZ) / 2]).toEqual([CAPITAL.x, CAPITAL.z]);
         const overlaps = (a: typeof opening, b: typeof opening) =>
             a.minX < b.maxX && a.maxX > b.minX && a.minZ < b.maxZ && a.maxZ > b.minZ;
         expect(CAPITAL_SOLIDS.filter(box => box.maxY > CAPITAL_ROOF_Y).some(box => overlaps(box, opening))).toBe(false);
         expect(CAPITAL_THIRD_FLOOR.some(box => overlaps(box, CAPITAL_THIRD_HATCH))).toBe(false);
-        for (let z = -20; z <= 15; z++) for (let x = -18; x <= 18; x++) {
-            const cell = { minX: CAPITAL.x + x - .5, maxX: CAPITAL.x + x + .5, minZ: CAPITAL.z + z - .5, maxZ: CAPITAL.z + z + .5 };
-            const expected = Number(!overlaps(cell, opening) && !overlaps(cell, CAPITAL_THIRD_HATCH));
-            expect(CAPITAL_THIRD_FLOOR.filter(box => overlaps(box, cell))).toHaveLength(expected);
-            expect(CAPITAL_THIRD_ROOF.filter(box => overlaps(box, cell))).toHaveLength(Number(!overlaps(cell, opening)));
+        // Sample on both sides of the half-tile cuts, including the opening's corners.
+        for (let z = -20.25; z < 15.5; z += .5) for (let x = -18.25; x < 18.5; x += .5) {
+            const worldX = CAPITAL.x + x, worldZ = CAPITAL.z + z;
+            const contains = (box: typeof opening) => worldX > box.minX && worldX < box.maxX &&
+                worldZ > box.minZ && worldZ < box.maxZ;
+            expect(CAPITAL_THIRD_FLOOR.filter(contains)).toHaveLength(Number(!contains(opening) && !contains(CAPITAL_THIRD_HATCH)));
+            for (const deck of [CAPITAL_THIRD_ROOF, CAPITAL_FOURTH_ROOF]) {
+                expect(deck.filter(contains)).toHaveLength(Number(!contains(opening)));
+            }
         }
         for (const side of [-1, 1]) {
-            expect([...CAPITAL_THIRD_FLOOR, ...CAPITAL_THIRD_ROOF].some(box => overlaps(box, {
+            expect([...CAPITAL_THIRD_FLOOR, ...CAPITAL_THIRD_ROOF, ...CAPITAL_FOURTH_ROOF].some(box => overlaps(box, {
                 minX: CAPITAL.x + side * 18 - 2, maxX: CAPITAL.x + side * 18 + 2,
                 minZ: CAPITAL.z + 18, maxZ: CAPITAL.z + 22
             }))).toBe(false);
@@ -94,21 +102,38 @@ describe('capital island blueprint', () => {
             expect((CAPITAL.x - x) * normal.x + (CAPITAL.z - z) * normal.z).toBeGreaterThan(0);
         }
     });
-    it('continues the exterior footprint with complete five-course tower rings and an open garden', () => {
+    it('copies the third-floor perimeter, pillars and inward-facing torches to the fourth floor', () => {
+        const height = CAPITAL_FOURTH_ROOF_Y - CAPITAL_THIRD_ROOF_Y;
+        for (const [third, fourth] of [[CAPITAL_THIRD_WALLS, CAPITAL_FOURTH_WALLS], [CAPITAL_THIRD_PILLARS, CAPITAL_FOURTH_PILLARS]]) {
+            expect(fourth).toEqual(third.map(box => ({ ...box, minY: box.minY + height, maxY: box.maxY + height })));
+        }
+        expect(CAPITAL_FOURTH_TORCHES).toHaveLength(CAPITAL_THIRD_TORCHES.length);
+        CAPITAL_FOURTH_TORCHES.forEach(({ y, ...anchor }, i) => {
+            const { y: thirdY, ...thirdAnchor } = CAPITAL_THIRD_TORCHES[i];
+            expect(anchor).toEqual(thirdAnchor);
+            expect(y - thirdY).toBeCloseTo(height);
+        });
+    });
+
+    it('continues the exterior footprint and leaves a door and stair shaft in each tower', () => {
         const cell = (boxes: typeof CAPITAL_WALLS, x: number, z: number) => boxes.find(box =>
             box.minX === CAPITAL.x + x - .5 && box.minZ === CAPITAL.z + z - .5);
         const external = CAPITAL_WALLS.filter(box => box.minZ !== CAPITAL.z - 7.5 || Math.abs(box.minX + .5 - CAPITAL.x) === 18);
+        const upperExterior = [...CAPITAL_UPPER_WALLS, ...CAPITAL_TOWER_WALLS.filter(box => box.minY < CAPITAL_UPPER_WALL_Y)];
         for (const box of external) {
-            expect(cell(CAPITAL_UPPER_WALLS, box.minX + .5 - CAPITAL.x, box.minZ + .5 - CAPITAL.z)).toBeDefined();
+            expect(cell(upperExterior, box.minX + .5 - CAPITAL.x, box.minZ + .5 - CAPITAL.z)).toBeDefined();
         }
         expect(CAPITAL_UPPER_WALLS.every(box => box.minY === CAPITAL_ROOF_Y && box.maxY === CAPITAL_UPPER_WALL_Y)).toBe(true);
         expect(CAPITAL_UPPER_WALL_Y - CAPITAL_ROOF_Y).toBe(5);
         for (const side of [-1, 1]) {
-            expect(cell(CAPITAL_UPPER_WALLS, side * 15, 17)).toBeDefined();
-            expect(cell(CAPITAL_WALLS, side * 15, 17)).toBeUndefined();
+            for (const floor of [CAPITAL_ROOF_Y, CAPITAL_THIRD_FLOOR_Y, CAPITAL_THIRD_ROOF_Y]) {
+                const header = CAPITAL_TOWER_WALLS.find(box => box.minX === CAPITAL.x + side * 15 - .5 &&
+                    box.minZ === CAPITAL.z + 17.5 && box.minY >= floor && box.minY < floor + 3);
+                expect(header?.minY).toBe(floor + 2.5);
+            }
             const shaftX = CAPITAL.x + side * 18;
             const shaftZ = CAPITAL.z + 20;
-            expect([...CAPITAL_DECK_EXTENSION, ...CAPITAL_UPPER_WALLS].some(box =>
+            expect([...CAPITAL_DECK_EXTENSION, ...upperExterior].some(box =>
                 shaftX > box.minX && shaftX < box.maxX && shaftZ > box.minZ && shaftZ < box.maxZ)).toBe(false);
         }
     });
@@ -120,7 +145,7 @@ describe('capital island blueprint', () => {
         for (let z = -19; z <= 19; z++) for (let x = -17; x <= 17; x++) {
             const grass = covers(CAPITAL_QUANTOM_GRASS, x, z);
             const essence = covers(CAPITAL_ELEMENTIUM_ESSENCE, x, z);
-            if (x >= 14 && z >= -8 && z <= -2 || covers(CAPITAL_UPPER_WALLS, x, z) || !covers(supported, x, z)) {
+            if (x >= 14 && z >= -8 && z <= -2 || covers([...CAPITAL_UPPER_WALLS, ...CAPITAL_TOWER_WALLS], x, z) || !covers(supported, x, z)) {
                 expect(grass || essence).toBe(false);
             } else {
                 expect(grass).not.toBe(essence);

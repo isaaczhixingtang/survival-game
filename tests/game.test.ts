@@ -4,7 +4,7 @@ import { captureRemainsPose } from '../src/game/pushableRagdoll';
 import { gameShellHtml } from '@/game/gameShell';
 import * as strongholdLoot from '@/game/strongholdChest';
 import { CAPITAL_ROOF, CAPITAL_ROOF_Y, CAPITAL_HORSE_PEN, CAPITAL_LEGACY_HORSE_PEN, CAPITAL_PREVIOUS_COURTYARD_PEN, CAPITAL_PEN_BOUNDS, CAPITAL_PEN_OBJECTS, CAPITAL_METALS } from '@/game/capitalStronghold';
-import { CAPITAL_THIRD_FLOOR, CAPITAL_THIRD_FLOOR_Y, CAPITAL_THIRD_HATCH, CAPITAL_THIRD_LADDER, CAPITAL_THIRD_PILLARS, CAPITAL_THIRD_ROOF, CAPITAL_THIRD_ROOF_Y, CAPITAL_THIRD_TORCHES, CAPITAL_THIRD_WALLS } from '@/game/capitalStronghold';
+import { CAPITAL_THIRD_FLOOR, CAPITAL_THIRD_FLOOR_Y, CAPITAL_THIRD_HATCH, CAPITAL_THIRD_LADDER, CAPITAL_THIRD_PILLARS, CAPITAL_THIRD_ROOF, CAPITAL_THIRD_ROOF_Y, CAPITAL_THIRD_TORCHES, CAPITAL_THIRD_WALLS, CAPITAL_MAIN_LADDER, CAPITAL_FOURTH_ROOF, CAPITAL_FOURTH_ROOF_Y, CAPITAL_FOURTH_PILLARS, CAPITAL_FOURTH_TORCHES, CAPITAL_FOURTH_WALLS, CAPITAL_TOWER_STAIRS, CAPITAL_TOWER_TORCHES } from '@/game/capitalStronghold';
 
 // Mock WebRTC APIs to prevent PeerJS from throwing browser incompatibility errors
 global.RTCPeerConnection = class MockRTCPeerConnection {
@@ -2472,7 +2472,7 @@ describe('Survivalism Game Tests', () => {
       capital.traverse(object => {
         if (object instanceof THREE.PointLight) torches.push(object);
       });
-      expect(torches).toHaveLength(6 + CAPITAL_THIRD_TORCHES.length);
+      expect(torches).toHaveLength(6 + CAPITAL_THIRD_TORCHES.length + CAPITAL_FOURTH_TORCHES.length + CAPITAL_TOWER_TORCHES.length);
       expect(torches.every(light => !light.visible && light.parent?.visible)).toBe(true);
 
       const { x, baseY, z } = api.CAPITAL;
@@ -2614,7 +2614,7 @@ describe('Survivalism Game Tests', () => {
       const renderedTree = api.scene.children.find((o: any) => Math.abs(o.position.x - tree.x) < .01 && Math.abs(o.position.z - tree.z) < .01);
       expect(renderedTree.visible).toBe(false);
     });
-    it('keeps the main, rear and tower entrances passable and all three ladders usable', () => {
+    it('keeps the main, rear and tower entrances passable and preserves both east-side ladders', () => {
       api.startNewWorld();
       const { x, z, baseY } = api.CAPITAL;
       const position = api.camera.position;
@@ -2640,42 +2640,25 @@ describe('Survivalism Game Tests', () => {
       for (const side of [-1, 1]) {
         standAt(side * 15, 16, -side * Math.PI * 3 / 4);
         move('KeyW', 85);
-        expect(position.z).toBeGreaterThan(z + 19);
+        expect(position.z).toBeGreaterThan(z + 18.5);
+        expect(Math.abs(position.x - (x + side * 18))).toBeLessThan(2);
       }
       const ladders: (typeof CAPITAL_THIRD_LADDER)[] = api.CAPITAL_LADDERS;
-      for (const [index, ladder] of ladders.filter(l => l.bottom === baseY).entries()) {
-        const side = index === 1 ? -1 : 1;
-        standAt(ladder.x - x - .5 * side, ladder.z - z, -side * Math.PI / 2);
-        move('KeyW', 150);
-        expect(position.y - 1.6, `ladder ${index} at ${position.toArray()}`).toBeGreaterThanOrEqual(ladder.top - .01);
-        move('KeyS', 165);
-        expect(position.y).toBeCloseTo(baseY + 1.6);
-        move('KeyA', 1);
-        for (let i = 0; i < 50; i++) api.updatePlayerPhysics(1 / 60);
-      }
+      expect(ladders).toEqual([CAPITAL_MAIN_LADDER, CAPITAL_THIRD_LADDER]);
     });
 
-    it('keeps both upper tower approaches blocked while the Elementium Essence stays walkable', () => {
+    it('keeps the Elementium Essence walkable on the garden deck', () => {
       api.startNewWorld();
       const { x, z } = api.CAPITAL;
       const { position, rotation } = api.camera;
       const eye = CAPITAL_ROOF_Y + 1.6;
-      const walk = (dx: number, dz: number, yaw: number) => {
-        position.set(x + dx, eye, z + dz);
-        rotation.set(0, yaw, 0);
-        api.velocity.set(0, 0, 0);
-        api.onKeyDown({ code: 'KeyW', preventDefault() {} });
-        for (let i = 0; i < 110; i++) api.updatePlayerPhysics(1 / 60);
-        api.onKeyUp({ code: 'KeyW' });
-        expect(position.y).toBeCloseTo(eye);
-      };
-      walk(0, -9, Math.PI);
+      position.set(x, eye, z - 9);
+      rotation.set(0, Math.PI, 0);
+      api.onKeyDown({ code: 'KeyW', preventDefault() {} });
+      for (let i = 0; i < 110; i++) api.updatePlayerPhysics(1 / 60);
+      api.onKeyUp({ code: 'KeyW' });
+      expect(position.y).toBeCloseTo(eye);
       expect(position.z).toBeGreaterThan(z - 3);
-      for (const side of [-1, 1]) {
-        walk(side * 13, 14, -side * Math.PI * 3 / 4);
-        expect(Math.hypot(position.x - (x + side * 18), position.z - (z + 20))).toBeGreaterThan(4);
-        expect(position.z).toBeGreaterThan(z + 15);
-      }
       const garden = api.scene.getObjectByName('capitalGarden');
       expect(garden.getObjectByName('quantomGrass')).toBeInstanceOf(THREE.InstancedMesh);
       expect(garden.getObjectByName('elementiumEssence').children.length).toBeGreaterThan(0);
@@ -2766,7 +2749,59 @@ describe('Survivalism Game Tests', () => {
       expect(position.z).toBeCloseTo(ladder.z);
     });
 
-    it('renders and collides with the third-floor brickwork, pillars and roof while leaving the center open', () => {
+    it.each(['a new', 'an existing'])('walks up and down both tower spirals and onto each deck in %s world', world => {
+      api.startNewWorld();
+      const { x, z, baseY } = api.CAPITAL;
+      const { position } = api.camera;
+      const levels = [baseY, CAPITAL_ROOF_Y, CAPITAL_THIRD_FLOOR_Y, CAPITAL_THIRD_ROOF_Y];
+
+      for (const side of [-1, 1]) {
+        const towerX = x + side * 18, towerZ = z + 20;
+        const point = (u: number, v: number) => [towerX - side * u, towerZ + v] as const;
+        const deck = point(5.3, -1.7);
+        const corners = [point(1.7, -1.7), point(1.7, 1.7), point(-1.7, 1.7), point(-1.7, -1.7)];
+        const start = point(5.3, -4.4);
+        if (world === 'an existing') {
+          api.saveWorldsList([{ id: 'legacy-capital-stairs', mode: 'survival', mpCode: 'OLD', placedObjects: [],
+            playerX: start[0], playerZ: start[1], playerY: baseY + 1.6 }]);
+          api.loadWorld('legacy-capital-stairs');
+          expect(position.toArray()).toEqual([start[0], baseY + 1.6, start[1]]);
+        } else {
+          api.startNewWorld();
+          position.set(start[0], baseY + 1.6, start[1]);
+        }
+        api.velocity.set(0, 0, 0);
+        const walk = ([tx, tz]: readonly [number, number], y?: number) => {
+          api.onKeyDown({ code: 'KeyW', preventDefault() {} });
+          let frames = 0;
+          while (Math.hypot(position.x - tx, position.z - tz) > .09 && frames++ < 150) {
+            api.camera.lookAt(tx, position.y, tz);
+            api.updatePlayerPhysics(world === 'an existing' ? 1 / 30 : 1 / 60);
+          }
+          api.onKeyUp({ code: 'KeyW' });
+          expect(Math.hypot(position.x - tx, position.z - tz),
+            `${world} tower ${side} near ${position.toArray()}, heading for ${tx},${tz} at ${y}`).toBeLessThanOrEqual(.09);
+          if (y !== undefined) expect(position.y - 1.6).toBeCloseTo(y);
+        };
+
+        walk(deck, baseY);
+        walk(corners[0], baseY);
+        for (let floor = 1; floor < levels.length; floor++) {
+          for (const corner of corners.slice(1)) walk(corner);
+          walk(corners[0], levels[floor]);
+          walk(deck, levels[floor]);
+          walk(corners[0], levels[floor]);
+        }
+        for (let floor = levels.length - 2; floor >= 0; floor--) {
+          for (const corner of corners.slice(1).reverse()) walk(corner);
+          walk(corners[0], levels[floor]);
+          walk(deck, levels[floor]);
+          if (floor > 0) walk(corners[0], levels[floor]);
+        }
+      }
+    });
+
+    it('renders and collides with both upper floors and the fourth roof while leaving the garden opening clear', () => {
       api.startNewWorld();
       const { x, z } = api.CAPITAL;
       const { position, rotation } = api.camera;
@@ -2777,12 +2812,26 @@ describe('Survivalism Game Tests', () => {
         slabs.children.forEach((mesh: THREE.Mesh, i: number) => {
           const box = boxes[i];
           const bounds = new THREE.Box3().setFromObject(mesh);
-          expect(bounds.min.toArray()).toEqual([box.minX, box.minY, box.minZ]);
-          expect(bounds.max.toArray()).toEqual([box.maxX, box.maxY, box.maxZ]);
+          expect(bounds.min.toArray()).toEqual([box.minX, box.minY, box.minZ].map(v => expect.closeTo(v, 6)));
+          expect(bounds.max.toArray()).toEqual([box.maxX, box.maxY, box.maxZ].map(v => expect.closeTo(v, 6)));
         });
       };
       expectSlabs('capitalThirdFloor', CAPITAL_THIRD_FLOOR);
       expectSlabs('capitalThirdRoof', CAPITAL_THIRD_ROOF);
+      expectSlabs('capitalFourthRoof', CAPITAL_FOURTH_ROOF);
+      const stairs = capital.getObjectByName('capitalTowerStairs') as THREE.InstancedMesh;
+      expect(stairs.count).toBe(CAPITAL_TOWER_STAIRS.length);
+      const matrix = new THREE.Matrix4();
+      const cube = new THREE.Box3(new THREE.Vector3(-.5, -.5, -.5), new THREE.Vector3(.5, .5, .5));
+      CAPITAL_TOWER_STAIRS.forEach((tread, i) => {
+        stairs.getMatrixAt(i, matrix);
+        const bounds = cube.clone().applyMatrix4(matrix);
+        expect(bounds.min.toArray()).toEqual([tread.minX, tread.minY, tread.minZ].map(v => expect.closeTo(v, 3)));
+        expect(bounds.max.toArray()).toEqual([tread.maxX, tread.maxY, tread.maxZ].map(v => expect.closeTo(v, 3)));
+      });
+      expect(capital.getObjectByName('capitalFourthPillars').count).toBe(CAPITAL_FOURTH_PILLARS.length * 3);
+      expect(capital.getObjectByName('capitalFourthWalls').count).toBe(CAPITAL_FOURTH_WALLS.length * 3);
+      expect(capital.getObjectByName('capitalFourthTorches').children).toHaveLength(CAPITAL_FOURTH_TORCHES.length);
       expect(capital.getObjectByName('capitalThirdPillars').count).toBe(CAPITAL_THIRD_PILLARS.length * 3);
       expect(capital.getObjectByName('capitalThirdWalls').count).toBe(CAPITAL_THIRD_WALLS.length * 3);
       const torches = capital.getObjectByName('capitalThirdTorches').children;
@@ -2802,9 +2851,11 @@ describe('Survivalism Game Tests', () => {
         api.onKeyUp({ code: 'KeyW' });
         expect(position.y).toBeCloseTo(y + 1.6);
       };
+      walkEast(15, CAPITAL_THIRD_ROOF_Y);
+      expect(position.x).toBeCloseTo(x + 17.1);
       walkEast(15, CAPITAL_THIRD_FLOOR_Y);
       expect(position.x).toBeCloseTo(x + 17.1);
-      walkEast(8, CAPITAL_THIRD_FLOOR_Y);
+      walkEast(9.05, CAPITAL_THIRD_FLOOR_Y);
       expect(position.x).toBeCloseTo(x + 9.1);
       walkEast(8, CAPITAL_ROOF_Y);
       expect(position.x).toBeGreaterThan(x + 11);
@@ -2827,7 +2878,16 @@ describe('Survivalism Game Tests', () => {
       api.updatePlayerPhysics(1 / 60);
       expect(position.y).toBeCloseTo(CAPITAL_THIRD_ROOF_Y - .7);
 
-      position.set(x, CAPITAL_THIRD_ROOF_Y + 1.6, z);
+      position.set(x - 12, CAPITAL_FOURTH_ROOF_Y + 2, z - 10);
+      api.velocity.set(0, -65, 0);
+      api.updatePlayerPhysics(1 / 60);
+      expect(position.y).toBeCloseTo(CAPITAL_FOURTH_ROOF_Y + 1.6);
+      position.set(x - 12, CAPITAL_FOURTH_ROOF[0].minY - .3, z - 10);
+      api.velocity.set(0, 8, 0);
+      api.updatePlayerPhysics(1 / 60);
+      expect(position.y).toBeCloseTo(CAPITAL_FOURTH_ROOF[0].minY - .2);
+
+      position.set(x, CAPITAL_FOURTH_ROOF_Y + 1.6, z);
       api.velocity.set(0, 0, 0);
       for (let i = 0; i < 90; i++) api.updatePlayerPhysics(1 / 60);
       expect(position.y).toBeCloseTo(CAPITAL_ROOF_Y + 1.6);

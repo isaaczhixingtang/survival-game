@@ -1,0 +1,83 @@
+Capital Stronghold fourth floor
+
+Full test suite
+$ npm test -- --reporter=default
+ ✓ tests/skeletonBones.test.ts (2 tests) 14ms
+ ✓ tests/walkSwing.test.ts (4 tests) 14ms
+ ✓ tests/strongholdChest.test.ts (18 tests) 13ms
+ ✓ tests/mountainTumble.test.ts (8 tests) 184ms
+ ✓ tests/pushableRagdoll.test.ts (20 tests) 586ms
+ ✓ tests/capitalStronghold.test.ts (14 tests) 1601ms
+ ✓ tests/cactusSnake.test.ts (4 tests) 3ms
+ ✓ tests/quantomPlant.test.ts (3 tests) 3ms
+ ✓ tests/zombieRagdoll.test.ts (2 tests) 4ms
+ ✓ tests/benchCraftLayout.test.ts (2 tests) 4ms
+ ✓ tests/goldProgression.test.ts (9 tests) 4ms
+ ✓ tests/strongholdFloor.test.ts (6 tests) 5ms
+ ✓ tests/ladderClimbing.test.ts (2 tests) 2ms
+ ✓ tests/fallRecovery.test.ts (3 tests) 5ms
+ ✓ tests/game.test.ts (161 tests) 74622ms
+ Test Files  15 passed (15)
+      Tests  258 passed (258)
+   Start at  10:21:14
+   Duration  79.08s (transform 4.48s, setup 0ms, import 5.68s, tests 77.06s, environment 21.49s)
+
+Capital blueprint and gameplay tests
+$ npm test -- tests/capitalStronghold.test.ts tests/game.test.ts --reporter=verbose -t 'capital island blueprint|Capital stronghold integration'
+ ✓ tests/capitalStronghold.test.ts > capital island blueprint > supports the roof on six third-floor pillars and lines the three-course perimeter with inward-facing torches 40ms
+ ✓ tests/capitalStronghold.test.ts > capital island blueprint > leaves human-sized main, rear room and tower entrances open 1ms
+ ✓ tests/capitalStronghold.test.ts > capital island blueprint > is exactly 5000 blocks from Stronghold 1 and leaves all existing islands untouched 3ms
+ ✓ tests/capitalStronghold.test.ts > capital island blueprint > copies the third-floor perimeter, pillars and inward-facing torches to the fourth floor 12ms
+ ✓ tests/capitalStronghold.test.ts > capital island blueprint > fits eleven beds in each of four rows, clear of walls, furniture and the rear entrance 3ms
+ ✓ tests/capitalStronghold.test.ts > capital island blueprint > keeps a flat castle site and a complete ocean ring despite arbitrary procedural mountains 14ms
+ ✓ tests/capitalStronghold.test.ts > capital island blueprint > continues the exterior footprint and leaves a door and stair shaft in each tower 14ms
+ ✓ tests/capitalStronghold.test.ts > capital island blueprint > matches the furnishing inventory and keeps deterministic harvestable trees clear of the castle 1ms
+ ✓ tests/capitalStronghold.test.ts > capital island blueprint > covers the courtyard and rear room with a single-level roof while leaving a clear ladder hatch 12ms
+ ✓ tests/capitalStronghold.test.ts > capital island blueprint > lines the shallow pool with grass and leaves the hatch and its landing clear 191ms
+ ✓ tests/capitalStronghold.test.ts > capital island blueprint > fits a 15-by-10 pen inside the courtyard across from the metal blocks 6ms
+ ✓ tests/capitalStronghold.test.ts > capital island blueprint > leaves both stair shafts open and builds exactly four full courses above the fourth roof 6ms
+ ✓ tests/capitalStronghold.test.ts > capital island blueprint > flanks the exterior doorway and groups all ten metal blocks on the right in the courtyard 1ms
+ ✓ tests/capitalStronghold.test.ts > capital island blueprint > leaves a centered 18-by-18 opening through the full height above the garden 1617ms
+ ✓ tests/game.test.ts > Survivalism Game Tests > Capital stronghold integration > relocates only surviving generated metals, keeps player builds, and persists the layout 1394ms
+ ✓ tests/game.test.ts > Survivalism Game Tests > Capital stronghold integration > renders lit wall torches in new and existing worlds and on guests 558ms
+ ✓ tests/game.test.ts > Survivalism Game Tests > Capital stronghold integration > keeps torch flames visible and restores their lighting on approach to the capital 429ms
+ ✓ tests/game.test.ts > Survivalism Game Tests > Capital stronghold integration > generates furnishings once, keeps the chosen respawn, and migrates old saves 634ms
+ ✓ tests/game.test.ts > Survivalism Game Tests > Capital stronghold integration > migrates extra beds once without replacing player changes or occupied spaces 643ms
+ ✓ tests/game.test.ts > Survivalism Game Tests > Capital stronghold integration > migrates the three gap beds per row once without disturbing occupied positions 531ms
+ ✓ tests/game.test.ts > Survivalism Game Tests > Capital stronghold integration > adds middle rows to existing worlds only once, respecting occupied spaces 756ms
+ ✓ tests/game.test.ts > Survivalism Game Tests > Capital stronghold integration > persists looted chests, removed stockpile blocks, furnace state and bed rotation 605ms
+ ✓ tests/game.test.ts > Survivalism Game Tests > Capital stronghold integration > replays the host snapshot without duplicating or regenerating guest objects 569ms
+ ✓ tests/game.test.ts > Survivalism Game Tests > Capital stronghold integration > renders distant terrain at the same world coordinates used by physics and preserves felled trees 734ms
+ ✓ tests/game.test.ts > Survivalism Game Tests > Capital stronghold integration > keeps the main, rear and tower entrances passable and preserves both east-side ladders 1013ms
+ ✓ tests/game.test.ts > Survivalism Game Tests > Capital stronghold integration > keeps the Elementium Essence walkable on the garden deck 602ms
+ ✓ tests/game.test.ts > Survivalism Game Tests > Capital stronghold integration > renders and supports the roof, and lets players step off and climb back through the hatch 551ms
+ ✓ tests/game.test.ts > Survivalism Game Tests > Capital stronghold integration > climbs from the garden to the third floor, steps onto the landing and descends again 476ms
+ ✓ tests/game.test.ts > Survivalism Game Tests > Capital stronghold integration > walks up and down both tower spirals and onto each deck in a new world 1361ms
+ ✓ tests/game.test.ts > Survivalism Game Tests > Capital stronghold integration > walks up and down both tower spirals and onto each deck in an existing world 839ms
+ ✓ tests/game.test.ts > Survivalism Game Tests > Capital stronghold integration > renders and collides with both upper floors and the fourth roof while leaving the garden opening clear 441ms
+ Test Files  2 passed (2)
+      Tests  31 passed | 144 skipped (175)
+   Start at  10:21:14
+   Duration  16.65s (transform 2.90s, setup 0ms, import 3.34s, tests 14.06s, environment 2.57s)
+
+Chromium survival-mode walkthrough on the production build
+The west tower run used a fresh world. The east tower run loaded a legacy save fixture.
+Each run used forward movement with scripted steering and visited all three upper decks.
+The starting and ending health was 100. Heights below are measured at the player’s feet.
+Capital scene loaded in Chromium
+Captured stronghold-overview
+Captured aligned-garden-opening
+Captured third-floor
+Captured fourth-floor
+Captured west-tower-stairs
+Captured east-tower-stairs
+{"tower":"West tower","observations":[["ascend",2,8.5],["ascend",3,14],["ascend",4,17.5],["descend",3,14],["descend",2,8.5],["descend",1,2.9999999999999996]],"health":100,"mode":"survival"}
+{"tower":"East tower","observations":[["ascend",2,8.5],["ascend",3,14],["ascend",4,17.5],["descend",3,14],["descend",2,8.5],["descend",1,2.9999999999999996]],"health":100,"mode":"survival"}
+Browser walkthrough complete with no page errors
+
+Build and type checking
+$ NODE_ENV=production npm run build
+ ✓ Compiled successfully in 4.6s
+ ✓ Generating static pages (4/4)
+$ npx tsc --noEmit
+Exit status 0.
