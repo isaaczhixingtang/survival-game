@@ -200,7 +200,7 @@ function upperSlabs(minY: number, maxY: number, openings: Footprint[]) {
 export const CAPITAL_THIRD_FLOOR = upperSlabs(CAPITAL_UPPER_WALL_Y, CAPITAL_THIRD_FLOOR_Y, [CAPITAL_THIRD_OPENING, CAPITAL_THIRD_HATCH]);
 // The former third-floor roof is also the fourth-floor deck.
 export const CAPITAL_THIRD_ROOF = upperSlabs(thirdWallTop, CAPITAL_FOURTH_FLOOR_Y, [CAPITAL_THIRD_OPENING]);
-export const CAPITAL_FOURTH_ROOF = upperSlabs(fourthWallTop, CAPITAL_FOURTH_ROOF_Y, [CAPITAL_THIRD_OPENING]);
+export const CAPITAL_FOURTH_ROOF = upperSlabs(fourthWallTop, CAPITAL_FOURTH_ROOF_Y, []);
 const upperPillars = (floor: number, top: number) => [-10, 10].flatMap(x =>
     [-12, 0, 12].map(z => cellBox({ x, z }, floor, top)));
 const upperWalls = (floor: number, top: number) => upperPerimeter

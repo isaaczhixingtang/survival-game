@@ -56,13 +56,16 @@ describe('capital island blueprint', () => {
         }
     });
 
-    it('leaves a centered 18-by-18 opening through the full height above the garden', () => {
+    it('covers the centered 18-by-18 garden opening with a flat fourth roof and retains the lower openings', () => {
         const opening = CAPITAL_THIRD_OPENING;
         expect([opening.maxX - opening.minX, opening.maxZ - opening.minZ]).toEqual([18, 18]);
         expect([(opening.minX + opening.maxX) / 2, (opening.minZ + opening.maxZ) / 2]).toEqual([CAPITAL.x, CAPITAL.z]);
         const overlaps = (a: typeof opening, b: typeof opening) =>
             a.minX < b.maxX && a.maxX > b.minX && a.minZ < b.maxZ && a.maxZ > b.minZ;
-        expect(CAPITAL_SOLIDS.filter(box => box.maxY > CAPITAL_ROOF_Y).some(box => overlaps(box, opening))).toBe(false);
+        expect(CAPITAL_SOLIDS.filter(box => box.maxY > CAPITAL_ROOF_Y && box.maxY < CAPITAL_FOURTH_ROOF_Y)
+            .some(box => overlaps(box, opening))).toBe(false);
+        expect(CAPITAL_FOURTH_ROOF.every(box => box.minY === CAPITAL_FOURTH_ROOF_Y - .5 &&
+            box.maxY === CAPITAL_FOURTH_ROOF_Y)).toBe(true);
         expect(CAPITAL_THIRD_FLOOR.some(box => overlaps(box, CAPITAL_THIRD_HATCH))).toBe(false);
         // Sample on both sides of the half-tile cuts, including the opening's corners.
         for (let z = -20.25; z < 15.5; z += .5) for (let x = -18.25; x < 18.5; x += .5) {
@@ -70,9 +73,8 @@ describe('capital island blueprint', () => {
             const contains = (box: typeof opening) => worldX > box.minX && worldX < box.maxX &&
                 worldZ > box.minZ && worldZ < box.maxZ;
             expect(CAPITAL_THIRD_FLOOR.filter(contains)).toHaveLength(Number(!contains(opening) && !contains(CAPITAL_THIRD_HATCH)));
-            for (const deck of [CAPITAL_THIRD_ROOF, CAPITAL_FOURTH_ROOF]) {
-                expect(deck.filter(contains)).toHaveLength(Number(!contains(opening)));
-            }
+            expect(CAPITAL_THIRD_ROOF.filter(contains)).toHaveLength(Number(!contains(opening)));
+            expect(CAPITAL_FOURTH_ROOF.filter(contains)).toHaveLength(1);
         }
         for (const side of [-1, 1]) {
             expect([...CAPITAL_THIRD_FLOOR, ...CAPITAL_THIRD_ROOF, ...CAPITAL_FOURTH_ROOF].some(box => overlaps(box, {

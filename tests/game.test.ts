@@ -911,7 +911,7 @@ describe('Survivalism Game Tests', () => {
     it('rolls each new chest independently and fills at least five occupied slots', () => {
       const lootRoll = vi.spyOn(strongholdLoot, 'rollStrongholdLoot');
       api.startNewWorld();
-      expect(lootRoll).toHaveBeenCalledTimes(2);
+      expect(lootRoll).toHaveBeenCalledTimes(4); // Two regular and two capital chests.
       const chests = api.placedObjects.filter((o: any) => o.id.startsWith('stronghold_'));
       expect(chests).toHaveLength(2);
       for (const chest of chests) {
@@ -921,7 +921,7 @@ describe('Survivalism Game Tests', () => {
       expect(chests[0].chestInventoryItems).not.toBe(chests[1].chestInventoryItems);
       api.ensureStrongholdChest();
       api.loadWorld(api.getSavedWorlds()[0].id);
-      expect(lootRoll).toHaveBeenCalledTimes(2);
+      expect(lootRoll).toHaveBeenCalledTimes(4);
     });
 
     it.each([true, false])('preserves legacy third-floor contents with generation flag %s', generated => {
@@ -937,7 +937,7 @@ describe('Survivalism Game Tests', () => {
       const lootRoll = vi.spyOn(strongholdLoot, 'rollStrongholdLoot');
       api.loadWorld('legacy');
       api.loadWorld('legacy');
-      expect(lootRoll).toHaveBeenCalledTimes(1);
+      expect(lootRoll).toHaveBeenCalledTimes(3); // The second-floor chest and two capital chests.
       const saved = api.getSavedWorlds()[0];
       const third = saved.placedObjects.find((o: any) => o.id === 'stronghold_third_floor_chest');
       expect(third.chestInventoryItems).toEqual(items);
@@ -2581,7 +2581,64 @@ describe('Survivalism Game Tests', () => {
       expect(api.placedObjects.filter((o: any) => o.id.startsWith('capital_bed')).every((o: any) => o.mesh.rotation.y === 0)).toBe(true);
       expect(api.respawnPoint.x).toBe(60);
     });
+    it('rolls both capital chests independently and preserves depletion across repeated reloads', () => {
+      const roll = vi.spyOn(strongholdLoot, 'rollStrongholdLoot')
+        .mockReturnValueOnce([{ type: 'iron_sword', count: 1 }])
+        .mockReturnValueOnce([{ type: 'bricks', count: 12 }]);
+      api.startNewWorld();
+      const save = api.getSavedWorlds()[0];
+      const west = () => api.placedObjects.find((o: any) => o.id === 'capital_chest_west');
+      const east = () => api.placedObjects.find((o: any) => o.id === 'capital_chest_east');
+      expect(save.capitalChestLootInitialized).toBe(true);
+      expect(west().chestInventoryItems[0]).toBe('iron_sword');
+      expect(west().chestInventoryDurability[0]).toBeGreaterThan(0);
+      expect(east().chestInventoryItems[0]).toBe('bricks');
+      expect(east().chestInventoryCounts[0]).toBe(12);
+      expect(east().chestInventoryDurability[0]).toBeNull();
+      api.openChestUI(west());
+      api.onChestSlotClick(0);
+      api.closeChestUI(false);
+      for (let i = 0; i < 2; i++) {
+        api.loadWorld(save.id);
+        expect(west().chestInventoryItems.every((item: unknown) => item === null)).toBe(true);
+        expect(east().chestInventoryCounts[0]).toBe(12);
+        expect(api.countItem('iron_sword')).toBe(1);
+      }
+      expect(roll).toHaveBeenCalledTimes(4);
+    });
+
+    it.each(['stocked', 'removed'])('seeds an empty legacy chest once with the other chest %s', eastState => {
+      api.startNewWorld();
+      const save = api.getSavedWorlds()[0];
+      delete save.capitalChestLootInitialized;
+      const west = save.placedObjects.find((o: any) => o.id === 'capital_chest_west');
+      const east = save.placedObjects.find((o: any) => o.id === 'capital_chest_east');
+      Object.assign(west, {
+        chestInventoryItems: new Array(27).fill(null),
+        chestInventoryCounts: new Array(27).fill(0),
+        chestInventoryDurability: null
+      });
+      if (eastState === 'removed') {
+        save.placedObjects = save.placedObjects.filter((o: any) => o.id !== east.id);
+      } else {
+        east.chestInventoryItems[8] = 'iron_sword';
+        east.chestInventoryCounts[8] = 1;
+        east.chestInventoryDurability[8] = 17;
+      }
+      const roll = vi.spyOn(strongholdLoot, 'rollStrongholdLoot').mockReturnValue([{ type: 'bricks', count: 11 }]);
+      api.saveWorldsList([save]);
+      for (let i = 0; i < 2; i++) {
+        api.loadWorld(save.id);
+        const migrated = api.getSavedWorlds()[0];
+        expect(migrated.capitalChestLootInitialized).toBe(true);
+        expect(migrated.placedObjects.find((o: any) => o.id === west.id).chestInventoryCounts[0]).toBe(11);
+        expect(migrated.placedObjects.find((o: any) => o.id === east.id)).toEqual(eastState === 'removed' ? undefined : east);
+      }
+      expect(roll).toHaveBeenCalledTimes(1);
+    });
+
     it('replays the host snapshot without duplicating or regenerating guest objects', () => {
+      const roll = vi.spyOn(strongholdLoot, 'rollStrongholdLoot');
       api.startNewWorld();
       const messages: any[] = []; api.isConnected = true;
       api.connection = { open: true, send: (s: string) => messages.push(JSON.parse(s)) };
@@ -2594,6 +2651,14 @@ describe('Survivalism Game Tests', () => {
       const objects = api.placedObjects.filter((o: any) => o.id.startsWith('capital_'));
       expect(objects).toHaveLength(108); expect(new Set(objects.map((o: any) => o.id)).size).toBe(108);
       expect(api.respawnPoint).toBeNull();
+      for (const id of ['capital_chest_west', 'capital_chest_east']) {
+        const original = snapshot.placedObjects.find((o: any) => o.id === id);
+        const guest = objects.find((o: any) => o.id === id);
+        expect(guest.chestInventoryItems).toEqual(original.chestInventoryItems);
+        expect(guest.chestInventoryCounts).toEqual(original.chestInventoryCounts);
+        expect(guest.chestInventoryDurability).toEqual(original.chestInventoryDurability);
+      }
+      expect(roll).toHaveBeenCalledTimes(4);
     });
     it('renders distant terrain at the same world coordinates used by physics and preserves felled trees', () => {
       api.startNewWorld();
@@ -2878,16 +2943,16 @@ describe('Survivalism Game Tests', () => {
       api.updatePlayerPhysics(1 / 60);
       expect(position.y).toBeCloseTo(CAPITAL_THIRD_ROOF_Y - .7);
 
-      position.set(x - 12, CAPITAL_FOURTH_ROOF_Y + 2, z - 10);
+      position.set(x, CAPITAL_FOURTH_ROOF_Y + 2, z);
       api.velocity.set(0, -65, 0);
       api.updatePlayerPhysics(1 / 60);
       expect(position.y).toBeCloseTo(CAPITAL_FOURTH_ROOF_Y + 1.6);
-      position.set(x - 12, CAPITAL_FOURTH_ROOF[0].minY - .3, z - 10);
+      position.set(x, CAPITAL_FOURTH_ROOF[0].minY - .3, z);
       api.velocity.set(0, 8, 0);
       api.updatePlayerPhysics(1 / 60);
       expect(position.y).toBeCloseTo(CAPITAL_FOURTH_ROOF[0].minY - .2);
 
-      position.set(x, CAPITAL_FOURTH_ROOF_Y + 1.6, z);
+      position.set(x, CAPITAL_THIRD_ROOF_Y + 1.6, z);
       api.velocity.set(0, 0, 0);
       for (let i = 0; i < 90; i++) api.updatePlayerPhysics(1 / 60);
       expect(position.y).toBeCloseTo(CAPITAL_ROOF_Y + 1.6);
