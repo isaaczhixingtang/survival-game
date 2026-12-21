@@ -2,7 +2,16 @@
 import { updatePushableRagdoll, REMAINS_LIFETIME, captureRemainsPose, applyRemainsPose } from './pushableRagdoll';
 import { animateZombieRagdoll } from './zombieRagdoll';
 import { prepareGuardRagdoll } from './guardRagdoll';
-import { CAPITAL, CAPITAL_WALLS, CAPITAL_UPPER_WALLS, CAPITAL_ROOF, CAPITAL_DECK_EXTENSION, CAPITAL_THIRD_FLOOR, CAPITAL_THIRD_ROOF, CAPITAL_THIRD_PILLARS, CAPITAL_THIRD_WALLS, CAPITAL_THIRD_TORCHES, CAPITAL_SOLIDS, CAPITAL_LADDER_HATCHES, CAPITAL_LADDERS, CAPITAL_OBJECTS, CAPITAL_TREES, CAPITAL_GUARDS, CAPITAL_ENTRANCE_BANNERS, CAPITAL_METALS, CAPITAL_HORSE_PEN, CAPITAL_LEGACY_HORSE_PEN, CAPITAL_PREVIOUS_COURTYARD_PEN, CAPITAL_PEN_BOUNDS, CAPITAL_PEN_FEEDERS, CAPITAL_PEN_OBJECTS, capitalPenPoint, capitalDistance, capitalTerrainHeight } from './capitalStronghold';
+import {
+    CAPITAL, CAPITAL_WALLS, CAPITAL_UPPER_WALLS, CAPITAL_ROOF, CAPITAL_DECK_EXTENSION,
+    CAPITAL_THIRD_FLOOR, CAPITAL_THIRD_ROOF, CAPITAL_THIRD_PILLARS, CAPITAL_THIRD_WALLS, CAPITAL_THIRD_TORCHES,
+    CAPITAL_FOURTH_ROOF, CAPITAL_FOURTH_PILLARS, CAPITAL_FOURTH_WALLS, CAPITAL_FOURTH_TORCHES,
+    CAPITAL_TOWER_LANDINGS, CAPITAL_TOWER_POSTS, CAPITAL_TOWER_STAIRS, CAPITAL_TOWER_TORCHES, CAPITAL_TOWER_WALLS,
+    CAPITAL_SOLIDS, CAPITAL_LADDER_HATCHES, CAPITAL_LADDERS, CAPITAL_OBJECTS, CAPITAL_TREES,
+    CAPITAL_GUARDS, CAPITAL_ENTRANCE_BANNERS, CAPITAL_METALS, CAPITAL_HORSE_PEN, CAPITAL_LEGACY_HORSE_PEN,
+    CAPITAL_PREVIOUS_COURTYARD_PEN, CAPITAL_PEN_BOUNDS, CAPITAL_PEN_FEEDERS, CAPITAL_PEN_OBJECTS,
+    capitalPenPoint, capitalDistance, capitalTerrainHeight, capitalPlayerOverlaps, capitalStairStepY, capitalStairDropY
+} from './capitalStronghold';
 import { FENCE_HEIGHT, FENCE_POST, FENCE_RAIL_DEPTH, GATE_DEPTH, HAY_WIDTH, FENCE_DIRECTIONS,
     isFencePiece, createFenceMesh, createFenceGateMesh, poseFenceGate, createHayBaleMesh } from './horsePen';
 import { BANNER_SIZE, createBannerMesh, updateBannerWind } from './banner';
@@ -5441,7 +5450,7 @@ export function initNeonBruiser(): Cleanup {
                 let index = 0;
                 for (const box of boxes) for (let y = box.minY; y < box.maxY; y++) {
                     const height = Math.min(1, box.maxY - y);
-                    matrix.makeScale(1, height, 1);
+                    matrix.makeScale(box.maxX - box.minX, height, box.maxZ - box.minZ);
                     matrix.setPosition((box.minX + box.maxX) / 2, y + height / 2, (box.minZ + box.maxZ) / 2);
                     walls.setMatrixAt(index++, matrix);
                 }
@@ -5452,6 +5461,11 @@ export function initNeonBruiser(): Cleanup {
             addWalls(CAPITAL_UPPER_WALLS, 'capitalUpperWalls');
             addWalls(CAPITAL_THIRD_PILLARS, 'capitalThirdPillars');
             addWalls(CAPITAL_THIRD_WALLS, 'capitalThirdWalls');
+            addWalls(CAPITAL_FOURTH_PILLARS, 'capitalFourthPillars');
+            addWalls(CAPITAL_FOURTH_WALLS, 'capitalFourthWalls');
+            addWalls(CAPITAL_TOWER_WALLS, 'capitalTowerWalls');
+            addWalls(CAPITAL_TOWER_POSTS, 'capitalTowerPosts');
+            addWalls(CAPITAL_TOWER_STAIRS, 'capitalTowerStairs');
             const addSlabs = (boxes, name) => {
                 const slabs = new THREE.Group();
                 slabs.name = name;
@@ -5480,6 +5494,8 @@ export function initNeonBruiser(): Cleanup {
             addSlabs(CAPITAL_DECK_EXTENSION, 'capitalUpperDeckExtension');
             addSlabs(CAPITAL_THIRD_FLOOR, 'capitalThirdFloor');
             addSlabs(CAPITAL_THIRD_ROOF, 'capitalThirdRoof');
+            addSlabs(CAPITAL_FOURTH_ROOF, 'capitalFourthRoof');
+            addSlabs(CAPITAL_TOWER_LANDINGS, 'capitalTowerLandings');
             capitalGarden = createCapitalGarden();
             group.add(capitalGarden.group);
             const floorMat = new THREE.MeshStandardMaterial({ color: 0x777570, roughness: .95, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
@@ -5528,15 +5544,21 @@ export function initNeonBruiser(): Cleanup {
                     capitalTorchLights.push(torch.getObjectByProperty('isPointLight', true));
                 }
             }
-            const thirdTorches = new THREE.Group();
-            thirdTorches.name = 'capitalThirdTorches';
-            for (const { x, y, z, normal } of CAPITAL_THIRD_TORCHES) {
-                const torch = createPlacedTorchMesh(normal, true);
-                torch.position.set(x, y, z);
-                thirdTorches.add(torch);
-                capitalTorchLights.push(torch.getObjectByProperty('isPointLight', true));
+            for (const [name, anchors] of [
+                ['capitalThirdTorches', CAPITAL_THIRD_TORCHES],
+                ['capitalFourthTorches', CAPITAL_FOURTH_TORCHES],
+                ['capitalTowerTorches', CAPITAL_TOWER_TORCHES]
+            ]) {
+                const torches = new THREE.Group();
+                torches.name = name;
+                for (const { x, y, z, normal } of anchors) {
+                    const torch = createPlacedTorchMesh(normal, true);
+                    torch.position.set(x, y, z);
+                    torches.add(torch);
+                    capitalTorchLights.push(torch.getObjectByProperty('isPointLight', true));
+                }
+                group.add(torches);
             }
-            group.add(thirdTorches);
             scene.add(group);
             // The original ocean plane stops at 1400; give this distant island real water.
             const ocean = new THREE.Mesh(new THREE.PlaneGeometry(2400, 2400), new THREE.MeshStandardMaterial({ color: 0x0f3060, roughness: .15, metalness: .85, transparent: true, opacity: .7, side: THREE.DoubleSide }));
@@ -14109,8 +14131,9 @@ export function initNeonBruiser(): Cleanup {
                 isGrounded = false;
                 return;
             }
-            // Keep mountain collisions stable after a slow render or a resumed tab.
-            if (recoveryTime === null && delta > 1 / 60 && (mountainTumble ||
+            // Keep stair and mountain collisions stable after a slow render or a resumed tab.
+            const atCapital = !playerInCave && capitalDistance(camera.position.x, camera.position.z) < 40;
+            if (recoveryTime === null && delta > 1 / 60 && (mountainTumble || atCapital ||
                 (physicsMode === 'normal' && currentGameMode === 'survival' && !playerInCave &&
                  Math.hypot(camera.position.x - 250, camera.position.z - 350) < 180))) {
                 let remaining = Math.min(delta, 0.1);
@@ -14391,6 +14414,19 @@ export function initNeonBruiser(): Cleanup {
                 }
             }
 
+            let groundedThisFrame = nearLadder;
+
+            // Lift onto individual stair treads before resolving their risers as walls.
+            if (atCapital && isGrounded && !nearLadder && velocity.y <= 0) {
+                const { x, y, z } = camera.position;
+                const stepY = capitalStairStepY(x, y, z);
+                if (stepY > y) {
+                    camera.position.y = stepY;
+                    velocity.y = 0;
+                    groundedThisFrame = true;
+                }
+            }
+
             // Stronghold horizontal collision resolution
             if (!playerInCave && (capitalDistance(camera.position.x, camera.position.z) < 40 || (camera.position.x >= 508 && camera.position.x <= 532 && camera.position.z >= 918 && camera.position.z <= 942))) {
                 const playerRadius = 0.4;
@@ -14422,7 +14458,7 @@ export function initNeonBruiser(): Cleanup {
                     const dx = px - cx;
                     const dz = pz - cz;
                     const distXZ = Math.sqrt(dx * dx + dz * dz);
-                    const overlapY = (py < box.maxY && py + 1.8 > box.minY);
+                    const overlapY = (camera.position.y < box.maxY + 1.6 && py + 1.8 > box.minY);
                     
                     if (overlapY && distXZ < playerRadius) {
                         const pen = playerRadius - distXZ;
@@ -14451,7 +14487,6 @@ export function initNeonBruiser(): Cleanup {
                 });
             }
 
-            let groundedThisFrame = nearLadder;
             let stepUpY = -Infinity;
             let shouldStepUp = false;
 
@@ -14592,6 +14627,16 @@ export function initNeonBruiser(): Cleanup {
                 groundedThisFrame = true;
             }
 
+            if (atCapital && isGrounded && !nearLadder && velocity.y <= 0) {
+                const { x, y, z } = camera.position;
+                const dropY = capitalStairDropY(x, y, z);
+                if (dropY < y) {
+                    camera.position.y = dropY;
+                    velocity.y = 0;
+                    groundedThisFrame = true;
+                }
+            }
+
             const previousEyeY = camera.position.y;
             camera.position.y += velocity.y * delta;
 
@@ -14689,9 +14734,7 @@ export function initNeonBruiser(): Cleanup {
 
             if (!playerInCave && capitalDistance(camera.position.x, camera.position.z) < 40) {
                 for (const box of CAPITAL_SOLIDS) {
-                    const dx = Math.max(box.minX - camera.position.x, 0, camera.position.x - box.maxX);
-                    const dz = Math.max(box.minZ - camera.position.z, 0, camera.position.z - box.maxZ);
-                    if (dx * dx + dz * dz >= .4 ** 2) continue;
+                    if (!capitalPlayerOverlaps(box, camera.position.x, camera.position.z)) continue;
                     const landingY = box.maxY + 1.6;
                     const ceilingY = box.minY - .2;
                     if (velocity.y <= 0 && previousEyeY >= landingY && camera.position.y <= landingY) {

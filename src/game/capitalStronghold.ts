@@ -25,16 +25,23 @@ for (let x = -18; x <= 18; x++) column(x, -20);
 for (let z = -19; z <= 15; z++) { column(-18, z); column(18, z); }
 for (let x = -14; x <= 14; x++) column(x, 20, Math.abs(x) <= 2 ? 3 : 0);
 const upperWallCells = new Map<string, Cell>(columns);
+const towerCells = new Map<string, Cell>();
+const towerSides = [-1, 1];
+const towerCenters = towerSides.map(side => ({ side, x: CAPITAL.x + side * 18, z: CAPITAL.z + 20 }));
+const isTowerDoor = ({ x, z }: Cell) => towerSides.some(side => (18 - side * x) >= 3 &&
+    (18 - side * x) <= 4 && (z === 18 || z === 19));
 // Rear room doorway is left of centre, as in the reference.
 for (let x = -17; x <= 17; x++) column(x, -7, x >= -11 && x <= -9 ? 3 : 0);
-for (const side of [-1, 1]) {
+for (const side of towerSides) {
     for (let dx = -4; dx <= 4; dx++) for (let dz = -4; dz <= 4; dz++) {
         const r = Math.hypot(dx, dz);
         if (r < 3.3 || r > 4.5) continue;
         const x = side * 18 + dx, z = 20 + dz;
-        upperWallCells.set(cellKey(x, z), { x, z });
+        const cell = { x, z };
+        towerCells.set(cellKey(x, z), cell);
+        upperWallCells.set(cellKey(x, z), cell);
         // Wide north/inward opening from each tower into the courtyard.
-        if (dz <= -2 && dx * side <= -1) continue;
+        if (isTowerDoor(cell) || (dz <= -2 && dx * side <= -1)) continue;
         column(x, z, 0, CAPITAL_ROOF_Y);
     }
 }
@@ -44,7 +51,9 @@ const cellBox = (p: Cell, minY: number, maxY: number): CapitalBox => ({
     minY, maxY
 });
 export const CAPITAL_WALLS = [...columns.values()].map(p => cellBox(p, CAPITAL.baseY + p.bottom, p.top));
-export const CAPITAL_UPPER_WALLS = [...upperWallCells.values()].map(p => cellBox(p, CAPITAL_ROOF_Y, CAPITAL_UPPER_WALL_Y));
+export const CAPITAL_UPPER_WALLS = [...upperWallCells.values()]
+    .filter(p => !towerCells.has(cellKey(p.x, p.z)))
+    .map(p => cellBox(p, CAPITAL_ROOF_Y, CAPITAL_UPPER_WALL_Y));
 export const CAPITAL_MAIN_LADDER = {
     x: CAPITAL.x + 17.25, z: CAPITAL.z - 5, rotation: Math.PI / 2,
     bottom: CAPITAL.baseY, top: CAPITAL_ROOF_Y
@@ -74,8 +83,8 @@ const adjacentCells = ({ x, z }: Cell): Cell[] => [
 ];
 const upperInterior: Cell[] = [{ x: 0, z: 0 }];
 const visited = new Set([cellKey(0, 0)]);
-// Side-connected cells of the courtyard. The complete tower rings separate their
-// shafts from this deck, so the original tower ladders remain usable from below.
+// Treat the tower rings as closed when tracing the courtyard deck. Dedicated
+// landings cross the doorways without filling the stair shafts.
 for (const cell of upperInterior) {
     for (const next of adjacentCells(cell)) {
         const key = cellKey(next.x, next.z);
@@ -123,9 +132,13 @@ for (const [z, row] of essenceRows) {
 export const CAPITAL_THIRD_FLOOR_Y = CAPITAL_UPPER_WALL_Y + .5;
 const thirdWallTop = CAPITAL_THIRD_FLOOR_Y + 3;
 export const CAPITAL_THIRD_ROOF_Y = thirdWallTop + .5;
+export const CAPITAL_FOURTH_FLOOR_Y = CAPITAL_THIRD_ROOF_Y;
+const fourthWallTop = CAPITAL_FOURTH_FLOOR_Y + 3;
+export const CAPITAL_FOURTH_ROOF_Y = fourthWallTop + .5;
+export const CAPITAL_TOWER_TOP_Y = CAPITAL_FOURTH_ROOF_Y + 4;
 export const CAPITAL_THIRD_OPENING = {
-    minX: CAPITAL.x - 7.5, maxX: CAPITAL.x + 7.5,
-    minZ: CAPITAL.z - 7.5, maxZ: CAPITAL.z + 7.5
+    minX: CAPITAL.x - 9, maxX: CAPITAL.x + 9,
+    minZ: CAPITAL.z - 9, maxZ: CAPITAL.z + 9
 };
 export const CAPITAL_THIRD_LADDER = {
     x: CAPITAL.x + 17.25, z: CAPITAL.z + 11, rotation: Math.PI / 2,
@@ -137,14 +150,24 @@ export const CAPITAL_THIRD_HATCH = {
 };
 
 // Follow the courtyard and its outer wall, including the turns around the open tower shafts.
-const thirdPerimeter = [...upperWallCells.values()].filter(({ x, z }) =>
+const upperPerimeter = [...upperWallCells.values()].filter(({ x, z }) =>
     [-1, 0, 1].some(dx => [-1, 0, 1].some(dz => visited.has(cellKey(x + dx, z + dz)))));
-const thirdFootprint = [...upperInterior, ...thirdPerimeter];
-function thirdSlabs(minY: number, maxY: number, openings: (typeof CAPITAL_THIRD_OPENING)[]) {
+const upperFootprint = [...upperInterior, ...upperPerimeter];
+
+type Footprint = Omit<CapitalBox, 'minY' | 'maxY'>;
+function cutOpening(box: CapitalBox, opening: Footprint): CapitalBox[] {
+    const minX = Math.max(box.minX, opening.minX), maxX = Math.min(box.maxX, opening.maxX);
+    const minZ = Math.max(box.minZ, opening.minZ), maxZ = Math.min(box.maxZ, opening.maxZ);
+    if (minX >= maxX || minZ >= maxZ) return [box];
+    return [
+        { ...box, maxZ: minZ }, { ...box, minZ: maxZ },
+        { ...box, maxX: minX, minZ, maxZ }, { ...box, minX: maxX, minZ, maxZ }
+    ].filter(piece => piece.minX < piece.maxX && piece.minZ < piece.maxZ);
+}
+
+function upperSlabs(minY: number, maxY: number, openings: Footprint[]) {
     const rows = new Map<number, number[]>();
-    for (const { x, z } of thirdFootprint) {
-        const worldX = CAPITAL.x + x, worldZ = CAPITAL.z + z;
-        if (openings.some(b => worldX > b.minX && worldX < b.maxX && worldZ > b.minZ && worldZ < b.maxZ)) continue;
+    for (const { x, z } of upperFootprint) {
         const row = rows.get(z) ?? [];
         row.push(x);
         rows.set(z, row);
@@ -172,34 +195,113 @@ function thirdSlabs(minY: number, maxY: number, openings: (typeof CAPITAL_THIRD_
         }
         previousRuns = runs;
     }
-    return slabs;
+    return openings.reduce((pieces, opening) => pieces.flatMap(box => cutOpening(box, opening)), slabs);
 }
-export const CAPITAL_THIRD_FLOOR = thirdSlabs(CAPITAL_UPPER_WALL_Y, CAPITAL_THIRD_FLOOR_Y, [CAPITAL_THIRD_OPENING, CAPITAL_THIRD_HATCH]);
-export const CAPITAL_THIRD_ROOF = thirdSlabs(thirdWallTop, CAPITAL_THIRD_ROOF_Y, [CAPITAL_THIRD_OPENING]);
-export const CAPITAL_THIRD_PILLARS = [-10, 10].flatMap(x =>
-    [-12, 0, 12].map(z => cellBox({ x, z }, CAPITAL_THIRD_FLOOR_Y, thirdWallTop)));
-export const CAPITAL_THIRD_WALLS = thirdPerimeter.map(cell =>
-    cellBox(cell, CAPITAL_THIRD_FLOOR_Y, thirdWallTop));
-export const CAPITAL_THIRD_TORCHES = [
+export const CAPITAL_THIRD_FLOOR = upperSlabs(CAPITAL_UPPER_WALL_Y, CAPITAL_THIRD_FLOOR_Y, [CAPITAL_THIRD_OPENING, CAPITAL_THIRD_HATCH]);
+// The former third-floor roof is also the fourth-floor deck.
+export const CAPITAL_THIRD_ROOF = upperSlabs(thirdWallTop, CAPITAL_FOURTH_FLOOR_Y, [CAPITAL_THIRD_OPENING]);
+export const CAPITAL_FOURTH_ROOF = upperSlabs(fourthWallTop, CAPITAL_FOURTH_ROOF_Y, [CAPITAL_THIRD_OPENING]);
+const upperPillars = (floor: number, top: number) => [-10, 10].flatMap(x =>
+    [-12, 0, 12].map(z => cellBox({ x, z }, floor, top)));
+const upperWalls = (floor: number, top: number) => upperPerimeter
+    .filter(cell => !towerCells.has(cellKey(cell.x, cell.z)))
+    .map(cell => cellBox(cell, floor, top));
+const upperTorches = (floor: number) => [
     ...[-1, 1].flatMap(side => [-12, -6, 0, 6, 12].map(x => ({ x, z: side * 20, normal: { x: 0, y: 0, z: -side } }))),
     ...[-1, 1].flatMap(side => [-15, -9, -3, 3, 9, 15].map(z => ({ x: side * 18, z, normal: { x: -side, y: 0, z: 0 } })))
 ].map(({ x, z, normal }) => ({
-    x: CAPITAL.x + x + normal.x * .52, y: CAPITAL_THIRD_FLOOR_Y + 1.7,
+    x: CAPITAL.x + x + normal.x * .52, y: floor + 1.7,
     z: CAPITAL.z + z + normal.z * .52, normal
 }));
+export const CAPITAL_THIRD_PILLARS = upperPillars(CAPITAL_THIRD_FLOOR_Y, thirdWallTop);
+export const CAPITAL_THIRD_WALLS = upperWalls(CAPITAL_THIRD_FLOOR_Y, thirdWallTop);
+export const CAPITAL_THIRD_TORCHES = upperTorches(CAPITAL_THIRD_FLOOR_Y);
+export const CAPITAL_FOURTH_PILLARS = upperPillars(CAPITAL_FOURTH_FLOOR_Y, fourthWallTop);
+export const CAPITAL_FOURTH_WALLS = upperWalls(CAPITAL_FOURTH_FLOOR_Y, fourthWallTop);
+export const CAPITAL_FOURTH_TORCHES = upperTorches(CAPITAL_FOURTH_FLOOR_Y);
+
+const towerDecks = [CAPITAL_ROOF_Y, CAPITAL_THIRD_FLOOR_Y, CAPITAL_FOURTH_FLOOR_Y];
+export const CAPITAL_TOWER_TORCHES = towerCenters.flatMap(({ x, z }) =>
+    [CAPITAL.baseY, CAPITAL_ROOF_Y, CAPITAL_THIRD_FLOOR_Y].map(floor =>
+        ({ x, y: floor + 2.2, z: z + 3.48, normal: { x: 0, y: 0, z: -1 } })));
+export const CAPITAL_TOWER_WALLS = [...towerCells.values()].flatMap(cell =>
+    towerDecks.map((floor, index) => cellBox(cell, floor + (isTowerDoor(cell) ? 2.5 : 0),
+        towerDecks[index + 1] ?? CAPITAL_FOURTH_ROOF_Y))
+        .concat(cellBox(cell, CAPITAL_FOURTH_ROOF_Y, CAPITAL_TOWER_TOP_Y)));
+
+// One turn per story keeps the landings on the courtyard side and gives the
+// player a full story of headroom above each tread. Both towers mirror the turn.
+const inner = .95;
+const outer = 2.45;
+const treadDepth = .375;
+const treads: Footprint[] = [];
+for (const [cos, sin] of [[1, 0], [0, 1], [-1, 0], [0, -1]]) {
+    const turn = (u: number, v: number) => [cos * u - sin * v, sin * u + cos * v];
+    for (let step = 0; step < 4; step++) {
+        const from = -inner + step * 2 * inner / 3;
+        const to = step === 3 ? outer : -inner + (step + 1) * 2 * inner / 3;
+        const [u1, v1] = turn(inner, from);
+        const [u2, v2] = turn(outer, to);
+        treads.push({ minX: Math.min(u1, u2), maxX: Math.max(u1, u2), minZ: Math.min(v1, v2), maxZ: Math.max(v1, v2) });
+    }
+}
+function towerBox(tower: typeof towerCenters[number], footprint: Footprint, minY: number, maxY: number): CapitalBox {
+    const x1 = tower.x - tower.side * footprint.minX, x2 = tower.x - tower.side * footprint.maxX;
+    return { minX: Math.min(x1, x2), maxX: Math.max(x1, x2),
+        minZ: tower.z + footprint.minZ, maxZ: tower.z + footprint.maxZ, minY, maxY };
+}
+export const CAPITAL_TOWER_STAIRS = towerCenters.flatMap(tower => towerDecks.flatMap((top, floor) => {
+    const bottom = towerDecks[floor - 1] ?? CAPITAL.baseY;
+    return treads.map((tread, i) => {
+        const y = bottom + (top - bottom) * (i + 1) / treads.length;
+        return towerBox(tower, tread, y - treadDepth, y);
+    });
+}));
+export const CAPITAL_TOWER_LANDINGS = towerCenters.flatMap(tower => towerDecks.flatMap((y, floor) => {
+    const bridge = towerBox(tower, { minX: outer, maxX: 4.6, minZ: -outer, maxZ: -inner }, y - .5, y);
+    const deck = [[...CAPITAL_ROOF, ...CAPITAL_DECK_EXTENSION], CAPITAL_THIRD_FLOOR, CAPITAL_THIRD_ROOF][floor];
+    return deck.reduce((pieces, slab) => pieces.flatMap(box => cutOpening(box, slab)), [bridge]);
+}));
+export const CAPITAL_TOWER_POSTS = towerCenters.map(tower => towerBox(tower,
+    { minX: -inner, maxX: inner, minZ: -inner, maxZ: inner }, CAPITAL.baseY, CAPITAL_FOURTH_FLOOR_Y));
 
 export const CAPITAL_SOLIDS = [
     ...CAPITAL_WALLS, ...CAPITAL_ROOF, ...CAPITAL_DECK_EXTENSION, ...CAPITAL_UPPER_WALLS,
-    ...CAPITAL_THIRD_FLOOR, ...CAPITAL_THIRD_PILLARS, ...CAPITAL_THIRD_WALLS, ...CAPITAL_THIRD_ROOF
+    ...CAPITAL_THIRD_FLOOR, ...CAPITAL_THIRD_PILLARS, ...CAPITAL_THIRD_WALLS, ...CAPITAL_THIRD_ROOF,
+    ...CAPITAL_FOURTH_PILLARS, ...CAPITAL_FOURTH_WALLS, ...CAPITAL_FOURTH_ROOF,
+    ...CAPITAL_TOWER_STAIRS, ...CAPITAL_TOWER_LANDINGS, ...CAPITAL_TOWER_POSTS, ...CAPITAL_TOWER_WALLS
 ];
-export const CAPITAL_LADDERS = [
-    CAPITAL_MAIN_LADDER,
-    ...[-1, 1].map(side => ({
-        x: CAPITAL.x + side * 21.25, z: CAPITAL.z + 20, rotation: Math.PI / 2,
-        bottom: CAPITAL.baseY, top: CAPITAL_ROOF_Y
-    })),
-    CAPITAL_THIRD_LADDER
-];
+export function capitalPlayerOverlaps(box: CapitalBox, x: number, z: number) {
+    const dx = Math.max(box.minX - x, 0, x - box.maxX);
+    const dz = Math.max(box.minZ - z, 0, z - box.maxZ);
+    return dx * dx + dz * dz < .4 ** 2;
+}
+
+export function capitalStairStepY(x: number, eyeY: number, z: number) {
+    let next = eyeY;
+    for (const tread of CAPITAL_TOWER_STAIRS) {
+        const top = tread.maxY + 1.6;
+        if (top > next && top - eyeY <= .4 && capitalPlayerOverlaps(tread, x, z)) next = top;
+    }
+    // Only step if there is room to raise the player's head.
+    if (next > eyeY && CAPITAL_SOLIDS.some(box => box.minY >= eyeY + .2 &&
+        box.minY < next + .2 && capitalPlayerOverlaps(box, x, z))) return eyeY;
+    return next;
+}
+
+export function capitalStairDropY(x: number, eyeY: number, z: number) {
+    // Look for support only at the staircases. A larger drop stays a fall.
+    if (!towerCenters.some(tower => Math.abs(x - tower.x) < 4.5 && Math.abs(z - tower.z) < 3)) return eyeY;
+    let support = -Infinity;
+    for (const box of CAPITAL_SOLIDS) {
+        const top = box.maxY + 1.6;
+        if (top <= eyeY && eyeY - top <= .4 && top > support && capitalPlayerOverlaps(box, x, z)) support = top;
+    }
+    if (eyeY - (CAPITAL.baseY + 1.6) <= .4) support = Math.max(support, CAPITAL.baseY + 1.6);
+    return Number.isFinite(support) ? support : eyeY;
+}
+
+export const CAPITAL_LADDERS = [CAPITAL_MAIN_LADDER, CAPITAL_THIRD_LADDER];
 export const CAPITAL_LADDER_HATCHES = new Map([
     [CAPITAL_MAIN_LADDER, CAPITAL_ROOF_HATCH],
     [CAPITAL_THIRD_LADDER, CAPITAL_THIRD_HATCH]

@@ -11,6 +11,7 @@ Survivalism is a browser-based first-person 3D arena game built with Next.js, Re
 - Punch, bow, food, hotbar, and inventory interactions.
 - Procedural terrain with forests, villages, ocean, mountains, portals, and quantum lands.
 - Teleport cheats and structures.
+- Capital Stronghold island at (-3480, 3930), exactly 5,000 blocks from Stronghold 1. With cheats enabled, use `/tp capital` (or `/tp capitalstronghold`) to visit its entrance. Walk up either circular tower's spiral stair to reach the second-floor garden and the torch-lined third and fourth floors. The two upper floors and the roof share an 18×18 opening over the garden. The east courtyard and east-wall ladders also reach the second and third floors. Strafe at the top to step off a ladder.
 - Day-night cycle with hostile mob spawns.
 - In-game chat, Web Audio sound effects, and pointer-lock mouse controls.
 - Two different dimensions.
