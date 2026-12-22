@@ -1927,6 +1927,20 @@ export function initNeonBruiser(): Cleanup {
         obtainedItems.add('crafting_bench');
         let lastWeaponSwingTime = 0;
         let animals = [];
+        const wildlifeSpecies = {
+            pig: { createMesh: createPigMesh, health: 25 },
+            cow: { createMesh: createCowMesh, health: 40 },
+            sheep: { createMesh: createSheepMesh, health: 20 },
+            chicken: { createMesh: createChickenMesh, health: 15 },
+            turtle: { createMesh: createTurtleMesh, health: 30 },
+            horse: { createMesh: createHorseMesh, health: 50 }
+        };
+        const wildLandSpecies = ['sheep', 'cow', 'pig', 'chicken', 'sheep', 'cow', 'pig', 'chicken', 'horse'];
+        const WILD_ANIMAL_LIMIT = 24;
+        const NEARBY_ANIMAL_LIMIT = 6;
+        const WILD_ANIMAL_MIN_DELAY = 120;
+        const WILD_ANIMAL_DELAY_RANGE = 60;
+        let wildAnimalSpawnDelay = WILD_ANIMAL_MIN_DELAY;
         let droppedFoods = [];
         let worldTrees = [];
         const treeRenderTileSize = 128;
@@ -10865,6 +10879,8 @@ export function initNeonBruiser(): Cleanup {
                 
                  placedObjects: serializedObjects,
                  chunkMimics: serializeChunkMimics(),
+                 wildAnimals: serializeWildAnimals(),
+                 wildAnimalSpawnDelay,
                  mimicBurrows: mimicBurrows.map(h => ({...h})),
                   minedStoneCoords: Array.from(minedStoneCoords),
                   choppedTreeCoords: Array.from(choppedTreeCoords),
@@ -11882,6 +11898,15 @@ export function initNeonBruiser(): Cleanup {
                         }
                     }
                     break;
+                case 'wild-animal-spawn':
+                    if (!isHost) restoreWildAnimals([msg.animal]);
+                    break;
+                case 'wild-animal-despawn':
+                    if (!isHost) {
+                        const animal = animals.find(a => a.id === msg.id && isNewWildAnimal(a));
+                        if (animal) removeWildAnimal(animal);
+                    }
+                    break;
                 case 'animal-killed':
                     if (!isHost) {
                         const animal = animals.find(a => a.id === msg.id && !a.isDead);
@@ -12032,6 +12057,7 @@ export function initNeonBruiser(): Cleanup {
                     }
                     
                     if (capitalPenGenerated) spawnCapitalPenHorses();
+                    if (!isHost) restoreWildAnimals(msg.wildAnimals);
 
                     // Sync terrain alterations
                     if (msg.minedStoneCoords) {
@@ -12792,6 +12818,7 @@ export function initNeonBruiser(): Cleanup {
                 turretX: turretX,
                 turretZ: turretZ,
                 villagers: villagerData,
+                wildAnimals: serializeWildAnimals(),
                 weather: currentWeather,
                 timeOffset: timeOffset,
                 placedObjects: placedObjects.map(obj => ({
@@ -13129,6 +13156,7 @@ export function initNeonBruiser(): Cleanup {
                 updateVillagers(delta);
                 updateProjectiles(delta);
                 updateAnimals(delta);
+                updateWildAnimalSpawns(delta);
                 if (isConnected && Date.now() - lastChunkSync > 150) {
                     lastChunkSync = Date.now();
                     if (isHost) sendNetworkMessage({type:'chunk-sync', mimics:serializeChunkMimics(true), burrows:mimicBurrows});
@@ -26115,6 +26143,7 @@ export function initNeonBruiser(): Cleanup {
                 scene.remove(a.mesh);
             });
             animals.length = 0;
+            wildAnimalSpawnDelay = WILD_ANIMAL_MIN_DELAY;
         }
 
         function clearDroppedFoods() {
@@ -26124,12 +26153,11 @@ export function initNeonBruiser(): Cleanup {
             droppedFoods.length = 0;
         }
 
-        function spawnAnimalsInZone(type, count, cx, cz, r, health) {
+        function spawnAnimalsInZone(type, count, cx, cz, r) {
             for (let c = 0; c < count; c++) {
                 const id = `animal_${type}_${cx}_${cz}_${c}`;
                 if (killedMobIds.has(id)) continue;
                 let ax = 0, az = 0, ay = 0;
-                let foundSpot = false;
                 for (let attempts = 0; attempts < 30; attempts++) {
                     ax = cx + (Math.random() - 0.5) * r * 2;
                     az = cz + (Math.random() - 0.5) * r * 2;
@@ -26151,52 +26179,126 @@ export function initNeonBruiser(): Cleanup {
                         }
                     }
                     if (!tooClose) {
-                        foundSpot = true;
                         break;
                     }
                 }
                 
                 if (ay < -10 || ay <= WATER_Y) continue;
                 
-                let mesh;
-                if (type === 'pig') mesh = createPigMesh();
-                else if (type === 'cow') mesh = createCowMesh();
-                else if (type === 'sheep') mesh = createSheepMesh();
-                else if (type === 'chicken') mesh = createChickenMesh();
-                else if (type === 'turtle') mesh = createTurtleMesh();
-                else if (type === 'horse') mesh = createHorseMesh();
-                
-                if (!mesh) continue;
-                mesh.position.set(ax, ay, az);
-                scene.add(mesh);
-                
-                const extraFields = {};
-                if (type === 'horse') {
-                    extraFields.hasSaddle = false;
-                    extraFields.isRidden = false;
-                    extraFields.rider = null;
+                spawnWildlife({ id, type, x: ax, y: ay, z: az });
+            }
+        }
+
+        function spawnWildlife({ id, type, x, y, z, health, hasSaddle = false }) {
+            const species = wildlifeSpecies[type];
+            const mesh = species.createMesh();
+
+            mesh.position.set(x, y, z);
+            mesh.visible = !playerInCave;
+            scene.add(mesh);
+            const turtle = type === 'turtle';
+            const roamRange = turtle ? 20 : 15;
+            const animal = {
+                id, type, mesh, x, y, z, spawnX: x, spawnZ: z,
+                targetX: x + (Math.random() - 0.5) * roamRange,
+                targetZ: z + (Math.random() - 0.5) * roamRange,
+                waitTime: Math.random() * (turtle ? 2 : 4),
+                speed: (turtle ? 0.5 : 0.8) + Math.random() * 0.4,
+                health: health ?? species.health, maxHealth: species.health, isDead: false, deathTime: 0, kx: 0, kz: 0
+            };
+            if (type === 'horse') {
+                Object.assign(animal, { hasSaddle, isRidden: false, rider: null });
+                if (mesh.userData.saddle) mesh.userData.saddle.visible = hasSaddle;
+            }
+            animals.push(animal);
+        }
+
+        function serializeWildAnimals() {
+            return animals.filter(animal => !animal.isDead && isNewWildAnimal(animal))
+                .map(({ id, type, mesh, health, hasSaddle }) => ({
+                    id, type, x: mesh.position.x, y: mesh.position.y, z: mesh.position.z, health, hasSaddle
+                }));
+        }
+
+        function isNewWildAnimal(animal) {
+            return typeof animal?.id === 'string' && animal.id.startsWith('wild_animal_');
+        }
+
+        function removeWildAnimal(animal) {
+            scene.remove(animal.mesh);
+            animals.splice(animals.indexOf(animal), 1);
+        }
+
+        function restoreWildAnimals(entries) {
+            if (!scene || !Array.isArray(entries)) return;
+            for (const animal of entries.slice(0, WILD_ANIMAL_LIMIT)) {
+                if (!isNewWildAnimal(animal) ||
+                    !Object.hasOwn(wildlifeSpecies, animal.type) ||
+                    ![animal.x, animal.y, animal.z, animal.health].every(Number.isFinite) || animal.health <= 0 ||
+                    killedMobIds.has(animal.id) || animals.some(existing => existing.id === animal.id)) continue;
+                spawnWildlife(animal);
+            }
+        }
+
+        function updateWildAnimalSpawns(delta) {
+            if (!gameActive || !isHost) return;
+
+            const observers = [];
+            if (!playerInCave && myHealth > 0 && camera.position.y < 60) observers.push(camera.position);
+            if (isConnected && opponentGroup && !opponentInCave && oppHealth > 0 && targetOpponentPos.y < 60) {
+                observers.push(targetOpponentPos);
+            }
+            if (!observers.length) return;
+
+            wildAnimalSpawnDelay -= delta;
+            if (wildAnimalSpawnDelay > 0) return;
+            // Spend this attempt even if there is no room. Never spawn a backlog.
+            wildAnimalSpawnDelay = WILD_ANIMAL_MIN_DELAY + Math.random() * WILD_ANIMAL_DELAY_RANGE;
+
+            const wildlife = animals.filter(animal => !animal.isDead && !animal.pen && animal.type !== 'chunk_mimic');
+            const newcomers = wildlife.filter(isNewWildAnimal);
+            let distantAnimal;
+            if (newcomers.length >= WILD_ANIMAL_LIMIT) {
+                // Leave room for exploration without letting distant wildlife accumulate.
+                distantAnimal = newcomers.find(animal => animal.type !== 'horse' && observers.every(point => {
+                    const { x, z } = animal.mesh.position;
+                    return (point.x - x) ** 2 + (point.z - z) ** 2 > 256 ** 2;
+                }));
+                if (!distantAnimal) return;
+            }
+
+            for (let attempt = 0; attempt < 12; attempt++) {
+                const origin = observers[attempt % observers.length];
+                const angle = Math.random() * Math.PI * 2, distance = 30 + Math.random() * 35;
+                const x = origin.x + Math.cos(angle) * distance, z = origin.z + Math.sin(angle) * distance;
+                const distanceTo = point => (point.x - x) ** 2 + (point.z - z) ** 2;
+                if (observers.some(point => distanceTo(point) < 28 ** 2)) continue;
+                if (x > 1400) continue;
+                if (Math.hypot(x - 350, z + 350) < 180 || capitalDistance(x, z) < 36) continue;
+
+                const ground = getTerrainHeight(x, z);
+                const reef = Math.hypot(x, z + 480) < 85 && ground <= WATER_Y && ground >= WATER_Y - 5;
+                if (!reef && (ground <= WATER_Y + .4 || ground > 45 ||
+                    Math.abs(getTerrainHeight(x + 2, z) - getTerrainHeight(x - 2, z)) > 2 ||
+                    Math.abs(getTerrainHeight(x, z + 2) - getTerrainHeight(x, z - 2)) > 2)) continue;
+                if (ALL_VILLAGE_HOUSES.some(house => distanceTo(house) < 8 ** 2) ||
+                    strongholdBricks.nearby(x, z, 2).length ||
+                    placedObjects.some(obj => !obj.inCave && Math.abs(obj.pos.y - ground) < 3 && distanceTo(obj.pos) < 3 ** 2)) continue;
+
+                const nearby = wildlife.filter(animal => distanceTo(animal.mesh.position) < 48 ** 2);
+                if (nearby.length >= NEARBY_ANIMAL_LIMIT ||
+                    nearby.some(animal => distanceTo(animal.mesh.position) < 7 ** 2)) continue;
+
+                const type = reef ? 'turtle' : wildLandSpecies[Math.floor(Math.random() * wildLandSpecies.length)];
+                const y = reef ? ground + (WATER_Y - ground) * .25 : ground;
+                if (distantAnimal) {
+                    removeWildAnimal(distantAnimal);
+                    sendNetworkMessage({ type: 'wild-animal-despawn', id: distantAnimal.id });
                 }
-                
-                animals.push(Object.assign({
-                    id,
-                    type: type,
-                    mesh: mesh,
-                    x: ax,
-                    y: ay,
-                    z: az,
-                    spawnX: ax,
-                    spawnZ: az,
-                    targetX: ax + (Math.random() - 0.5) * 15,
-                    targetZ: az + (Math.random() - 0.5) * 15,
-                    waitTime: Math.random() * 4.0,
-                    speed: 0.8 + Math.random() * 0.4,
-                    health: health,
-                    maxHealth: health,
-                    isDead: false,
-                    deathTime: 0,
-                    kx: 0,
-                    kz: 0
-                }, extraFields));
+                const animal = { id: newMobId('wild_animal'), type, x, y, z, health: wildlifeSpecies[type].health };
+                spawnWildlife(animal);
+                sendNetworkMessage({ type: 'wild-animal-spawn', animal });
+                return;
             }
         }
 
@@ -26311,29 +26413,29 @@ export function initNeonBruiser(): Cleanup {
                 spawnChunkMimics();
             }
             // 1. Plains / Spawn Biome (more animals, spread out!)
-            spawnAnimalsInZone('pig', 10, 70, 40, 50, 25);
-            spawnAnimalsInZone('cow', 10, 90, -20, 50, 40);
-            spawnAnimalsInZone('sheep', 10, 80, 70, 50, 20);
-            spawnAnimalsInZone('chicken', 12, 50, -10, 40, 15);
-            spawnAnimalsInZone('horse', 2, 70, 40, 50, 50); // Pretty rare horse spawn in plains
+            spawnAnimalsInZone('pig', 10, 70, 40, 50);
+            spawnAnimalsInZone('cow', 10, 90, -20, 50);
+            spawnAnimalsInZone('sheep', 10, 80, 70, 50);
+            spawnAnimalsInZone('chicken', 12, 50, -10, 40);
+            spawnAnimalsInZone('horse', 2, 70, 40, 50); // Pretty rare horse spawn in plains
 
             // 2. Forest Biome
-            spawnAnimalsInZone('pig', 6, -50, 50, 40, 25);
-            spawnAnimalsInZone('cow', 6, -50, 50, 40, 40);
-            spawnAnimalsInZone('sheep', 6, -50, 50, 40, 20);
-            spawnAnimalsInZone('chicken', 6, -50, 50, 40, 15);
-            spawnAnimalsInZone('horse', 1, -50, 50, 40, 50); // 1 rare horse in forest
+            spawnAnimalsInZone('pig', 6, -50, 50, 40);
+            spawnAnimalsInZone('cow', 6, -50, 50, 40);
+            spawnAnimalsInZone('sheep', 6, -50, 50, 40);
+            spawnAnimalsInZone('chicken', 6, -50, 50, 40);
+            spawnAnimalsInZone('horse', 1, -50, 50, 40); // 1 rare horse in forest
 
             // 3. Cherry Biome (should have animals!)
-            spawnAnimalsInZone('pig', 5, -150, -350, 80, 25);
-            spawnAnimalsInZone('sheep', 8, -150, -350, 80, 20);
-            spawnAnimalsInZone('chicken', 6, -150, -350, 80, 15);
+            spawnAnimalsInZone('pig', 5, -150, -350, 80);
+            spawnAnimalsInZone('sheep', 8, -150, -350, 80);
+            spawnAnimalsInZone('chicken', 6, -150, -350, 80);
 
             // 4. Savanna Biome (should have some animals!)
-            spawnAnimalsInZone('cow', 6, -350, 250, 80, 40);
-            spawnAnimalsInZone('sheep', 6, -350, 250, 80, 20);
-            spawnAnimalsInZone('pig', 4, -350, 250, 80, 25);
-            spawnAnimalsInZone('horse', 1, -350, 250, 80, 50); // 1 rare horse in savanna
+            spawnAnimalsInZone('cow', 6, -350, 250, 80);
+            spawnAnimalsInZone('sheep', 6, -350, 250, 80);
+            spawnAnimalsInZone('pig', 4, -350, 250, 80);
+            spawnAnimalsInZone('horse', 1, -350, 250, 80); // 1 rare horse in savanna
             
             // Desert: no animals (we do not spawn any in (350, -350) zone)
 
@@ -26349,30 +26451,14 @@ export function initNeonBruiser(): Cleanup {
                 
                 if (ay <= WATER_Y) {
                     const swimY = ay + (WATER_Y - ay) * 0.25;
-                    const mesh = createTurtleMesh();
-                    mesh.position.set(ax, swimY, az);
-                    scene.add(mesh);
-                    
-                    animals.push({
-                        id,
-                        type: 'turtle',
-                        mesh: mesh,
-                        x: ax,
-                        y: swimY,
-                        z: az,
-                        spawnX: ax,
-                        spawnZ: az,
-                        targetX: ax + (Math.random() - 0.5) * 20,
-                        targetZ: az + (Math.random() - 0.5) * 20,
-                        waitTime: Math.random() * 2.0,
-                        speed: 0.5 + Math.random() * 0.4, // Turtles swim slower and more gracefully!
-                        health: 30,
-                        maxHealth: 30,
-                        isDead: false,
-                        deathTime: 0,
-                        kx: 0,
-                        kz: 0
-                    });
+                    spawnWildlife({ id, type: 'turtle', x: ax, y: swimY, z: az });
+                }
+            }
+            if (isHost) {
+                restoreWildAnimals(save?.wildAnimals);
+                if (Number.isFinite(save?.wildAnimalSpawnDelay)) {
+                    wildAnimalSpawnDelay = THREE.MathUtils.clamp(save.wildAnimalSpawnDelay, 0,
+                        WILD_ANIMAL_MIN_DELAY + WILD_ANIMAL_DELAY_RANGE);
                 }
             }
         }
@@ -28910,6 +28996,7 @@ export function initNeonBruiser(): Cleanup {
             updateZombies,
             handleMimicSettle,
             updateAnimals,
+            updateWildAnimalSpawns,
             updateVillagers,
             createPigMesh, createCowMesh, createSheepMesh, createChickenMesh,
             createTurtleMesh, createHorseMesh, createVillagerMesh,

@@ -1750,12 +1750,13 @@ describe('Survivalism Game Tests', () => {
     });
 
     it('preserves special mob deaths and still spawns a fresh night wave after reopening', () => {
+      vi.spyOn(Date, 'now').mockReturnValue(1_000_000);
       api.startNewWorld();
       const snake = api.cactusSnakes[0];
       const leviathan = api.crystalLeviathans[0];
       api.hurtCactusSnake(snake, 1000);
       api.hurtCrystalLeviathan(leviathan, 1000);
-      api.triggerNightCommand();
+      api.handleNetworkMessage(JSON.stringify({ type: 'time-sync', offset: 600_000 - (Date.now() % 810_000) }));
       api.updateDayNightCycle();
       const firstWave = api.zombies.filter((mob: any) => mob.id.startsWith('night_mob_'));
       expect(firstWave).toHaveLength(8);
@@ -1770,6 +1771,151 @@ describe('Survivalism Game Tests', () => {
       expect(api.crystalLeviathans.some((mob: any) => mob.id === leviathan.id)).toBe(false);
       expect(findMob(firstWave[0].id)).toBeUndefined();
       expect(api.zombies.filter((mob: any) => mob.id.startsWith('night_mob_'))).toHaveLength(8);
+    });
+  });
+
+  describe('Occasional wildlife spawns', () => {
+    const newcomers = () => api.animals.filter((animal: any) => animal.id.startsWith('wild_animal_'));
+    const clearWildlife = () => {
+      for (const animal of api.animals.splice(0)) api.scene.remove(animal.mesh);
+    };
+
+    it('waits two minutes and adds at most one animal per interval on dry ground', () => {
+      api.startNewWorld();
+      clearWildlife();
+      api.camera.position.set(350, 7, 650);
+      const random = vi.spyOn(Math, 'random').mockReturnValue(0);
+
+      api.updateWildAnimalSpawns(119);
+      expect(newcomers()).toHaveLength(0);
+      api.updateWildAnimalSpawns(1);
+      expect(newcomers()).toHaveLength(1);
+      const [animal] = newcomers();
+      expect(animal.type).toBe('sheep');
+      expect(animal.mesh.position.x).toBe(380);
+      expect(animal.mesh.position.y).toBe(api.getTerrainHeight(380, 650));
+      expect(animal.mesh.position.y).toBeGreaterThan(0);
+
+      api.camera.position.set(365, 7, 676);
+      api.updateWildAnimalSpawns(119);
+      expect(newcomers()).toHaveLength(1);
+      api.updateWildAnimalSpawns(1000);
+      expect(newcomers()).toHaveLength(2);
+      random.mockRestore();
+    });
+
+    it('skips crowded habitats, caves, open ocean and guest-side spawning', () => {
+      api.startNewWorld();
+      clearWildlife();
+      api.camera.position.set(350, 7, 650);
+      const position = new THREE.Vector3(380, 0, 650);
+      for (let i = 0; i < 6; i++) {
+        api.animals.push({ id: `resident-${i}`, type: 'cow', mesh: { position: position.clone().addScalar(8 + i) } });
+      }
+      vi.spyOn(Math, 'random').mockReturnValue(0);
+      api.updateWildAnimalSpawns(120);
+      expect(newcomers()).toHaveLength(0);
+      api.animals.length = 0;
+
+      api.playerInCave = true;
+      api.updateWildAnimalSpawns(180);
+      api.playerInCave = false;
+      api.camera.position.set(200, 2, -195);
+      api.updateWildAnimalSpawns(180);
+      api.isHost = false;
+      api.camera.position.set(350, 7, 650);
+      api.updateWildAnimalSpawns(180);
+      expect(newcomers()).toHaveLength(0);
+    });
+
+    it('restores living newcomers and gives future animals fresh IDs after a death', () => {
+      api.startNewWorld();
+      clearWildlife();
+      api.camera.position.set(350, 7, 650);
+      const random = vi.spyOn(Math, 'random').mockReturnValue(0);
+      api.updateWildAnimalSpawns(120);
+      random.mockRestore();
+      const [{ id }] = newcomers();
+
+      api.saveWorld(false);
+      const worldId = api.getSavedWorlds()[0].id;
+      api.loadWorld(worldId);
+      expect(newcomers().map((animal: any) => animal.id)).toEqual([id]);
+      api.handleNetworkMessage(JSON.stringify({ type: 'damage-animal', id, damage: 100 }));
+      expect(newcomers()[0].isDead).toBe(true);
+
+      document.getElementById('btn-save-quit')!.click();
+      document.querySelector<HTMLButtonElement>('.btn-save-play')!.click();
+      expect(newcomers()).toHaveLength(0);
+      expect(api.getSavedWorlds()[0].killedMobIds).toContain(id);
+      clearWildlife();
+      api.camera.position.set(350, 7, 650);
+      vi.spyOn(Math, 'random').mockReturnValue(0);
+      api.updateWildAnimalSpawns(120);
+      expect(newcomers()).toHaveLength(1);
+      expect(newcomers()[0].id).not.toBe(id);
+    });
+
+    it('continues the spawn countdown after reopening and adds turtles in the reef', () => {
+      api.startNewWorld();
+      api.camera.position.set(0, 2, -480);
+      api.updateWildAnimalSpawns(90);
+      api.saveWorld(false);
+      api.loadWorld(api.getSavedWorlds()[0].id);
+      clearWildlife();
+      vi.spyOn(Math, 'random').mockReturnValue(0);
+
+      api.updateWildAnimalSpawns(29);
+      expect(newcomers()).toHaveLength(0);
+      api.updateWildAnimalSpawns(1);
+      expect(newcomers().map((animal: any) => animal.type)).toEqual(['turtle']);
+      expect(newcomers()[0].mesh.position.y).toBeLessThan(-0.5);
+    });
+
+    it('keeps the population capped while allowing wildlife in newly explored areas', () => {
+      api.startNewWorld();
+      clearWildlife();
+      for (let i = 0; i < 24; i++) {
+        const mesh = new THREE.Group();
+        mesh.position.set(-300 - i * 10, 3, 250);
+        api.scene.add(mesh);
+        api.animals.push({ id: `wild_animal_example_${i}`, type: i === 0 ? 'horse' : 'cow', mesh });
+      }
+      api.camera.position.set(350, 7, 650);
+      vi.spyOn(Math, 'random').mockReturnValue(0);
+      api.updateWildAnimalSpawns(120);
+
+      expect(newcomers()).toHaveLength(24);
+      expect(newcomers().some((animal: any) => animal.id === 'wild_animal_example_0')).toBe(true);
+      expect(newcomers().some((animal: any) => animal.id === 'wild_animal_example_1')).toBe(false);
+      expect(newcomers().at(-1).type).toBe('sheep');
+    });
+
+    it('shares new animals with guests and ignores duplicate spawn messages and dead IDs', () => {
+      api.startNewWorld();
+      clearWildlife();
+      api.camera.position.set(350, 7, 650);
+      const messages: any[] = [];
+      api.connection = { open: true, send: (message: string) => messages.push(JSON.parse(message)) };
+      vi.spyOn(Math, 'random').mockReturnValue(0);
+      api.updateWildAnimalSpawns(120);
+      const spawn = messages.find(message => message.type === 'wild-animal-spawn');
+      expect(spawn.animal.id).toBe(newcomers()[0].id);
+      api.isConnected = true;
+      api.sendMapToPeer(0, 0, []);
+      expect(messages.find(message => message.type === 'init-map').wildAnimals).toEqual([spawn.animal]);
+
+      clearWildlife();
+      api.handleNetworkMessage(JSON.stringify(spawn));
+      expect(newcomers()).toHaveLength(0);
+      api.isHost = false;
+      api.handleNetworkMessage(JSON.stringify(spawn));
+      api.handleNetworkMessage(JSON.stringify(spawn));
+      expect(newcomers()).toHaveLength(1);
+      api.handleNetworkMessage(JSON.stringify({ type: 'animal-killed', id: spawn.animal.id }));
+      api.updateAnimals(30);
+      api.handleNetworkMessage(JSON.stringify(spawn));
+      expect(newcomers()).toHaveLength(0);
     });
   });
 
