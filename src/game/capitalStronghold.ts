@@ -136,6 +136,40 @@ export const CAPITAL_FOURTH_FLOOR_Y = CAPITAL_THIRD_ROOF_Y;
 const fourthWallTop = CAPITAL_FOURTH_FLOOR_Y + 3;
 export const CAPITAL_FOURTH_ROOF_Y = fourthWallTop + .5;
 export const CAPITAL_TOWER_TOP_Y = CAPITAL_FOURTH_ROOF_Y + 4;
+export const CAPITAL_TOWER_ROOF_SIDES = 24;
+export const CAPITAL_TOWER_ROOFS = towerCenters.map(({ x, z }) => ({
+    x, z, baseY: CAPITAL_TOWER_TOP_Y, radius: 5.25, height: 6.75
+}));
+
+type TowerRoof = typeof CAPITAL_TOWER_ROOFS[number];
+const roofEdgeAngle = 2 * Math.PI / CAPITAL_TOWER_ROOF_SIDES;
+const roofApothem = Math.cos(roofEdgeAngle / 2);
+
+// Find the highest cross-section of the same polygon used by ConeGeometry
+// that touches the player's horizontal collision circle.
+export function capitalTowerRoofSurface(roof: TowerRoof, x: number, z: number, playerRadius = .4) {
+    const dx = x - roof.x, dz = z - roof.z;
+    const distance = Math.hypot(dx, dz);
+    if (distance > roof.radius + playerRadius) return;
+    const sector = Math.atan2(dx, dz) / roofEdgeAngle;
+    const normal = (Math.floor(sector) + .5) * roofEdgeAngle;
+    const alongNormal = dx * Math.sin(normal) + dz * Math.cos(normal);
+    const alongEdge = Math.abs(dx * Math.cos(normal) - dz * Math.sin(normal));
+    const halfEdge = Math.sin(roofEdgeAngle / 2);
+    const overlaps = (radius: number) => Math.hypot(
+        Math.max(0, alongNormal - radius * roofApothem),
+        Math.max(0, alongEdge - radius * halfEdge)
+    ) <= playerRadius;
+    if (!overlaps(roof.radius)) return;
+    if (distance <= playerRadius) return roof.baseY + roof.height;
+    let low = 0, high = roof.radius;
+    for (let i = 0; i < 16; i++) {
+        const middle = (low + high) / 2;
+        if (overlaps(middle)) high = middle;
+        else low = middle;
+    }
+    return roof.baseY + roof.height * (1 - high / roof.radius);
+}
 export const CAPITAL_THIRD_OPENING = {
     minX: CAPITAL.x - 9, maxX: CAPITAL.x + 9,
     minZ: CAPITAL.z - 9, maxZ: CAPITAL.z + 9

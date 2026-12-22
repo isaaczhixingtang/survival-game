@@ -6,6 +6,7 @@ import * as strongholdLoot from '@/game/strongholdChest';
 import { brickTiles } from '@/game/strongholdBricks';
 import { benchCraftLayout } from '@/game/benchCraftLayout';
 import { CAPITAL_ELEMENTIUM_ESSENCE } from '@/game/capitalStronghold';
+import { CAPITAL_TOWER_ROOFS, capitalTowerRoofSurface } from '@/game/capitalStronghold';
 import { CAPITAL_ROOF, CAPITAL_ROOF_Y, CAPITAL_HORSE_PEN, CAPITAL_LEGACY_HORSE_PEN, CAPITAL_PREVIOUS_COURTYARD_PEN, CAPITAL_PEN_BOUNDS, CAPITAL_PEN_OBJECTS, CAPITAL_METALS } from '@/game/capitalStronghold';
 import { CAPITAL_THIRD_FLOOR, CAPITAL_THIRD_FLOOR_Y, CAPITAL_THIRD_HATCH, CAPITAL_THIRD_LADDER, CAPITAL_THIRD_PILLARS, CAPITAL_THIRD_ROOF, CAPITAL_THIRD_ROOF_Y, CAPITAL_THIRD_TORCHES, CAPITAL_THIRD_WALLS, CAPITAL_MAIN_LADDER, CAPITAL_FOURTH_ROOF, CAPITAL_FOURTH_ROOF_Y, CAPITAL_FOURTH_PILLARS, CAPITAL_FOURTH_TORCHES, CAPITAL_FOURTH_WALLS, CAPITAL_TOWER_STAIRS, CAPITAL_TOWER_TORCHES } from '@/game/capitalStronghold';
 
@@ -1675,6 +1676,103 @@ describe('Survivalism Game Tests', () => {
   // ----------------------------------------------------
   // Feature Group 4: Inventory & Crafting System
   // ----------------------------------------------------
+  describe('World mob deaths', () => {
+    const damageMob = (type: string, id: string) =>
+      api.handleNetworkMessage(JSON.stringify({ type, id, damage: 1000, kx: 0, kz: 0 }));
+    const findMob = (id: string) =>
+      [...api.zombies, ...api.animals].find((mob: any) => mob.id === id);
+
+    it('keeps a generated cave mob dead when a player respawns and re-enters its chunk', () => {
+      api.startNewWorld();
+      api.currentGameMode = 'survival';
+      const enterCave = () => {
+        api.camera.position.set(0, -22, 800);
+        api.playerInCave = true;
+        api.updateChunks();
+      };
+      enterCave();
+      const caveMob = api.zombies.find((mob: any) => mob.id.startsWith('cave_mob_'));
+      expect(caveMob).toBeDefined();
+      damageMob('damage-zombie', caveMob.id);
+      expect(caveMob.isDead).toBe(true);
+
+      api.takeDamage(1000, 0, 0, 'Persistence test');
+      expect(api.myHealth).toBe(0);
+      document.getElementById('btn-respawn-spawn')!.click();
+      expect(api.myHealth).toBe(100);
+      expect(api.playerInCave).toBe(false);
+      enterCave();
+      expect(findMob(caveMob.id)).toBeUndefined();
+      expect(api.getSavedWorlds()[0].killedMobIds).toContain(caveMob.id);
+    });
+
+    it('keeps fixed and generated mobs dead after Save and Quit in a legacy world and isolates their deaths', () => {
+      api.saveWorldsList([{ id: 'legacy-mobs', mode: 'survival', mpCode: 'OLD', placedObjects: [] }]);
+      api.loadWorld('legacy-mobs');
+      const sheep = api.animals.find((mob: any) => mob.type === 'sheep');
+      const guard = 'capital_guard_1';
+      const horse = 'capital_pen_horse_1';
+      const mimic = api.animals.find((mob: any) => mob.type === 'chunk_mimic');
+      const ids = [guard, horse, sheep.id, mimic.id];
+      expect(ids.every(id => findMob(id) && !findMob(id).isDead)).toBe(true);
+
+      // The host handles guest damage, and retains the ordinary drops/remains.
+      damageMob('damage-zombie', guard);
+      for (const id of ids.slice(1)) damageMob('damage-animal', id);
+      expect(ids.every(id => findMob(id)?.isDead)).toBe(true);
+      expect(api.droppedFoods.length).toBeGreaterThan(0);
+      document.getElementById('btn-save-quit')!.click();
+      const saved = api.getSavedWorlds().find((save: any) => save.id === 'legacy-mobs');
+      expect(saved.killedMobIds).toEqual(expect.arrayContaining(ids));
+      document.querySelector<HTMLButtonElement>('.btn-save-play')!.click();
+      expect(api.gameActive).toBe(true);
+      expect(ids.every(id => findMob(id) === undefined)).toBe(true);
+      expect(findMob('capital_guard_2')).toBeDefined();
+      expect(findMob('capital_pen_horse_2')).toBeDefined();
+      expect(api.animals.some((mob: any) => mob.type === 'sheep')).toBe(true);
+
+      api.startNewWorld();
+      for (const id of [guard, horse, mimic.id]) expect(findMob(id)).toBeDefined();
+      api.loadWorld('legacy-mobs');
+      expect(ids.every(id => findMob(id) === undefined)).toBe(true);
+    });
+
+    it('accepts animal deaths from the host and ignores a guest attempt to declare a death', () => {
+      api.startNewWorld();
+      const id = 'capital_pen_horse_1';
+      damageMob('animal-killed', id);
+      expect(findMob(id).isDead).toBe(false);
+      api.isHost = false;
+      damageMob('damage-animal', id);
+      expect(findMob(id).isDead).toBe(false);
+      damageMob('animal-killed', id);
+      expect(findMob(id).isDead).toBe(true);
+    });
+
+    it('preserves special mob deaths and still spawns a fresh night wave after reopening', () => {
+      api.startNewWorld();
+      const snake = api.cactusSnakes[0];
+      const leviathan = api.crystalLeviathans[0];
+      api.hurtCactusSnake(snake, 1000);
+      api.hurtCrystalLeviathan(leviathan, 1000);
+      api.triggerNightCommand();
+      api.updateDayNightCycle();
+      const firstWave = api.zombies.filter((mob: any) => mob.id.startsWith('night_mob_'));
+      expect(firstWave).toHaveLength(8);
+      damageMob('damage-zombie', firstWave[0].id);
+
+      api.saveWorld(false);
+      const save = api.getSavedWorlds()[0];
+      expect(save.killedMobIds).toEqual(expect.arrayContaining([snake.id, leviathan.id, firstWave[0].id]));
+      api.loadWorld(save.id);
+      api.updateDayNightCycle();
+      expect(api.cactusSnakes.some((mob: any) => mob.id === snake.id)).toBe(false);
+      expect(api.crystalLeviathans.some((mob: any) => mob.id === leviathan.id)).toBe(false);
+      expect(findMob(firstWave[0].id)).toBeUndefined();
+      expect(api.zombies.filter((mob: any) => mob.id.startsWith('night_mob_'))).toHaveLength(8);
+    });
+  });
+
   describe('Capital horse pen', () => {
     const penObjects = (api: any) => api.placedObjects.filter((o: any) => o.id.startsWith('capital_pen_'));
     const horses = (api: any) => api.animals.filter((animal: any) => animal.id.startsWith('capital_pen_horse_'));
@@ -3171,6 +3269,38 @@ describe('Survivalism Game Tests', () => {
           walk(deck, levels[floor]);
           if (floor > 0) walk(corners[0], levels[floor]);
         }
+      }
+    });
+
+    it.each(['new', 'legacy'])('renders both pointed tower roofs and collides with their slopes and eaves in a %s world', world => {
+      if (world === 'legacy') {
+        api.saveWorldsList([{ id: 'legacy-roofs', mode: 'survival', mpCode: 'OLD', placedObjects: [] }]);
+        api.loadWorld('legacy-roofs');
+      } else api.startNewWorld();
+      const roofs = api.scene.getObjectByName('capitalTowerRoofs');
+      expect(roofs.children).toHaveLength(2);
+      api.scene.updateMatrixWorld(true);
+
+      for (const [index, roof] of CAPITAL_TOWER_ROOFS.entries()) {
+        const mesh = roofs.children[index];
+        expect(mesh.position.toArray()).toEqual([roof.x, roof.baseY + roof.height / 2, roof.z]);
+        const ray = new THREE.Raycaster(new THREE.Vector3(roof.x + 2, 40, roof.z + 1), new THREE.Vector3(0, -1, 0));
+        const [hit] = ray.intersectObject(mesh);
+        expect(hit.point.y).toBeCloseTo(capitalTowerRoofSurface(roof, hit.point.x, hit.point.z, 0)!);
+
+        const { position } = api.camera;
+        const slopeY = capitalTowerRoofSurface(roof, hit.point.x, hit.point.z)!;
+        position.set(hit.point.x, slopeY + 1.6 + .4, hit.point.z);
+        api.velocity.set(0, -40, 0);
+        api.updatePlayerPhysics(1 / 60);
+        expect(position.y).toBeCloseTo(slopeY + 1.6);
+        expect(api.isGrounded).toBe(true);
+
+        position.set(roof.x, roof.baseY - .28, roof.z);
+        api.velocity.set(0, 10, 0);
+        api.updatePlayerPhysics(1 / 60);
+        expect(position.y).toBeCloseTo(roof.baseY - .2);
+        expect(api.velocity.y).toBe(0);
       }
     });
 

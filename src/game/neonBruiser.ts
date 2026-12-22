@@ -7,6 +7,7 @@ import {
     CAPITAL_THIRD_FLOOR, CAPITAL_THIRD_ROOF, CAPITAL_THIRD_PILLARS, CAPITAL_THIRD_WALLS, CAPITAL_THIRD_TORCHES,
     CAPITAL_FOURTH_ROOF, CAPITAL_FOURTH_PILLARS, CAPITAL_FOURTH_WALLS, CAPITAL_FOURTH_TORCHES,
     CAPITAL_TOWER_LANDINGS, CAPITAL_TOWER_POSTS, CAPITAL_TOWER_STAIRS, CAPITAL_TOWER_TORCHES, CAPITAL_TOWER_WALLS,
+    CAPITAL_TOWER_ROOFS, CAPITAL_TOWER_ROOF_SIDES, capitalTowerRoofSurface,
     CAPITAL_LADDER_HATCHES, CAPITAL_LADDERS, CAPITAL_OBJECTS, CAPITAL_TREES,
     CAPITAL_GUARDS, CAPITAL_ENTRANCE_BANNERS, CAPITAL_METALS, CAPITAL_HORSE_PEN, CAPITAL_LEGACY_HORSE_PEN,
     CAPITAL_PREVIOUS_COURTYARD_PEN, CAPITAL_PEN_BOUNDS, CAPITAL_PEN_FEEDERS, CAPITAL_PEN_OBJECTS,
@@ -1756,6 +1757,7 @@ export function initNeonBruiser(): Cleanup {
         // Zombie Variables
         let cactusSnakes = [];
         const removedSnakeIds = new Set();
+        const snakeCacti = [];
         const removedLeviathanIds = new Set();
         let cactusPoisons = [];
         let zombies = []; // Host-side zombie state and meshes
@@ -1986,6 +1988,34 @@ export function initNeonBruiser(): Cleanup {
         let currentGameMode = 'survival'; // 'survival', 'freedom'
         let physicsMode = 'normal'; // 'normal', 'moon', 'bouncy'
         let currentWorldName = 'My World';
+        const killedMobIds = new Set<string>();
+        let nextMobNumber = 0;
+
+        function newMobId(type) {
+            return `${type}_${Date.now()}_${nextMobNumber++}_${Math.random().toString(36).slice(2)}`;
+        }
+
+        function restoreMobDeaths(ids) {
+            killedMobIds.clear();
+            if (Array.isArray(ids)) {
+                for (const id of ids) if (typeof id === 'string') killedMobIds.add(id);
+            }
+        }
+
+        function recordMobDeath(mob) {
+            if (isHost && typeof mob.id === 'string') killedMobIds.add(mob.id);
+        }
+
+        function markMobDead(mob) {
+            mob.isDead = true;
+            mob.deathTime = 0;
+            recordMobDeath(mob);
+        }
+
+        function markVillagerDead(villager) {
+            markMobDead(villager);
+            if (isHost) sendNetworkMessage({ type: 'villager-killed', id: villager.id });
+        }
         let activeWorldId = null;
         let minedStoneCoords = new Set();
         let choppedTreeCoords = new Set();
@@ -3200,6 +3230,7 @@ export function initNeonBruiser(): Cleanup {
             ];
             
             spawnPoints.forEach(pt => {
+                if (killedMobIds.has(pt.id)) return;
                 const mesh = createQuantumCubeMesh();
                 const y = getTerrainHeight(pt.x, pt.z);
                 mesh.position.set(pt.x, y, pt.z);
@@ -3499,7 +3530,7 @@ export function initNeonBruiser(): Cleanup {
         }
 
         function spawnSingleBeeForHive(hx, hy, hz) {
-            const id = Math.random().toString(36).substr(2, 6);
+            const id = newMobId('bee');
             const mesh = createBeeMesh();
             const startX = hx + (Math.random() - 0.5) * 2;
             const startY = hy - 0.5 - Math.random() * 0.5;
@@ -4887,13 +4918,15 @@ export function initNeonBruiser(): Cleanup {
             ];
 
             spawnPoints.forEach((sp, idx) => {
+                const id = 'crystal_leviathan_' + idx;
+                if (killedMobIds.has(id)) return;
                 const levData = createCrystalLeviathanMesh();
                 const posVec = new THREE.Vector3(sp.x, sp.y, sp.z);
                 levData.mesh.position.copy(posVec);
                 scene.add(levData.mesh);
 
                 crystalLeviathans.push({
-                    id: 'crystal_leviathan_' + idx,
+                    id,
                     hp: 200,
                     maxHp: 200,
                     pos: posVec.clone(),
@@ -4966,6 +4999,7 @@ export function initNeonBruiser(): Cleanup {
             }
             lev.hp = 0;
             lev.state = 'falling';
+            recordMobDeath(lev);
             lev.fallVelocity = new THREE.Vector3((Math.random() - 0.5) * 6, -6.0, (Math.random() - 0.5) * 6);
             lev.spinVelocity = new THREE.Vector3((Math.random() - 0.5) * 3, (Math.random() - 0.5) * 2, (Math.random() - 0.5) * 3);
             spawnCrystalExplosionParticles(lev.pos, 35);
@@ -5468,6 +5502,34 @@ export function initNeonBruiser(): Cleanup {
             for (const [name, boxes] of Object.entries(masonry)) {
                 strongholdBricks.add(group, 'capital', name, boxes);
             }
+            const roofGroup = new THREE.Group();
+            roofGroup.name = 'capitalTowerRoofs';
+            const roofMaterial = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .85, flatShading: true });
+            for (const roof of CAPITAL_TOWER_ROOFS) {
+                const courses = 12;
+                const cone = new THREE.ConeGeometry(roof.radius, roof.height, CAPITAL_TOWER_ROOF_SIDES, courses);
+                const geometry = cone.toNonIndexed();
+                cone.dispose();
+                const positions = geometry.getAttribute('position');
+                const colors = new Float32Array(positions.count * 3);
+                const color = new THREE.Color();
+                for (let i = 0; i < positions.count; i += 3) {
+                    const height = (positions.getY(i) + positions.getY(i + 1) + positions.getY(i + 2)) / 3;
+                    const course = Math.floor((height / roof.height + .5) * courses + .001);
+                    const angle = Math.atan2(positions.getX(i) + positions.getX(i + 1) + positions.getX(i + 2),
+                        positions.getZ(i) + positions.getZ(i + 1) + positions.getZ(i + 2));
+                    const panel = Math.round(angle * CAPITAL_TOWER_ROOF_SIDES / (2 * Math.PI));
+                    color.setHex(course === 0 ? 0x283141 : 0x46617d);
+                    color.multiplyScalar(1 + .07 * Math.sin(panel * 2.4) + .045 * Math.cos(course * 1.8));
+                    for (let vertex = i; vertex < i + 3; vertex++) color.toArray(colors, vertex * 3);
+                }
+                geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+                const mesh = new THREE.Mesh(geometry, roofMaterial);
+                mesh.position.set(roof.x, roof.baseY + roof.height / 2, roof.z);
+                mesh.castShadow = mesh.receiveShadow = true;
+                roofGroup.add(mesh);
+            }
+            group.add(roofGroup);
             capitalGarden = createCapitalGarden();
             bucketSources.set(capitalGarden.essenceSurface, 'elementium_essence_bucket');
             group.add(capitalGarden.group);
@@ -5874,7 +5936,18 @@ export function initNeonBruiser(): Cleanup {
         }
 
         // Spawn trees and houses procedurally
-        function createCactusSnake(cactus, green) {
+        function resetCactusSnakes() {
+            cactusSnakes.forEach(snake => scene.remove(snake.mesh || snake.head, snake.neck));
+            cactusSnakes = [];
+            cactusPoisons = [];
+            removedSnakeIds.clear();
+            snakeCacti.forEach(({ cactus, material }, index) => {
+                const id = `cactus_snake_${index}`;
+                if (!killedMobIds.has(id)) createCactusSnake(cactus, material, id);
+            });
+        }
+
+        function createCactusSnake(cactus, green, id = `cactus_snake_${cactusSnakes.length}`) {
             const base = new THREE.Vector3(cactus.position.x, cactus.position.y + 2, cactus.position.z);
             const neck = new THREE.Group();
             const segments = [];
@@ -5909,7 +5982,7 @@ export function initNeonBruiser(): Cleanup {
             head.add(mouth);
             head.position.copy(base);
             scene.add(head);
-            cactusSnakes.push({id: `cactus_snake_${cactusSnakes.length}`, base, head, neck, closed, mouth, petals, segments, direction: new THREE.Vector3(0, 1, 0), health: 80, extension: 0, cooldown: 0, mouthOpen: 0, dead: false, deathTime: 0});
+            cactusSnakes.push({id, base, head, neck, closed, mouth, petals, segments, direction: new THREE.Vector3(0, 1, 0), health: 80, extension: 0, cooldown: 0, mouthOpen: 0, dead: false, deathTime: 0});
         }
 
         function prepareCactusSnakeRemains(snake) {
@@ -5935,7 +6008,11 @@ export function initNeonBruiser(): Cleanup {
             }
             snake.health = Math.max(0, snake.health - damage);
             AudioSynth.playHit();
-            if (!snake.health) { snake.dead = true; snake.deathTime = 0; }
+            if (!snake.health) {
+                snake.dead = true;
+                snake.deathTime = 0;
+                recordMobDeath(snake);
+            }
         }
 
         function updateCactusSnakes(delta) {
@@ -6265,9 +6342,7 @@ export function initNeonBruiser(): Cleanup {
                 });
             });
 
-            cactusSnakes = [];
-            removedSnakeIds.clear();
-            cactusPoisons = [];
+            snakeCacti.length = 0;
             // 7. Spawn Cacti in Desert (center x: 350, z: -350)
             const cactusGreenMat = new THREE.MeshStandardMaterial({ color: 0x2e6f40, roughness: 0.9 });
             const cactusGeo = new THREE.CylinderGeometry(0.15, 0.15, 2.5, 6);
@@ -6314,8 +6389,9 @@ export function initNeonBruiser(): Cleanup {
                 }
                 
                 scene.add(cactusGroup);
-                if (hidesSnake) createCactusSnake(cactusGroup, cactusGreenMat);
+                if (hidesSnake) snakeCacti.push({ cactus: cactusGroup, material: cactusGreenMat });
             }
+            resetCactusSnakes();
 
             // 8. Spawn Cherry Trees (center x: -150, z: -350)
             const cherryTrunkGeo = sharedCherryTrunkGeo;
@@ -7264,7 +7340,7 @@ export function initNeonBruiser(): Cleanup {
                                 
                                 if (cH - fH > 3.0) {
                                     const mobId = `cave_mob_${c.cx}_${c.cz}_${m}`;
-                                    if (!zombies.some(z => z.id === mobId)) {
+                                    if (isHost && !killedMobIds.has(mobId) && !zombies.some(z => z.id === mobId)) {
                                         const rType = hashCoords(c.cx + m, c.cz + m);
                                         let type, health, mesh;
                                         if (rType < 0.35) {
@@ -8876,18 +8952,17 @@ export function initNeonBruiser(): Cleanup {
             zombies.forEach(z => {
                 if (z.type === 'stronghold_guard' && !z.isDead) {
                     z.health = 0;
-                    z.isDead = true;
-                    z.deathTime = 0;
+                    markMobDead(z);
                     killedCount++;
                 }
             });
             addChatMessage("Stronghold Guards killed! Mimics spawned at the villages.", "system");
-            spawnHouseMimicsAtVillages();
+            spawnHouseMimicsAtVillages(true);
         }
 
-        function spawnHouseMimicAt(x, z) {
+        function spawnHouseMimicAt(x, z, id) {
+            if (killedMobIds.has(id) || zombies.some(z => z.id === id)) return;
             const y = getTerrainHeight(x, z, false);
-            const id = 'house_mimic_' + Date.now() + '_' + Math.floor(Math.random() * 1000);
             const mesh = createHouseMimicMesh(x < -200);
             mesh.position.set(x, y, z);
             scene.add(mesh);
@@ -8921,7 +8996,7 @@ export function initNeonBruiser(): Cleanup {
             });
         }
 
-        function spawnHouseMimicsAtVillages() {
+        function spawnHouseMimicsAtVillages(extra = false) {
             // Village 1: main island village (around -80, -80)
             for (let k = 0; k < 1; k++) {
                 let v1X = -80, v1Z = -80;
@@ -8936,7 +9011,7 @@ export function initNeonBruiser(): Cleanup {
                         break;
                     }
                 }
-                spawnHouseMimicAt(v1X, v1Z);
+                spawnHouseMimicAt(v1X, v1Z, extra ? newMobId('house_mimic') : 'house_mimic_village_1');
             }
             
             // Village 2: savanna island village (around -350, 250)
@@ -8953,7 +9028,7 @@ export function initNeonBruiser(): Cleanup {
                         break;
                     }
                 }
-                spawnHouseMimicAt(v2X, v2Z);
+                spawnHouseMimicAt(v2X, v2Z, extra ? newMobId('house_mimic') : 'house_mimic_village_2');
             }
         }
 
@@ -10058,8 +10133,7 @@ export function initNeonBruiser(): Cleanup {
                                     if ((z.type === 'crawling_tree' || z.type === 'mimic_mushroom') && finalDamage < ADMIN_MOB_DAMAGE / 3) {
                                         handleMimicSettle(z);
                                     } else {
-                                        z.isDead = true;
-                                        z.deathTime = 0;
+                                        markMobDead(z);
                                         handleZombieDeathDrops(z);
                                     }
                                 }
@@ -10125,8 +10199,7 @@ export function initNeonBruiser(): Cleanup {
                             v.kx = kDir.x;
                             v.kz = kDir.y;
                             if (v.health <= 0) {
-                                v.isDead = true;
-                                v.deathTime = 0;
+                                markVillagerDead(v);
                             }
                             
                             triggerHouseMimicsAggro(vx, vz);
@@ -10159,28 +10232,8 @@ export function initNeonBruiser(): Cleanup {
                         const dotXZ = lookDirXZ.dot(toAXZ);
                         if (dotXZ > 0.45 || distXZ < 1.6) {
                             AudioSynth.playHit();
-                            flashAnimalRed(a.mesh);
                             const kDir = new THREE.Vector2(ax - myX, az - myZ).normalize().multiplyScalar(knockbackPower);
-                            
-                            a.health = Math.max(0, a.health - damage);
-                            a.kx = kDir.x;
-                            a.kz = kDir.y;
-                            if (a.health <= 0) {
-                                a.isDead = true;
-                                a.deathTime = 0;
-                                handleAnimalDeathDrops(a);
-                                if (a.type === 'chunk_mimic') saveWorld(false);
-                            }
-                            
-                            if (isConnected) {
-                                sendNetworkMessage({
-                                    type: 'damage-animal',
-                                    id: a.id,
-                                    damage: damage,
-                                    kx: kDir.x,
-                                    kz: kDir.y
-                                });
-                            }
+                            hitAnimal(a, damage, kDir.x, kDir.y);
                             opponentHit = true;
                             break; // hit one animal per strike
                         }
@@ -10210,6 +10263,7 @@ export function initNeonBruiser(): Cleanup {
                                 
                                 if (b.hp <= 0) {
                                     b.mesh.rotation.x = Math.PI;
+                                    recordMobDeath(b);
                                 }
                                 opponentHit = true;
                                 break;
@@ -10281,6 +10335,7 @@ export function initNeonBruiser(): Cleanup {
                                 c.vz += kDir.y * 0.3;
                                 
                                 if (c.hp <= 0) {
+                                    recordMobDeath(c);
                                     scene.remove(c.mesh);
                                     if (c.rider === 'local' || (ridingCube && ridingCube.id === c.id)) {
                                         ridingCube = null;
@@ -10771,6 +10826,7 @@ export function initNeonBruiser(): Cleanup {
                 physicsMode: physicsMode,
                 date: new Date().toLocaleString(),
                 removedStrongholdBricks: strongholdBricks.removedIds(),
+                killedMobIds: [...killedMobIds],
                 capitalObjectsGenerated,
                 capitalChestLootInitialized,
                 capitalExtraBedsGenerated,
@@ -10872,12 +10928,8 @@ export function initNeonBruiser(): Cleanup {
                  animate();
              }
              
-             resetGameScene();
+             resetGameScene(save);
              restoreStrongholdBricks(save.removedStrongholdBricks);
-             if (Array.isArray(save.chunkMimics)) {
-                 setMimicBurrows(Array.isArray(save.mimicBurrows) ? save.mimicBurrows : []);
-                 restoreChunkMimics(save.chunkMimics);
-             }
              
              if (save.savedCycleMs !== undefined) {
                  const totalCycleMs = CYCLE_DURATION * 1000;
@@ -11632,21 +11684,7 @@ export function initNeonBruiser(): Cleanup {
             hasSpawnedZombiesThisNight = false;
             
             if (isHost) {
-                const villagerData = [];
-                const villageCenter1 = { x: -78, z: -78 };
-                for (let i = 0; i < 5; i++) {
-                    const id = Math.random().toString(36).substr(2, 6);
-                    const vx = villageCenter1.x + (Math.random() - 0.5) * 25;
-                    const vz = villageCenter1.z + (Math.random() - 0.5) * 25;
-                    villagerData.push({ id, x: vx, z: vz, villageCenterX: villageCenter1.x, villageCenterZ: villageCenter1.z });
-                }
-                const villageCenter2 = { x: -350, z: 250 };
-                for (let i = 0; i < 5; i++) {
-                    const id = Math.random().toString(36).substr(2, 6);
-                    const vx = villageCenter2.x + (Math.random() - 0.5) * 25;
-                    const vz = villageCenter2.z + (Math.random() - 0.5) * 25;
-                    villagerData.push({ id, x: vx, z: vz, villageCenterX: villageCenter2.x, villageCenterZ: villageCenter2.z });
-                }
+                const villagerData = initialVillagePopulation();
                 spawnVillagers(villagerData);
                 spawnInitialAnimals();
                 spawnCrawlingTrees();
@@ -11685,7 +11723,8 @@ export function initNeonBruiser(): Cleanup {
             requestPointerLock();
         }
 
-        function resetGameScene() {
+        function resetGameScene(save?) {
+            restoreMobDeaths(save?.killedMobIds);
             restoreStrongholdBricks([]);
             capitalObjectsGenerated = false;
             capitalChestLootInitialized = false;
@@ -11797,23 +11836,10 @@ export function initNeonBruiser(): Cleanup {
             const oppCard = document.querySelector('.opponent-card');
             if (oppCard) oppCard.style.display = isConnected ? 'flex' : 'none';
  
-            const villagerData = [];
-            const villageCenter1 = { x: -78, z: -78 };
-            for (let i = 0; i < 5; i++) {
-                const id = Math.random().toString(36).substr(2, 6);
-                const vx = villageCenter1.x + (Math.random() - 0.5) * 25;
-                const vz = villageCenter1.z + (Math.random() - 0.5) * 25;
-                villagerData.push({ id, x: vx, z: vz, villageCenterX: villageCenter1.x, villageCenterZ: villageCenter1.z });
-            }
-            const villageCenter2 = { x: -350, z: 250 };
-            for (let i = 0; i < 5; i++) {
-                const id = Math.random().toString(36).substr(2, 6);
-                const vx = villageCenter2.x + (Math.random() - 0.5) * 25;
-                const vz = villageCenter2.z + (Math.random() - 0.5) * 25;
-                villagerData.push({ id, x: vx, z: vz, villageCenterX: villageCenter2.x, villageCenterZ: villageCenter2.z });
-            }
+            const villagerData = initialVillagePopulation();
             spawnVillagers(villagerData);
-            spawnInitialAnimals();
+            spawnInitialAnimals(save);
+            resetCactusSnakes();
             if (!scene.getObjectByName("floatingIslands")) {
                 spawnFloatingIslands();
             } else {
@@ -11850,12 +11876,21 @@ export function initNeonBruiser(): Cleanup {
             switch(msg.type) {
                 case 'damage-animal':
                     if (isHost) {
-                        const a = animals.find(a => a.type === 'chunk_mimic' && a.id === msg.id && !a.isDead);
-                        if (a && Number.isFinite(msg.damage) && msg.damage > 0) {
-                            a.health = Math.max(0, a.health - msg.damage);
-                            flashAnimalRed(a.mesh);
-                            if (a.health <= 0) { a.isDead = true; a.deathTime = 0; handleAnimalDeathDrops(a); saveWorld(false); }
+                        const animal = animals.find(a => a.id === msg.id && !a.isDead);
+                        if (animal && Number.isFinite(msg.damage) && msg.damage > 0) {
+                            hitAnimal(animal, msg.damage, Number.isFinite(msg.kx) ? msg.kx : 0, Number.isFinite(msg.kz) ? msg.kz : 0, true);
                         }
+                    }
+                    break;
+                case 'animal-killed':
+                    if (!isHost) {
+                        const animal = animals.find(a => a.id === msg.id && !a.isDead);
+                        if (animal) {
+                            animal.health = 0;
+                            markMobDead(animal);
+                            if (msg.dropLoot) handleAnimalDeathDrops(animal);
+                        }
+                        if (typeof msg.id === 'string') killedMobIds.add(msg.id);
                     }
                     break;
                 case 'chunk-player':
@@ -11914,6 +11949,21 @@ export function initNeonBruiser(): Cleanup {
                     }
                     break;
                 case 'init-map':
+                    if (!isHost) {
+                        restoreMobDeaths(msg.killedMobIds);
+                        for (let i = animals.length - 1; i >= 0; i--) {
+                            if (!killedMobIds.has(animals[i].id)) continue;
+                            scene.remove(animals[i].mesh);
+                            animals.splice(i, 1);
+                        }
+                        resetCactusSnakes();
+                        if (scene.getObjectByName('floatingIslands')) spawnCrystalLeviathans();
+                        for (let i = quantumCubes.length - 1; i >= 0; i--) {
+                            if (!killedMobIds.has(quantumCubes[i].id)) continue;
+                            scene.remove(quantumCubes[i].mesh);
+                            quantumCubes.splice(i, 1);
+                        }
+                    }
                     restoreStrongholdBricks(msg.removedStrongholdBricks);
                     capitalObjectsGenerated = !!msg.capitalObjectsGenerated;
                     capitalChestLootInitialized = !!msg.capitalChestLootInitialized;
@@ -12544,6 +12594,7 @@ export function initNeonBruiser(): Cleanup {
                             beesAngerStartTime = Date.now();
                             if (b.hp <= 0) {
                                 b.mesh.rotation.x = Math.PI;
+                                recordMobDeath(b);
                             }
                         }
                     }
@@ -12616,8 +12667,7 @@ export function initNeonBruiser(): Cleanup {
                                 if ((z.type === 'crawling_tree' || z.type === 'mimic_mushroom') && finalDamage < ADMIN_MOB_DAMAGE / 3) {
                                     handleMimicSettle(z);
                                 } else {
-                                    z.isDead = true;
-                                    z.deathTime = 0;
+                                    markMobDead(z);
                                     handleZombieDeathDrops(z);
                                 }
                             }
@@ -12629,7 +12679,18 @@ export function initNeonBruiser(): Cleanup {
                         spawnVillagers(msg.villagers);
                     }
                     break;
+                case 'villager-killed':
+                    if (!isHost) {
+                        const villager = villagers.find(v => v.id === msg.id && !v.isDead);
+                        if (villager) {
+                            villager.health = 0;
+                            markMobDead(villager);
+                        }
+                        if (typeof msg.id === 'string') killedMobIds.add(msg.id);
+                    }
+                    break;
                 case 'damage-villager':
+                    if (!isHost) break;
                     const v = villagers.find(x => x.id === msg.id);
                     if (v && !v.isDead) {
                         v.health = Math.max(0, v.health - msg.damage);
@@ -12637,8 +12698,7 @@ export function initNeonBruiser(): Cleanup {
                         v.kz = msg.kz;
                         flashVillagerRed(v.mesh);
                         if (v.health <= 0) {
-                            v.isDead = true;
-                            v.deathTime = 0;
+                            markVillagerDead(v);
                         }
                         if (isHost) {
                             triggerHouseMimicsAggro(v.mesh.position.x, v.mesh.position.z);
@@ -12682,6 +12742,7 @@ export function initNeonBruiser(): Cleanup {
                             }
                             flashZombieRed(cube.mesh);
                             if (cube.hp <= 0) {
+                                recordMobDeath(cube);
                                 scene.remove(cube.mesh);
                                 if (cube.rider === 'local' || (ridingCube && ridingCube.id === cube.id)) {
                                     ridingCube = null;
@@ -12717,6 +12778,7 @@ export function initNeonBruiser(): Cleanup {
             sendNetworkMessage({
                 type: 'init-map',
                 removedStrongholdBricks: strongholdBricks.removedIds(),
+                killedMobIds: [...killedMobIds],
                 capitalObjectsGenerated,
                 capitalChestLootInitialized,
                 capitalExtraBedsGenerated,
@@ -12776,21 +12838,7 @@ export function initNeonBruiser(): Cleanup {
                     let turretZ = -78;
 
                     // Host generates villagers
-                    const villagerData = [];
-                    const villageCenter1 = { x: -78, z: -78 };
-                    for (let i = 0; i < 5; i++) {
-                        const id = Math.random().toString(36).substr(2, 6);
-                        const vx = villageCenter1.x + (Math.random() - 0.5) * 25;
-                        const vz = villageCenter1.z + (Math.random() - 0.5) * 25;
-                        villagerData.push({ id, x: vx, z: vz, villageCenterX: villageCenter1.x, villageCenterZ: villageCenter1.z });
-                    }
-                    const villageCenter2 = { x: -350, z: 250 };
-                    for (let i = 0; i < 5; i++) {
-                        const id = Math.random().toString(36).substr(2, 6);
-                        const vx = villageCenter2.x + (Math.random() - 0.5) * 25;
-                        const vz = villageCenter2.z + (Math.random() - 0.5) * 25;
-                        villagerData.push({ id, x: vx, z: vz, villageCenterX: villageCenter2.x, villageCenterZ: villageCenter2.z });
-                    }
+                    const villagerData = initialVillagePopulation();
                     
                     setTimeout(() => {
                         sendMapToPeer(turretX, turretZ, villagerData);
@@ -14458,6 +14506,8 @@ export function initNeonBruiser(): Cleanup {
             const totalVX = velocity.x + knockbackVel.x;
             const totalVZ = velocity.z + knockbackVel.z;
 
+            const previousX = camera.position.x;
+            const previousZ = camera.position.z;
             if (!nearLadder) {
                 moveRight(-totalVX * delta);
                 moveForward(-totalVZ * delta);
@@ -14700,8 +14750,35 @@ export function initNeonBruiser(): Cleanup {
                 }
             }
 
+            const roof = atCapital && CAPITAL_TOWER_ROOFS.find(roof =>
+                camera.position.y + Math.max(0, velocity.y * delta) + .2 >= roof.baseY &&
+                Math.hypot(camera.position.x - roof.x, camera.position.z - roof.z) <= roof.radius + .4);
+            let roofSurface = roof ? capitalTowerRoofSurface(roof, camera.position.x, camera.position.z) : undefined;
+            const oldRoofSurface = roof ? capitalTowerRoofSurface(roof, previousX, previousZ) : undefined;
+            if (roofSurface !== undefined && oldRoofSurface === undefined &&
+                camera.position.y + .2 > roof.baseY && camera.position.y - 1.6 < roofSurface) {
+                camera.position.x = previousX;
+                camera.position.z = previousZ;
+                velocity.x = velocity.z = 0;
+                roofSurface = undefined;
+            }
+
             const previousEyeY = camera.position.y;
             camera.position.y += velocity.y * delta;
+            if (roofSurface !== undefined) {
+                const landingY = roofSurface + 1.6;
+                const ceilingY = roof.baseY - .2;
+                if (velocity.y <= 0 && camera.position.y <= landingY &&
+                    (previousEyeY >= landingY - 1e-6 ||
+                        (oldRoofSurface !== undefined && previousEyeY >= oldRoofSurface + 1.6 - 1e-6))) {
+                    camera.position.y = landingY;
+                    velocity.y = 0;
+                    groundedThisFrame = true;
+                } else if (velocity.y > 0 && previousEyeY <= ceilingY && camera.position.y >= ceilingY) {
+                    camera.position.y = ceilingY;
+                    velocity.y = 0;
+                }
+            }
 
             // Resolve vertical AABB collision with placed blocks (grounding & head bump)
             visitPlacedSolids(obj => {
@@ -14980,8 +15057,7 @@ export function initNeonBruiser(): Cleanup {
                                 if ((z.type === 'crawling_tree' || z.type === 'mimic_mushroom') && mobDamage < ADMIN_MOB_DAMAGE / 3) {
                                     handleMimicSettle(z);
                                 } else {
-                                    z.isDead = true;
-                                    z.deathTime = 0;
+                                    markMobDead(z);
                                     handleZombieDeathDrops(z);
                                 }
                             }
@@ -15042,8 +15118,7 @@ export function initNeonBruiser(): Cleanup {
                         v.kx = kVel.x * 12.0;
                         v.kz = kVel.z * 12.0;
                         if (v.health <= 0) {
-                            v.isDead = true;
-                            v.deathTime = 0;
+                            markVillagerDead(v);
                         }
                         
                         if (isHost) {
@@ -15076,27 +15151,8 @@ export function initNeonBruiser(): Cleanup {
                     if (aDist < 1.5) {
                         animalHit = true;
                         AudioSynth.playHit();
-                        flashAnimalRed(a.mesh);
                         const kVel = arrow.vel.clone().normalize();
-                        
-                        a.health = Math.max(0, a.health - mobDamage);
-                        a.kx = kVel.x * 12.0;
-                        a.kz = kVel.z * 12.0;
-                        if (a.health <= 0) {
-                            a.isDead = true;
-                            a.deathTime = 0;
-                            handleAnimalDeathDrops(a);
-                        }
-                        
-                        if (isConnected) {
-                            sendNetworkMessage({
-                                type: 'damage-animal',
-                                id: a.id,
-                                damage: mobDamage,
-                                kx: kVel.x * 12.0,
-                                kz: kVel.z * 12.0
-                            });
-                        }
+                        hitAnimal(a, mobDamage, kVel.x * 12, kVel.z * 12);
                         scene.remove(arrow.mesh);
                         localArrows.splice(i, 1);
                         break;
@@ -15122,6 +15178,7 @@ export function initNeonBruiser(): Cleanup {
                             
                             if (b.hp <= 0) {
                                 b.mesh.rotation.x = Math.PI;
+                                recordMobDeath(b);
                             }
                             
                             scene.remove(arrow.mesh);
@@ -15303,8 +15360,7 @@ export function initNeonBruiser(): Cleanup {
                             v.kz = kVel.z;
                             flashVillagerRed(v.mesh);
                             if (v.health <= 0) {
-                                v.isDead = true;
-                                v.deathTime = 0;
+                                markVillagerDead(v);
                             }
                             
                             sendNetworkMessage({
@@ -15385,8 +15441,7 @@ export function initNeonBruiser(): Cleanup {
                             v.kz = kVel.z;
                             flashVillagerRed(v.mesh);
                             if (v.health <= 0) {
-                                v.isDead = true;
-                                v.deathTime = 0;
+                                markVillagerDead(v);
                             }
                             
                             sendNetworkMessage({
@@ -20964,8 +21019,7 @@ export function initNeonBruiser(): Cleanup {
                                 if (z.type === 'crawling_tree' || z.type === 'mimic_mushroom') {
                                     handleMimicSettle(z);
                                 } else {
-                                    z.isDead = true;
-                                    z.deathTime = 0;
+                                    markMobDead(z);
                                     handleZombieDeathDrops(z);
                                 }
                             }
@@ -20990,8 +21044,7 @@ export function initNeonBruiser(): Cleanup {
                             v.kx = vkDir.x * vKnockback;
                             v.kz = vkDir.y * vKnockback;
                             if (v.health <= 0) {
-                                v.isDead = true;
-                                v.deathTime = 0;
+                                markVillagerDead(v);
                             }
                             flashVillagerRed(v.mesh);
                             
@@ -21413,7 +21466,7 @@ export function initNeonBruiser(): Cleanup {
                 
                 const id = `crawling_tree_${idx}`;
                 // Avoid duplicating if already exists
-                if (zombies.some(z => z.id === id)) return;
+                if (killedMobIds.has(id) || zombies.some(z => z.id === id)) return;
                 
                 const mesh = createCrawlingTreeMesh();
                 mesh.zombieType = 'crawling_tree';
@@ -21465,7 +21518,7 @@ export function initNeonBruiser(): Cleanup {
                 const ty = land.y;
                 
                 const id = `crawling_tree_p2_${idx}`;
-                if (zombies.some(z => z.id === id)) return;
+                if (killedMobIds.has(id) || zombies.some(z => z.id === id)) return;
                 
                 const mesh = createCrawlingTreeMesh();
                 mesh.zombieType = 'crawling_tree';
@@ -21517,7 +21570,7 @@ export function initNeonBruiser(): Cleanup {
                 const ty = land.y;
                 
                 const id = `crawling_tree_stronghold_${idx}`;
-                if (zombies.some(z => z.id === id)) return;
+                if (killedMobIds.has(id) || zombies.some(z => z.id === id)) return;
                 
                 const mesh = createCrawlingTreeMesh();
                 mesh.zombieType = 'crawling_tree';
@@ -21604,7 +21657,7 @@ export function initNeonBruiser(): Cleanup {
                 
                 const id = `mimic_mushroom_${idx}`;
                 // Avoid duplicating if already exists
-                if (zombies.some(z => z.id === id)) return;
+                if (killedMobIds.has(id) || zombies.some(z => z.id === id)) return;
                 
                 const colorHex = colors[Math.floor(Math.random() * colors.length)];
                 const mesh = createMimicMushroomMesh(colorHex);
@@ -23543,7 +23596,7 @@ export function initNeonBruiser(): Cleanup {
 
         function spawnMoreZombies(count) {
             for (let i = 0; i < count; i++) {
-                const id = Math.random().toString(36).substr(2, 6);
+                const id = newMobId('night_mob');
                 let zx, zz;
                 
                 // Check if player or opponent is in the desert biome
@@ -23712,7 +23765,7 @@ export function initNeonBruiser(): Cleanup {
             ];
             
             guardsData.forEach(gd => {
-                if (zombies.some(z => z.id === gd.id)) return;
+                if (killedMobIds.has(gd.id) || zombies.some(z => z.id === gd.id)) return;
                 
                 const gy = gd.levelY !== undefined ? gd.levelY : getTerrainHeight(gd.x, gd.z, false);
                 const mesh = createStrongholdGuardMesh();
@@ -24290,8 +24343,7 @@ export function initNeonBruiser(): Cleanup {
                     spawnFireParticles(z.mesh.position, 1);
                     
                     if (z.health <= 0) {
-                        z.isDead = true;
-                        z.deathTime = 0;
+                        markMobDead(z);
                         handleZombieDeathDrops(z);
                         continue;
                     }
@@ -24304,8 +24356,7 @@ export function initNeonBruiser(): Cleanup {
                     spawnFireParticles(z.mesh.position, 1);
                     
                     if (z.health <= 0) {
-                        z.isDead = true;
-                        z.deathTime = 0;
+                        markMobDead(z);
                         handleZombieDeathDrops(z);
                         continue;
                     }
@@ -24395,9 +24446,8 @@ export function initNeonBruiser(): Cleanup {
                                 z: z.mesh.position.z
                             });
                             
-                            z.isDead = true;
                             z.health = 0;
-                            z.deathTime = 0;
+                            markMobDead(z);
                             z.isHissing = false;
                             z.mesh.scale.setScalar(1);
                             continue;
@@ -24608,8 +24658,7 @@ export function initNeonBruiser(): Cleanup {
                         flashVillagerRed(v.mesh);
                         
                         if (v.health <= 0) {
-                            v.isDead = true;
-                            v.deathTime = 0;
+                            markVillagerDead(v);
                         }
                         
                         sendNetworkMessage({
@@ -25217,6 +25266,22 @@ export function initNeonBruiser(): Cleanup {
             }, 250);
         }
 
+        function hitAnimal(animal, damage, kx, kz, peerHit = false) {
+            flashAnimalRed(animal.mesh);
+            if (isConnected && !isHost) {
+                sendNetworkMessage({ type: 'damage-animal', id: animal.id, damage, kx, kz });
+                return;
+            }
+            animal.health = Math.max(0, animal.health - damage);
+            animal.kx = kx;
+            animal.kz = kz;
+            if (animal.health > 0) return;
+            markMobDead(animal);
+            handleAnimalDeathDrops(animal);
+            if (animal.type === 'chunk_mimic') saveWorld(false);
+            if (isHost) sendNetworkMessage({ type: 'animal-killed', id: animal.id, dropLoot: peerHit });
+        }
+
         function handleAnimalDeathDrops(animal) {
             if (animal.type === 'chunk_mimic') {
                 if (animal.hasSaddle) spawnDroppedFood('saddle', animal.mesh.position);
@@ -25250,8 +25315,7 @@ export function initNeonBruiser(): Cleanup {
         function handleMimicSettle(z) {
             if (z.type === 'mimic_mushroom') {
                 z.health = 0;
-                z.isDead = true;
-                z.deathTime = 0;
+                markMobDead(z);
                 z.state = 'dead';
                 z.wakeUpTime = null;
                 return;
@@ -25402,11 +25466,22 @@ export function initNeonBruiser(): Cleanup {
             return group;
         }
 
+        function initialVillagePopulation() {
+            return [{ x: -78, z: -78 }, { x: -350, z: 250 }].flatMap(({ x, z }, village) =>
+                Array.from({ length: 5 }, (_, slot) => ({
+                    id: `villager_${village}_${slot}`,
+                    x: x + (Math.random() - .5) * 25,
+                    z: z + (Math.random() - .5) * 25,
+                    villageCenterX: x, villageCenterZ: z
+                })));
+        }
+
         function spawnVillagers(villagerData) {
             clearVillagers();
             if (!villagerData) return;
             
             villagerData.forEach(vd => {
+                if (killedMobIds.has(vd.id)) return;
                 const vcx = vd.villageCenterX !== undefined ? vd.villageCenterX : vd.x;
                 const vcz = vd.villageCenterZ !== undefined ? vd.villageCenterZ : vd.z;
                 const inC = vd.inCave || false;
@@ -25974,16 +26049,18 @@ export function initNeonBruiser(): Cleanup {
         }
         function restoreChunkMimics(data) {
             for (let i=animals.length-1;i>=0;i--) if (animals[i].type==='chunk_mimic') { scene.remove(animals[i].mesh); animals.splice(i,1); }
-            data.forEach(createChunkMimic);
+            data.filter(mob => !killedMobIds.has(mob.id)).forEach(createChunkMimic);
         }
         function spawnChunkMimics() {
             const zones=[[70,40,0x568344,'stone'],[-50,50,0x417837,'stone'],[-150,-350,0x558750,'stone'],[-350,250,0x898747,'stone'],[350,-350,0xd9c780,'sand'],[250,350,0x777777,'stone'],[420,50,0x777777,'stone']];
             zones.forEach(([cx,cz,color,food],i) => {
+                const id = 'chunk_mimic_' + i;
+                if (killedMobIds.has(id)) return;
                 for (let attempt=0;attempt<100;attempt++) {
                     const x=cx+(Math.random()-0.5)*100,z=cz+(Math.random()-0.5)*100,y=getTerrainHeight(x,z,false,false,undefined,true);
                     if (y<=WATER_Y) continue;
                     const sizes=[[2,2],[3,3],[3,4]], [width,depth]=sizes[Math.floor(Math.random()*sizes.length)];
-                    createChunkMimic({id:'chunk_mimic_'+i,x,y,z,width,depth,color,food,tamed:false,hasSaddle:false}); break;
+                    createChunkMimic({id,x,y,z,width,depth,color,food,tamed:false,hasSaddle:false}); break;
                 }
             });
         }
@@ -26049,6 +26126,8 @@ export function initNeonBruiser(): Cleanup {
 
         function spawnAnimalsInZone(type, count, cx, cz, r, health) {
             for (let c = 0; c < count; c++) {
+                const id = `animal_${type}_${cx}_${cz}_${c}`;
+                if (killedMobIds.has(id)) continue;
                 let ax = 0, az = 0, ay = 0;
                 let foundSpot = false;
                 for (let attempts = 0; attempts < 30; attempts++) {
@@ -26099,7 +26178,7 @@ export function initNeonBruiser(): Cleanup {
                 }
                 
                 animals.push(Object.assign({
-                    id: Math.random().toString(36).substr(2, 6),
+                    id,
                     type: type,
                     mesh: mesh,
                     x: ax,
@@ -26126,7 +26205,7 @@ export function initNeonBruiser(): Cleanup {
             const restingRows = [1.8, 3.65, 6.4, 3.15, 6.95, 1.15];
             for (let i = 0; i < coats.length; i++) {
                 const id = `capital_pen_horse_${i + 1}`;
-                if (animals.some(animal => animal.id === id)) continue;
+                if (killedMobIds.has(id) || animals.some(animal => animal.id === id)) continue;
                 const feeder = CAPITAL_PEN_FEEDERS[Math.floor(i / 3)];
                 const lane = (i % 3 - 1) * 1.09;
                 const mesh = createHorseMesh(coats[i]);
@@ -26222,11 +26301,15 @@ export function initNeonBruiser(): Cleanup {
             horse.z = pos.z;
         }
 
-        function spawnInitialAnimals() {
+        function spawnInitialAnimals(save?) {
             clearAnimals();
             spawnCapitalPenHorses();
-            
-            spawnChunkMimics();
+            if (Array.isArray(save?.chunkMimics)) {
+                setMimicBurrows(Array.isArray(save.mimicBurrows) ? save.mimicBurrows : []);
+                restoreChunkMimics(save.chunkMimics);
+            } else if (isHost) {
+                spawnChunkMimics();
+            }
             // 1. Plains / Spawn Biome (more animals, spread out!)
             spawnAnimalsInZone('pig', 10, 70, 40, 50, 25);
             spawnAnimalsInZone('cow', 10, 90, -20, 50, 40);
@@ -26256,6 +26339,8 @@ export function initNeonBruiser(): Cleanup {
 
             // 5. Dedicated Tropical Reef turtle spawning (spawn in reef area)
             for (let c = 0; c < 12; c++) {
+                const id = `animal_turtle_${c}`;
+                if (killedMobIds.has(id)) continue;
                 const angle = Math.random() * Math.PI * 2;
                 const dist = Math.random() * 70;
                 const ax = 0 + Math.cos(angle) * dist;
@@ -26269,7 +26354,7 @@ export function initNeonBruiser(): Cleanup {
                     scene.add(mesh);
                     
                     animals.push({
-                        id: Math.random().toString(36).substr(2, 6),
+                        id,
                         type: 'turtle',
                         mesh: mesh,
                         x: ax,
