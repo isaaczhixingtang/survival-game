@@ -2941,25 +2941,58 @@ describe('Survivalism Game Tests', () => {
       }
       expect(roll).toHaveBeenCalledTimes(4);
     });
-    it('renders distant terrain at the same world coordinates used by physics and preserves felled trees', () => {
+    it('restores Capital terrain at the physics height after same-chunk reloads and preserves felled trees', () => {
       api.startNewWorld();
-      api.camera.position.set(-3480, 4.6, 3930); api.updateChunks();
-      const mesh = api.scene.getObjectByName('overworldChunk:-9,10');
-      expect(mesh.position.x).toBe(-3600); expect(mesh.position.z).toBe(4000);
-      expect(mesh.matrix.elements[12]).toBe(-3600);
-      expect(mesh.matrix.elements[14]).toBe(4000);
-      const pos = mesh.geometry.attributes.position;
-      for (let i = 0; i < pos.count; i += 41) {
-        expect(pos.getY(i)).toBeCloseTo(api.getTerrainHeight(pos.getX(i) - 3600, pos.getZ(i) + 4000), 4);
-      }
+      const spawn = api.camera.position.clone();
+      const { x, z, baseY } = api.CAPITAL;
+      api.camera.position.set(x, baseY + 1.6, z + 30);
+      api.updateChunks();
+
+      const scene: THREE.Scene = api.scene;
+      const capitalChunk = 'overworldChunk:-9,10';
+      const expectTerrain = (stage: string) => {
+        for (const [name, centerX, sampleX, sampleZ] of [
+          [capitalChunk, -3600, x, z + 30],
+          ['overworldChunk:-8,10', -3200, x + 90, z],
+        ] as const) {
+          const mesh = scene.getObjectByName(name) as THREE.Mesh;
+          expect(mesh, `${name} is missing ${stage}`).toBeDefined();
+          expect(mesh.visible).toBe(true);
+          mesh.updateWorldMatrix(true, false);
+          expect(mesh.matrixWorld.elements[12]).toBe(centerX);
+          expect(mesh.matrixWorld.elements[14]).toBe(4000);
+          const pos = mesh.geometry.attributes.position;
+          for (let i = 0; i < pos.count; i += 41) {
+            expect(pos.getY(i)).toBeCloseTo(api.getTerrainHeight(pos.getX(i) + centerX, pos.getZ(i) + 4000), 4);
+          }
+          const ray = new THREE.Raycaster(new THREE.Vector3(sampleX, 20, sampleZ), new THREE.Vector3(0, -1, 0));
+          expect(ray.intersectObject(mesh, false)[0]?.point.y).toBeCloseTo(api.getTerrainHeight(sampleX, sampleZ), 4);
+        }
+      };
+      expectTerrain('before saving');
+
       const tree = api.CAPITAL_TREES[0];
-      api.handleNetworkMessage(JSON.stringify({ type: 'chop-tree', x: tree.x, z: tree.z }));
-      api.saveWorld(false); const save = api.getSavedWorlds()[0];
-      expect(save.choppedTreeCoords).toContain(`${tree.x.toFixed(1)},${tree.z.toFixed(1)}`);
-      api.loadWorld(save.id);
-      const renderedTree = (api.scene as THREE.Scene).getObjectsByProperty('isGroup', true)
+      const findTree = () => scene.getObjectsByProperty('isGroup', true)
         .find(o => Math.abs(o.position.x - tree.x) < .01 && Math.abs(o.position.z - tree.z) < .01);
-      expect(renderedTree?.visible).toBe(false);
+      expect(findTree()?.visible).toBe(true);
+      api.handleNetworkMessage(JSON.stringify({ type: 'chop-tree', x: tree.x, z: tree.z }));
+      api.saveWorld(false);
+      const save = api.getSavedWorlds()[0];
+      expect(save.choppedTreeCoords).toContain(`${tree.x.toFixed(1)},${tree.z.toFixed(1)}`);
+      for (let reload = 1; reload <= 2; reload++) {
+        api.loadWorld(save.id);
+        expect(api.camera.position.toArray()).toEqual([x, baseY + 1.6, z + 30]);
+        expectTerrain(`after reload ${reload}`);
+        expect(findTree()?.visible).toBe(false);
+      }
+
+      api.camera.position.copy(spawn);
+      api.updateChunks();
+      expect(scene.getObjectByName(capitalChunk)).toBeUndefined();
+      api.camera.position.set(x, baseY + 1.6, z + 30);
+      api.updateChunks();
+      expectTerrain('after returning to the Capital');
+      expect(findTree()?.visible).toBe(false);
     });
     it('keeps the main, rear and tower entrances passable and preserves both east-side ladders', () => {
       api.startNewWorld();
