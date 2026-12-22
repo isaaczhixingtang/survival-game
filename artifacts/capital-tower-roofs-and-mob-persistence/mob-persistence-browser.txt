@@ -1,0 +1,116 @@
+Mob persistence in Chromium
+
+The same scenario ran against main at 32fc134 and against the working tree.
+The browser harness positioned the player, dealt lethal hits through the game
+combat handlers, and clicked Respawn at Spawn, Save and Quit, and Play.
+The cave was re-entered after both respawn and reopening to force regeneration.
+
+Main regenerated the cave mob after respawn. Reopening the save also brought
+back the Capital guard and pen horse. Main assigned fresh random IDs to sheep
+on load, so the absence of the old sheep ID does not verify a saved death.
+
+The updated game kept the cave mob absent after respawn, recorded all four
+deaths in the save, and kept all four absent after reopening. Another guard
+and horse remained alive. Both browser runs completed their assertions.
+
+BASELINE
+{
+  "guardId": "capital_guard_1",
+  "horseId": "capital_pen_horse_1",
+  "caveId": "cave_mob_0_2_0",
+  "sheepId": "j50cjg",
+  "stages": {
+    "beforeKills": {
+      "capital_guard_1": "alive",
+      "capital_pen_horse_1": "alive",
+      "j50cjg": "alive",
+      "cave_mob_0_2_0": "alive"
+    },
+    "caveMobImmediatelyAfterKill": "dead",
+    "afterKills": {
+      "capital_guard_1": "dead",
+      "capital_pen_horse_1": "dead",
+      "j50cjg": "dead",
+      "cave_mob_0_2_0": "absent"
+    },
+    "deathScreen": {
+      "health": 0,
+      "visible": "flex"
+    },
+    "respawnHealth": 100,
+    "afterRespawnAndCaveReentry": {
+      "capital_guard_1": "dead",
+      "capital_pen_horse_1": "dead",
+      "j50cjg": "dead",
+      "cave_mob_0_2_0": "alive"
+    },
+    "savedKilledIds": "(missing)",
+    "quitReturnedToLobby": true,
+    "reopenedSave": true,
+    "afterReopening": {
+      "capital_guard_1": "alive",
+      "capital_pen_horse_1": "alive",
+      "j50cjg": "absent",
+      "cave_mob_0_2_0": "alive"
+    },
+    "survivingGuard": true,
+    "survivingHorse": true
+  }
+}
+
+UPDATED WORKING TREE
+{
+  "guardId": "capital_guard_1",
+  "horseId": "capital_pen_horse_1",
+  "caveId": "cave_mob_0_2_0",
+  "sheepId": "animal_sheep_80_70_0",
+  "stages": {
+    "beforeKills": {
+      "capital_guard_1": "alive",
+      "capital_pen_horse_1": "alive",
+      "animal_sheep_80_70_0": "alive",
+      "cave_mob_0_2_0": "alive"
+    },
+    "caveMobImmediatelyAfterKill": "dead",
+    "afterKills": {
+      "capital_guard_1": "dead",
+      "capital_pen_horse_1": "dead",
+      "animal_sheep_80_70_0": "dead",
+      "cave_mob_0_2_0": "absent"
+    },
+    "deathScreen": {
+      "health": 0,
+      "visible": "flex"
+    },
+    "respawnHealth": 100,
+    "afterRespawnAndCaveReentry": {
+      "capital_guard_1": "dead",
+      "capital_pen_horse_1": "dead",
+      "animal_sheep_80_70_0": "dead",
+      "cave_mob_0_2_0": "absent"
+    },
+    "savedKilledIds": [
+      "cave_mob_0_2_0",
+      "capital_guard_1",
+      "capital_pen_horse_1",
+      "animal_sheep_80_70_0"
+    ],
+    "quitReturnedToLobby": true,
+    "reopenedSave": true,
+    "afterReopening": {
+      "capital_guard_1": "absent",
+      "capital_pen_horse_1": "absent",
+      "animal_sheep_80_70_0": "absent",
+      "cave_mob_0_2_0": "absent"
+    },
+    "survivingGuard": true,
+    "survivingHorse": true
+  }
+}
+Captured both roofs in new-world
+Captured both roofs in existing-world
+
+LOCAL MULTIPLAYER
+Two isolated Chromium contexts communicated over a local WebRTC data channel.
+The host ignored a guest death declaration, applied guest melee damage, and broadcast the lethal result.
+Only the host saved the death. A new map snapshot omitted the dead horse from the guest.
