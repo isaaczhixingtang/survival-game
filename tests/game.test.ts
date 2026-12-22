@@ -197,6 +197,19 @@ describe('Survivalism Game Tests', () => {
     document.body.innerHTML = '';
   });
 
+  it('persists and restores a synchronized rocky ground hole', () => {
+    api.startNewWorld();
+    const id = api.getSavedWorlds()[0].id;
+    const before = api.getTerrainHeight(420, 50);
+    api.handleNetworkMessage(JSON.stringify({ type: 'dig-rocky-hole', key: '420,50' }));
+    expect(api.getTerrainHeight(420, 50)).toBeCloseTo(before - 0.8);
+    expect(api.getSavedWorlds()[0].minedRockyHoles).toContain('420,50');
+    api.loadWorld(id);
+    expect(api.getTerrainHeight(420, 50)).toBeCloseTo(before - 0.8);
+    api.startNewWorld();
+    expect(api.getTerrainHeight(420, 50)).toBeCloseTo(before);
+  });
+
   describe('Buckets', () => {
     const lake = new THREE.Vector3(-45, -.5, 60);
     const essence = CAPITAL_ELEMENTIUM_ESSENCE[0];

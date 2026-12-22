@@ -30,6 +30,7 @@ import { ladderClimbInput, shouldReleaseLadder } from './ladderClimbing';
 import { rollRockyGold, METAL_RECIPES, goldSmeltRecipe } from './goldProgression';
 import { benchCraftLayout } from './benchCraftLayout';
 import { advanceWalkSwing, walkSwingOffset } from './walkSwing';
+import { rockyHoleDepth, rockyHoleKey } from './rockyGround';
 import { createMiningCracks } from './miningCracks';
 import { createElementiumOreMesh, drawElementiumOre } from './elementiumOre';
 import { BRICK_SIZE, createBrickMaterial, createStrongholdBricks, type StrongholdBrick } from './strongholdBricks';
@@ -1063,6 +1064,7 @@ export function initNeonBruiser(): Cleanup {
             choppedTreeCoords = new Set();
             minedCoralCoords = new Set();
             minedDesertHoles = new Set();
+            clearRockyHoles();
             
             // Hide menu overlays
             const newGameScreen = document.getElementById('new-game-settings-screen');
@@ -2035,6 +2037,7 @@ export function initNeonBruiser(): Cleanup {
         let choppedTreeCoords = new Set();
         let minedCoralCoords = new Set();
         let minedDesertHoles = new Set();
+        let minedRockyHoles = new Set();
         let highestYSinceGrounded = 0;
         let recoveryTime = null;
         let mountainTumble = null;
@@ -2087,7 +2090,7 @@ export function initNeonBruiser(): Cleanup {
 
         // Terrain & Decoration
         const TERRAIN_SIZE = 1600;
-        const terrainSegments = 320;
+        const terrainSegments = 640;
         const terrainTileSegments = 80;
         let terrainGeometry;
         const terrainTiles = [];
@@ -2547,6 +2550,10 @@ export function initNeonBruiser(): Cleanup {
                 }
             }
             
+            if (!ignoreMinedHoles && minedRockyHoles.size > 0) {
+                h -= rockyHoleDepth(x, z, minedRockyHoles);
+            }
+
             // Apply mined desert holes
             if (!ignoreMinedHoles && typeof minedDesertHoles !== 'undefined' && minedDesertHoles && minedDesertHoles.size > 0) {
                 if (d2Sq < 34225) {
@@ -2765,7 +2772,7 @@ export function initNeonBruiser(): Cleanup {
             const positions = terrainGeometry.attributes.position.array;
             const colors = terrainGeometry.attributes.color.array;
             let changed = false;
-            const editRadius = 3;
+            const editRadius = 4;
             for (let i = 0; i < positions.length; i += 3) {
                 const x = positions[i];
                 const z = positions[i+2];
@@ -2793,6 +2800,26 @@ export function initNeonBruiser(): Cleanup {
                     syncTerrainTile(tile);
                 }
             }
+        }
+
+        function clearRockyHoles() {
+            const previous = Array.from(minedRockyHoles);
+            minedRockyHoles.clear();
+            previous.forEach(key => {
+                const [x, z] = key.split(',').map(Number);
+                updateTerrainMeshNear(x, z);
+            });
+        }
+
+        function addRockyHole(key, sendNetwork = true) {
+            if (typeof key !== 'string') return;
+            const parts = key.split(',');
+            const [x, z] = parts.map(Number);
+            if (parts.length !== 2 || !Number.isFinite(x) || !Number.isFinite(z) ||
+                Math.hypot(x - 420, z - 50) >= 95 || rockyHoleKey(x, z) !== key || minedRockyHoles.has(key)) return;
+            minedRockyHoles.add(key);
+            updateTerrainMeshNear(x, z);
+            if (sendNetwork && isConnected) sendNetworkMessage({ type: 'dig-rocky-hole', key });
         }
 
         function addMinedDesertHole(hx, hz, sendNetwork = true) {
@@ -10886,6 +10913,7 @@ export function initNeonBruiser(): Cleanup {
                   choppedTreeCoords: Array.from(choppedTreeCoords),
                   minedCoralCoords: Array.from(minedCoralCoords),
                   minedDesertHoles: Array.from(minedDesertHoles),
+                  minedRockyHoles: Array.from(minedRockyHoles),
                   obtainedItems: Array.from(obtainedItems)
              };
             
@@ -11005,7 +11033,10 @@ export function initNeonBruiser(): Cleanup {
              minedStoneCoords = new Set(save.minedStoneCoords || []);
              choppedTreeCoords = new Set(save.choppedTreeCoords || []);
              minedCoralCoords = new Set(save.minedCoralCoords || []);
+             clearRockyHoles();
              minedDesertHoles = new Set(save.minedDesertHoles || []);
+             minedRockyHoles = new Set(save.minedRockyHoles || []);
+             minedRockyHoles.forEach(key => { const [x, z] = key.split(',').map(Number); updateTerrainMeshNear(x, z); });
              
              if (typeof resetWorldStones === 'function') resetWorldStones();
              if (typeof resetWorldCorals === 'function') resetWorldCorals();
@@ -11605,6 +11636,7 @@ export function initNeonBruiser(): Cleanup {
             worldStones = [];
             minedCoralCoords = new Set();
             minedDesertHoles = new Set();
+            clearRockyHoles();
             activeChest = null;
             chestUIOpen = false;
             updateHotbarUI();
@@ -11820,6 +11852,7 @@ export function initNeonBruiser(): Cleanup {
             choppedTreeCoords = new Set();
             minedCoralCoords = new Set();
             minedDesertHoles = new Set();
+            clearRockyHoles();
             obtainedItems.clear();
             obtainedItems.add('wooden_axe');
             obtainedItems.add('crafting_bench');
@@ -12005,6 +12038,7 @@ export function initNeonBruiser(): Cleanup {
                     choppedTreeCoords.clear();
                     minedCoralCoords.clear();
                     minedDesertHoles.clear();
+                    clearRockyHoles();
                     
                     // Spawn synced turret
                     if (msg.turretX !== undefined && msg.turretZ !== undefined) {
@@ -12077,6 +12111,9 @@ export function initNeonBruiser(): Cleanup {
                                 updateTerrainMeshNear(parseFloat(parts[0]), parseFloat(parts[1]));
                             }
                         });
+                    }
+                    if (msg.minedRockyHoles) {
+                        msg.minedRockyHoles.forEach(key => addRockyHole(key, false));
                     }
                     if (msg.choppedTreeCoords) {
                         msg.choppedTreeCoords.forEach(coord => {
@@ -12336,6 +12373,10 @@ export function initNeonBruiser(): Cleanup {
                     if (tLog) {
                         harvestLog(tLog, false);
                     }
+                    break;
+                case 'dig-rocky-hole':
+                    addRockyHole(msg.key, false);
+                    if (isHost) saveWorld(false);
                     break;
                 case 'dig-desert-hole':
                     addMinedDesertHole(msg.x, msg.z, false);
@@ -12839,7 +12880,8 @@ export function initNeonBruiser(): Cleanup {
                 minedStoneCoords: Array.from(minedStoneCoords),
                 choppedTreeCoords: Array.from(choppedTreeCoords),
                 minedCoralCoords: Array.from(minedCoralCoords),
-                minedDesertHoles: Array.from(minedDesertHoles)
+                minedDesertHoles: Array.from(minedDesertHoles),
+                minedRockyHoles: Array.from(minedRockyHoles)
             });
         }
 
@@ -27976,6 +28018,8 @@ export function initNeonBruiser(): Cleanup {
                             
                             if (groundHits >= 6) {
                                 groundHits = 0;
+                                addRockyHole(rockyHoleKey(camera.position.x, camera.position.z));
+                                if (isHost) saveWorld(false);
                                 const scale = 2.0;
                                 spawnDroppedFood('stone', camera.position.clone().add(new THREE.Vector3(0, -1.0, 0)), scale);
                                 addChatMessage("Mined rocky ground!", "system");
