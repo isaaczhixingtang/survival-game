@@ -18,3 +18,25 @@ describe('rocky ground holes', () => {
         expect(rockyHoleDepth(500, 50, restored)).toBe(0);
     });
 });
+
+describe('deep rocky mining', () => {
+    it('uses the deepest absolute layer and reads legacy holes', async () => {
+        const { rockyHoleLayers } = await import('../src/game/rockyGround');
+        const holes = ['420,50', '420,50,12', '420,50,3'];
+        expect(rockyHoleLayers('420,50', holes)).toBe(12);
+        expect(rockyHoleDepth(420, 50, holes)).toBeCloseTo(9.6);
+        expect(rockyHoleLayers('420,50', ['420,50'])).toBe(1);
+    });
+
+    it('generates a deterministic 18-piece deposit at about y -30 to -40', async () => {
+        const { graniteDepositAt, graniteLayer } = await import('../src/game/rockyGround');
+        const x = Array.from({ length: 70 }, (_, i) => 335 + i * 2.5).find(x => graniteDepositAt(x, 50))!;
+        const base = 3;
+        const layers = Array.from({ length: 60 }, (_, i) => i + 1).filter(layer => graniteLayer(base, layer, x, 50));
+        expect(layers).toHaveLength(9);
+        expect(layers.length * 2).toBe(18);
+        expect(base - layers[0] * ROCKY_HOLE_DEPTH).toBeLessThanOrEqual(-30);
+        expect(base - layers[8] * ROCKY_HOLE_DEPTH).toBeGreaterThan(-40);
+        expect(graniteDepositAt(x, 50)).toBe(graniteDepositAt(x, 50));
+    });
+});

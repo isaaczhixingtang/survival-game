@@ -210,6 +210,49 @@ describe('Survivalism Game Tests', () => {
     expect(api.getTerrainHeight(420, 50)).toBeCloseTo(before);
   });
 
+  it('synchronizes and persists absolute rocky excavation depth out of order', () => {
+    api.startNewWorld();
+    const id = api.getSavedWorlds()[0].id;
+    const before = api.getTerrainHeight(420, 50);
+    api.handleNetworkMessage(JSON.stringify({ type: 'dig-rocky-hole', key: '420,50,45' }));
+    api.handleNetworkMessage(JSON.stringify({ type: 'dig-rocky-hole', key: '420,50,2' }));
+    expect(api.getTerrainHeight(420, 50)).toBeCloseTo(before - 36);
+    expect(api.getSavedWorlds()[0].minedRockyHoles).toContain('420,50,45');
+    api.loadWorld(id);
+    expect(api.getTerrainHeight(420, 50)).toBeCloseTo(before - 36);
+  });
+
+  it('mines granite from a deep seam and collects it in inventory', async () => {
+    const { graniteDepositAt, graniteLayer } = await import('../src/game/rockyGround');
+    api.startNewWorld();
+    const x = Array.from({ length: 60 }, (_, i) => 345 + i * 2.5).find(x => graniteDepositAt(x, 50))!;
+    const base = api.getTerrainHeight(x, 50);
+    const layer = Array.from({ length: 60 }, (_, i) => i + 1).find(i => graniteLayer(base, i, x, 50))!;
+    api.handleNetworkMessage(JSON.stringify({ type: 'dig-rocky-hole', key: `${x},50,${layer - 1}` }));
+    api.camera.position.set(x, api.getTerrainHeight(x, 50) + 1.6, 50);
+    api.camera.lookAt(x, api.camera.position.y - 2, 50);
+    api.hotbarItems[0] = 'copper_pickaxe';
+    api.hotbarCounts[0] = 1;
+    api.isLocked = true;
+    api.onKeyDown({ code: 'Digit1' });
+    let time = Date.now();
+    vi.spyOn(Date, 'now').mockImplementation(() => time);
+    api.onWindowMouseDown(new MouseEvent('mousedown', { button: 0 }));
+    for (let i = 0; i < 3; i++) {
+      time += 500;
+      api.updateContinuousMining(0.5);
+    }
+    api.onWindowMouseUp(new MouseEvent('mouseup', { button: 0 }));
+    expect(api.droppedFoods.filter((drop: any) => drop.type === 'granite')).toHaveLength(2);
+    api.camera.position.y = api.getTerrainHeight(x, 50) + 1.6;
+    api.updateDroppedFoods(0.1);
+    expect(api.countItem('granite')).toBe(2);
+    const id = api.getSavedWorlds()[0].id;
+    api.saveWorld(false);
+    api.loadWorld(id);
+    expect(api.countItem('granite')).toBe(2);
+  });
+
   describe('Buckets', () => {
     const lake = new THREE.Vector3(-45, -.5, 60);
     const essence = CAPITAL_ELEMENTIUM_ESSENCE[0];
