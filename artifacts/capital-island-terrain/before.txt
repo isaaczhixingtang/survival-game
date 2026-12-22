@@ -1,0 +1,31 @@
+
+> neon-bruiser@1.0.0 test
+> vitest run tests/game.test.ts -t restores Capital terrain
+
+
+ RUN  v4.1.10 /Users/isaac/Documents/GitHub/survival-game/.worktrees/bro-fix-capital-island-terrain
+
+ ❯ tests/game.test.ts (173 tests | 1 failed | 172 skipped) 849ms
+       × restores Capital terrain at the physics height after same-chunk reloads and preserves felled trees 848ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/game.test.ts > Survivalism Game Tests > Capital stronghold integration > restores Capital terrain at the physics height after same-chunk reloads and preserves felled trees
+AssertionError: overworldChunk:-9,10 is missing after reload 1: expected undefined to be defined
+ ❯ expectTerrain tests/game.test.ts:2959:55
+    2957|         ] as const) {
+    2958|           const mesh = scene.getObjectByName(name) as THREE.Mesh;
+    2959|           expect(mesh, `${name} is missing ${stage}`).toBeDefined();
+       |                                                       ^
+    2960|           expect(mesh.visible).toBe(true);
+    2961|           mesh.updateWorldMatrix(true, false);
+ ❯ tests/game.test.ts:2985:9
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 172 skipped (173)
+   Start at  14:38:31
+   Duration  2.30s (transform 684ms, setup 0ms, import 799ms, tests 849ms, environment 530ms)
+

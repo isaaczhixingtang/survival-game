@@ -1,0 +1,13 @@
+
+> neon-bruiser@1.0.0 test
+> vitest run tests/game.test.ts -t restores Capital terrain
+
+
+ RUN  v4.1.10 /Users/isaac/Documents/GitHub/survival-game/.worktrees/bro-fix-capital-island-terrain
+
+
+ Test Files  1 passed (1)
+      Tests  1 passed | 172 skipped (173)
+   Start at  14:38:40
+   Duration  2.96s (transform 903ms, setup 0ms, import 1.08s, tests 1.13s, environment 625ms)
+

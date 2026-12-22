@@ -11742,6 +11742,10 @@ export function initNeonBruiser(): Cleanup {
                 }
             }
             loadedChunks.clear();
+            // Rebuild terrain even when the next world loads in the same chunk and dimension.
+            lastPlayerCX = null;
+            lastPlayerCZ = null;
+            lastPlayerInCave = null;
 
             caveEntrances.forEach(ent => scene.remove(ent.mesh));
             caveEntrances.length = 0;
