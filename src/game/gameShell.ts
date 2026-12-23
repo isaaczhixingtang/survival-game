@@ -365,6 +365,7 @@ export const gameShellHtml = `<div id="canvas-container"></div>
         <div id="minecraft-hotbar"></div>
     </div>
 
+    <div id="xray-status" style="display:none; position:fixed; top:170px; left:20px; z-index:20; color:#ffb6d5; background:#151b29dd; padding:8px 12px; border:1px solid #ff9dc7; border-radius:5px; pointer-events:none;">X-RAY ON · Pink: granite · Blue: coal · Red: iron · Gold: copper</div>
     <!-- Large Inventory Overlay -->
     <div id="large-inventory-overlay">
         <div id="inventory-slots-panel" class="inventory-panel" style="max-width: 900px; width: 95%; display: flex; flex-direction: row; gap: 30px; align-items: stretch; justify-content: center;">
@@ -377,12 +378,13 @@ export const gameShellHtml = `<div id="canvas-container"></div>
                         <div id="inventory-armor-row" style="display: flex; gap: 8px;"></div>
                     </div>
                 </div>
+                <button id="btn-admin-xray" class="btn btn-cyan" style="display: none;" aria-pressed="false" onclick="toggleAdminXray()">X-ray: OFF</button>
                 <button id="btn-admin-item-menu" class="btn btn-cyan" style="display: none;" onclick="openAdminItemMenu()">Item Menu</button>
                 <div id="inventory-grid" class="inventory-grid-container"></div>
                 <div class="inventory-divider"></div>
                 <div class="inventory-hotbar-label">Hotbar</div>
                 <div id="inventory-hotbar-row" class="inventory-grid-container"></div>
-                <button id="btn-close-inventory" class="btn btn-cyan" style="margin-top: 10px; width: 100%;" onclick="toggleInventoryOverlay()">Close Inventory [E]</button>
+                <button id="btn-close-inventory" class="btn btn-cyan" style="margin-top: 10px; width: 100%;" onclick="toggleInventoryOverlay()">Close Inventory [E / X]</button>
             </div>
             
             <!-- Vertical Divider -->

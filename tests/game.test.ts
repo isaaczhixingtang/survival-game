@@ -2639,6 +2639,33 @@ describe('Survivalism Game Tests', () => {
     };
     const tap = (code: string, repeat = false) => api.onKeyDown({code, repeat, preventDefault() {}});
 
+    it('gates X-ray, supports X, and removes the overlay on disable and session reset', () => {
+      api.startNewWorld();
+      tap('KeyX');
+      const button = document.getElementById('btn-admin-xray')!;
+      expect(button.style.display).toBe('none');
+      (window as any).toggleAdminXray();
+      expect(api.scene.getObjectByName('admin-xray')).toBeUndefined();
+      tap('KeyX'); unlock(); tap('KeyX');
+      expect(button.style.display).not.toBe('none');
+      (window as any).toggleAdminXray();
+      expect(button.getAttribute('aria-pressed')).toBe('true');
+      expect(api.scene.getObjectByName('admin-xray')).toBeDefined();
+      const stone = { x: 12345, y: 4, z: 12345, type: 'iron_ore', mesh: { visible: true } };
+      api.worldStones.push(stone); api.refreshXray();
+      const hasStone = () => api.scene.getObjectByName('admin-xray').children.some((m: any) => m.position.x === stone.x && m.position.z === stone.z);
+      expect(hasStone()).toBe(true);
+      stone.mesh.visible = false; api.refreshXray();
+      expect(hasStone()).toBe(false);
+      api.worldStones.pop();
+      (window as any).toggleAdminXray();
+      expect(api.scene.getObjectByName('admin-xray')).toBeUndefined();
+      (window as any).toggleAdminXray();
+      api.autoSaveAndExit(true);
+      expect(api.scene.getObjectByName('admin-xray')).toBeUndefined();
+      expect(button.getAttribute('aria-pressed')).toBe('false');
+    });
+
     it('gates the catalog, audits every recipe/drop/placeable, and resets access with the session', () => {
       api.startNewWorld();
       api.toggleInventoryOverlay();
