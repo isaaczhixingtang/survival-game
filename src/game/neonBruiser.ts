@@ -30,7 +30,7 @@ import { ladderClimbInput, shouldReleaseLadder } from './ladderClimbing';
 import { rollRockyGold, METAL_RECIPES, goldSmeltRecipe } from './goldProgression';
 import { benchCraftLayout } from './benchCraftLayout';
 import { advanceWalkSwing, walkSwingOffset } from './walkSwing';
-import { rockyHoleDepth, rockyHoleKey } from './rockyGround';
+import { rockyHoleDepth, rockyHoleKey, rockyHoleLayers, graniteLayer, ROCKY_HOLE_DEPTH, ROCKY_MIN_Y } from './rockyGround';
 import { createMiningCracks } from './miningCracks';
 import { createElementiumOreMesh, drawElementiumOre } from './elementiumOre';
 import { BRICK_SIZE, createBrickMaterial, createStrongholdBricks, type StrongholdBrick } from './strongholdBricks';
@@ -2783,7 +2783,14 @@ export function initNeonBruiser(): Cleanup {
                     const newY = getTerrainHeight(x, z, false, false, undefined, true);
                     positions[i+1] = newY;
                     
-                    const col = getTerrainColor(x, z, newY);
+                    let col = getTerrainColor(x, z, newY);
+                    const key = rockyHoleKey(x, z);
+                    const [gx, gz] = key.split(',').map(Number);
+                    const layer = rockyHoleLayers(key, minedRockyHoles);
+                    if (layer && graniteLayer(getTerrainHeight(gx, gz, false, true), layer, gx, gz)) {
+                        const fleck = Math.abs(Math.sin(x * 13.17 + z * 7.31));
+                        col = new THREE.Color(fleck > 0.8 ? 0x353432 : fleck > 0.6 ? 0x918b80 : 0xc87950);
+                    }
                     colors[i] = col.r;
                     colors[i+1] = col.g;
                     colors[i+2] = col.b;
@@ -2811,15 +2818,23 @@ export function initNeonBruiser(): Cleanup {
             });
         }
 
-        function addRockyHole(key, sendNetwork = true) {
-            if (typeof key !== 'string') return;
-            const parts = key.split(',');
+        function addRockyHole(entry, sendNetwork = true) {
+            if (typeof entry !== 'string') return false;
+            const parts = entry.split(',');
             const [x, z] = parts.map(Number);
-            if (parts.length !== 2 || !Number.isFinite(x) || !Number.isFinite(z) ||
-                Math.hypot(x - 420, z - 50) >= 95 || rockyHoleKey(x, z) !== key || minedRockyHoles.has(key)) return;
-            minedRockyHoles.add(key);
+            const key = `${parts[0]},${parts[1]}`;
+            const layers = parts.length === 2 ? 1 : Number(parts[2]);
+            if (parts.length < 2 || parts.length > 3 || !Number.isFinite(x) || !Number.isFinite(z) ||
+                !Number.isInteger(layers) || layers < 1 || layers > 100 ||
+                Math.hypot(x - 420, z - 50) >= 95 || rockyHoleKey(x, z) !== key ||
+                layers <= rockyHoleLayers(key, minedRockyHoles)) return false;
+            for (const old of minedRockyHoles) {
+                if (old === key || old.startsWith(key + ',')) minedRockyHoles.delete(old);
+            }
+            minedRockyHoles.add(layers === 1 ? key : `${key},${layers}`);
             updateTerrainMeshNear(x, z);
-            if (sendNetwork && isConnected) sendNetworkMessage({ type: 'dig-rocky-hole', key });
+            if (sendNetwork && isConnected) sendNetworkMessage({ type: 'dig-rocky-hole', key: layers === 1 ? key : `${key},${layers}` });
+            return true;
         }
 
         function addMinedDesertHole(hx, hz, sendNetwork = true) {
@@ -3124,7 +3139,11 @@ export function initNeonBruiser(): Cleanup {
             const desertHole = new THREE.Path();
             desertHole.absarc(150, 550, 170, 0, Math.PI * 2, true);
             oceanShape.holes.push(desertHole);
-            
+            // The rocky island is solid land, including excavations below sea level.
+            const rockyOceanHole = new THREE.Path();
+            rockyOceanHole.absarc(220, 150, 95, 0, Math.PI * 2, true);
+            oceanShape.holes.push(rockyOceanHole);
+
             const oceanGeo = new THREE.ShapeGeometry(oceanShape);
             const oceanMat = new THREE.MeshStandardMaterial({
                 color: 0x0f3060, // Deep ocean blue
@@ -13775,7 +13794,7 @@ export function initNeonBruiser(): Cleanup {
             const pDistToLake = Math.sqrt(pdx * pdx + pdz * pdz);
             const inQuantumLands = (camera.position.x > 1400);
 
-            const isSubmergedOverworld = !inQuantumLands && !playerInCave && (pDistToLake < LAKE_RADIUS || getTerrainHeight(camera.position.x, camera.position.z, false) <= WATER_Y) && camera.position.y <= WATER_Y;
+            const isSubmergedOverworld = !inQuantumLands && !playerInCave && (pDistToLake < LAKE_RADIUS || getTerrainHeight(camera.position.x, camera.position.z, false, Math.hypot(camera.position.x - 420, camera.position.z - 50) < 95) <= WATER_Y) && camera.position.y <= WATER_Y;
             const isSubmergedCave = false;
             const isSubmergedQuantum = inQuantumLands && camera.position.y <= -39.0;
 
@@ -14442,7 +14461,7 @@ export function initNeonBruiser(): Cleanup {
                     });
                 }
 
-                isPlayerInWater = inWaterfall || (!inQuantum && !inDesert && (initialPDistToLake < LAKE_RADIUS || initialTerrainY <= WATER_Y) && camera.position.y < WATER_Y + 1.8);
+                isPlayerInWater = inWaterfall || (!inQuantum && !inDesert && (initialPDistToLake < LAKE_RADIUS || getTerrainHeight(camera.position.x, camera.position.z, false, Math.hypot(camera.position.x - 420, camera.position.z - 50) < 95) <= WATER_Y) && camera.position.y < WATER_Y + 1.8);
             }
 
             const predictedY = camera.position.y + Math.min(0, velocity.y) * delta - 21.56 * delta * delta;
@@ -15035,7 +15054,7 @@ export function initNeonBruiser(): Cleanup {
             if (playerInCave) {
                 isPlayerInWater = false;
             } else {
-                isPlayerInWater = !inQuantum && (pDistToLake < LAKE_RADIUS || terrainY <= WATER_Y) && camera.position.y < WATER_Y + 1.8;
+                isPlayerInWater = !inQuantum && (pDistToLake < LAKE_RADIUS || getTerrainHeight(camera.position.x, camera.position.z, false, Math.hypot(camera.position.x - 420, camera.position.z - 50) < 95) <= WATER_Y) && camera.position.y < WATER_Y + 1.8;
             }
             if (isPlayerInWater) {
                 if (myBurnTime > 0) {
@@ -16877,6 +16896,7 @@ export function initNeonBruiser(): Cleanup {
             copper_pickaxe: '⛏️',
             copper_axe: '🪓',
             copper_sword: '⚔️',
+            granite: '🪨',
             limestone: '⬜',
             flint: '☄️',
             flint_and_steel: '🔥',
@@ -16952,6 +16972,7 @@ export function initNeonBruiser(): Cleanup {
             copper_pickaxe: 'Copper Pickaxe',
             copper_axe: 'Copper Axe',
             copper_sword: 'Copper Sword',
+            granite: 'Granite',
             limestone: 'Limestone',
             flint: 'Flint',
             flint_and_steel: 'Flint and Steel',
@@ -17794,6 +17815,11 @@ export function initNeonBruiser(): Cleanup {
                 ctx.arc(36, 26, 2, 0, Math.PI*2);
                 ctx.fill();
             }
+            else if (type === 'granite') {
+                ctx.fillStyle = '#c7774e';
+                ctx.beginPath(); ctx.moveTo(10, 39); ctx.lineTo(16, 18); ctx.lineTo(37, 12); ctx.lineTo(53, 28); ctx.lineTo(49, 47); ctx.lineTo(24, 52); ctx.closePath(); ctx.fill();
+                for (const [x, y, color] of [[19,25,'#302f2c'],[32,20,'#77746b'],[43,31,'#292b2b'],[24,40,'#bdb1a0'],[35,38,'#47443e'],[17,34,'#e6a079'],[40,44,'#89847a']]) { ctx.fillStyle = color; ctx.fillRect(x, y, 5, 5); }
+            }
             else if (type === 'limestone') {
                 ctx.fillStyle = '#eae6df'; // white/light cream
                 ctx.fillRect(12, 12, 40, 40);
@@ -18622,6 +18648,18 @@ export function initNeonBruiser(): Cleanup {
                 const mesh = new THREE.Mesh(new THREE.DodecahedronGeometry(0.05), oreMat);
                 mesh.castShadow = true;
                 group.add(mesh);
+            }
+            else if (type === 'granite') {
+                const geo = new THREE.DodecahedronGeometry(0.1, 1).toNonIndexed();
+                const colors = [];
+                const palette = [0xc7774e, 0xdc956d, 0xa75f40, 0x302e2a, 0x77746b, 0xb8ada0];
+                for (let i = 0; i < geo.attributes.position.count; i += 3) {
+                    const color = new THREE.Color(palette[(Math.sin(i * 12.9898) * 43758.5453 >>> 0) % palette.length]);
+                    for (let j = 0; j < 3; j++) colors.push(color.r, color.g, color.b);
+                }
+                geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+                const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }));
+                mesh.castShadow = true; group.add(mesh);
             }
             else if (type === 'limestone') {
                 const mat = new THREE.MeshStandardMaterial({ color: 0xeae6df, roughness: 0.9 });
@@ -28018,7 +28056,19 @@ export function initNeonBruiser(): Cleanup {
                             
                             if (groundHits >= 6) {
                                 groundHits = 0;
-                                addRockyHole(rockyHoleKey(camera.position.x, camera.position.z));
+                                const key = rockyHoleKey(camera.position.x, camera.position.z);
+                                const [hx, hz] = key.split(',').map(Number);
+                                const baseY = getTerrainHeight(hx, hz, false, true);
+                                const layer = rockyHoleLayers(key, minedRockyHoles) + 1;
+                                if (baseY - (layer - 1) * ROCKY_HOLE_DEPTH <= ROCKY_MIN_Y || !addRockyHole(`${key},${layer}`)) {
+                                    addChatMessage("The rock is too deep to mine here.", "system");
+                                    didAction = true;
+                                    return;
+                                }
+                                if (graniteLayer(baseY, layer, hx, hz)) {
+                                    for (let i = 0; i < 2; i++) spawnDroppedFood('granite', camera.position.clone().add(new THREE.Vector3(i * 0.25, -1.0, 0)), 2.0);
+                                    addChatMessage("You found granite!", "system");
+                                }
                                 if (isHost) saveWorld(false);
                                 const scale = 2.0;
                                 spawnDroppedFood('stone', camera.position.clone().add(new THREE.Vector3(0, -1.0, 0)), scale);
