@@ -1,4 +1,5 @@
 // @ts-nocheck
+import { remainingGranite } from './adminXray';
 import { updatePushableRagdoll, REMAINS_LIFETIME, captureRemainsPose, applyRemainsPose } from './pushableRagdoll';
 import { animateZombieRagdoll } from './zombieRagdoll';
 import { prepareGuardRagdoll } from './guardRagdoll';
@@ -1658,6 +1659,7 @@ export function initNeonBruiser(): Cleanup {
         function resetAdmin() {
             adminStage = 0;
             adminUnlocked = false;
+            disableXray();
             resetAdminItemMenu();
             inventoryOpen = false;
             const inventoryOverlay = document.getElementById('large-inventory-overlay');
@@ -8263,7 +8265,7 @@ export function initNeonBruiser(): Cleanup {
             }
 
             if (inventoryOpen) {
-                if (event.code === 'KeyE') {
+                if (event.code === 'KeyE' || event.code === 'KeyX') {
                     event.preventDefault();
                     toggleInventoryOverlay();
                 }
@@ -8370,6 +8372,10 @@ export function initNeonBruiser(): Cleanup {
                     break;
                 case 'KeyF':
                     handleKeyPressF();
+                    break;
+                case 'KeyX':
+                    event.preventDefault();
+                    toggleInventoryOverlay();
                     break;
                 case 'KeyE':
                     event.preventDefault();
@@ -13026,6 +13032,7 @@ export function initNeonBruiser(): Cleanup {
                 if (!available) clearTouchInputs();
             }
             const time = clock.getElapsedTime();
+            if (xrayEnabled && frameCounter % 60 === 0) refreshXray();
 
             // Death check: if HP reaches 0 or below, drop all items and die
             if (gameActive && myHealth <= 0 && (!elDeathScreen || elDeathScreen.style.display !== 'flex')) {
@@ -16464,6 +16471,7 @@ export function initNeonBruiser(): Cleanup {
                 moveForces.left = false;
                 moveForces.right = false;
                 document.getElementById('btn-admin-item-menu').style.display = adminUnlocked ? '' : 'none';
+                updateXrayButton();
                 updateInventoryUI();
             } else {
                 craftingBenchContext = null;
@@ -19453,6 +19461,71 @@ export function initNeonBruiser(): Cleanup {
             if (!ITEM_NAMES[type]) ITEM_NAMES[type] = type.split('_').map(word => word[0].toUpperCase() + word.slice(1)).join(' ');
         }
         ADMIN_ITEM_TYPES.sort((a, b) => ITEM_NAMES[a].localeCompare(ITEM_NAMES[b]));
+
+        let xrayEnabled = false;
+        let xrayGroup = null;
+        function clearXray() {
+            if (!xrayGroup) return;
+            xrayGroup.parent?.remove(xrayGroup);
+            xrayGroup.traverse(node => {
+                if (node.geometry) node.geometry.dispose();
+                if (node.material) node.material.dispose();
+            });
+            xrayGroup = null;
+        }
+        function updateXrayButton() {
+            const button = document.getElementById('btn-admin-xray');
+            if (!button) return;
+            button.style.display = adminUnlocked ? '' : 'none';
+            button.textContent = `X-ray: ${xrayEnabled ? 'ON' : 'OFF'}`;
+            button.setAttribute('aria-pressed', String(xrayEnabled));
+            const status = document.getElementById('xray-status');
+            if (status) status.style.display = xrayEnabled ? 'block' : 'none';
+        }
+        function disableXray() {
+            xrayEnabled = false;
+            clearXray();
+            updateXrayButton();
+        }
+        function refreshXray() {
+            clearXray();
+            if (!xrayEnabled || !adminUnlocked || !scene || !camera) return;
+            xrayGroup = new THREE.Group();
+            xrayGroup.name = 'admin-xray';
+            const marker = (x, y, z, width, height, color) => {
+                const mesh = new THREE.Mesh(new THREE.BoxGeometry(width, height, width),
+                    new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.7, depthTest: false, depthWrite: false }));
+                mesh.position.set(x, y, z);
+                mesh.renderOrder = 999;
+                xrayGroup.add(mesh);
+            };
+            for (const stone of worldStones) {
+                if (stone.mesh.visible === false || !['coal_ore', 'iron_ore', 'copper_ore'].includes(stone.type)) continue;
+                marker(stone.x, stone.y, stone.z, 1.2, 0.5, stone.type === 'coal_ore' ? 0x798ba5 : stone.type === 'iron_ore' ? 0xff5b48 : 0xffbb45);
+            }
+            // Only scan nearby mineable columns; the seam is generated everywhere in the rocky biome.
+            const grid = 2.5, radius = 35;
+            const cx = Math.round(camera.position.x / grid) * grid, cz = Math.round(camera.position.z / grid) * grid;
+            const mined = new Map();
+            for (const entry of minedRockyHoles) {
+                const parts = entry.split(',');
+                const key = `${parts[0]},${parts[1]}`;
+                mined.set(key, Math.max(mined.get(key) || 0, parts.length === 2 ? 1 : Number(parts[2])));
+            }
+            for (let x = cx - radius; x <= cx + radius; x += grid) for (let z = cz - radius; z <= cz + radius; z += grid) {
+                if (Math.hypot(x - camera.position.x, z - camera.position.z) > radius || Math.hypot(x - 420, z - 50) >= 90) continue;
+                const baseY = getTerrainHeight(x, z, false, true);
+                const seam = remainingGranite(baseY, x, z, mined.get(`${x},${z}`) || 0);
+                if (seam) marker(x, seam.y, z, 1.6, seam.height, 0xf58fbc);
+            }
+            scene.add(xrayGroup);
+        }
+        function toggleAdminXray() {
+            if (!adminUnlocked || !inventoryOpen || !gameActive || myHealth <= 0) return;
+            xrayEnabled = !xrayEnabled;
+            if (xrayEnabled) refreshXray(); else clearXray();
+            updateXrayButton();
+        }
 
         function resetAdminItemMenu() {
             const panel = document.getElementById('admin-item-menu');
@@ -28905,7 +28978,7 @@ export function initNeonBruiser(): Cleanup {
         }
 
     Object.assign(window, {
-        openAdminItemMenu, closeAdminItemMenu, renderAdminItemCatalog, grantAdminItem,
+        openAdminItemMenu, closeAdminItemMenu, renderAdminItemCatalog, grantAdminItem, toggleAdminXray,
         toggleInventoryOverlay,
         onInventorySlotClick,
         onArmorSlotClick,
@@ -28975,6 +29048,8 @@ export function initNeonBruiser(): Cleanup {
     if (typeof window !== 'undefined') {
         const anyWindow = window as any;
         anyWindow.__gameTestAPI = {
+            get worldStones() { return worldStones; },
+            refreshXray,
             get adminItemTypes() { return [...ADMIN_ITEM_TYPES]; },
             get itemNames() { return ITEM_NAMES; },
             get recipes() { return RECIPES; },
@@ -29118,6 +29193,7 @@ export function initNeonBruiser(): Cleanup {
     initPeer();
 
     return () => {
+        disableXray();
         cleanupTouchControls();
         miningCracks.dispose();
         strongholdBricks.dispose();
@@ -29169,6 +29245,7 @@ export function initNeonBruiser(): Cleanup {
         delete window.closeAdminItemMenu;
         delete window.renderAdminItemCatalog;
         delete window.grantAdminItem;
+        delete window.toggleAdminXray;
         delete window.toggleInventoryOverlay;
         delete window.onInventorySlotClick;
         delete window.onArmorSlotClick;

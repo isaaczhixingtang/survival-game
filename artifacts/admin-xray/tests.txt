@@ -1,0 +1,9 @@
+
+ RUN  v4.1.10 /Users/isaac/Documents/GitHub/survival-game/.worktrees/bro-admin-x-ray
+
+
+ Test Files  2 passed (2)
+      Tests  3 passed | 188 skipped (191)
+   Start at  20:43:19
+   Duration  2.91s (transform 760ms, setup 0ms, import 946ms, tests 1.35s, environment 1.44s)
+
